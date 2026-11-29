@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 from __future__ import annotations
 
+import json
+import re
 import sys
+from datetime import date
 from pathlib import Path
 
 
@@ -16,6 +19,7 @@ ENTRY_DOCS = {
 }
 REFERENCE_PREFIXES = ("docs/reference/", "docs/archive/")
 DEVLOG_PREFIX = "docs/devlogs/"
+ARCHITECTURE_MAP = "docs/architecture/architecture-map.html"
 
 
 def line_count(content: str) -> int:
@@ -64,6 +68,59 @@ def collaboration_docs_match(repo_root: Path) -> bool:
     )
 
 
+def check_architecture_map(repo_root: Path) -> None:
+    repo_root = repo_root.resolve()
+    page = repo_root / ARCHITECTURE_MAP
+    html = page.read_text(encoding="utf-8")
+    blocks = re.findall(r'<script type="application/json" id="map-data">(.*?)</script>', html, re.S)
+    if len(blocks) != 1:
+        raise ValueError("expected one embedded map-data block")
+    data = json.loads(blocks[0])
+    date.fromisoformat(data["reviewed"])
+    nodes = {node["id"]: node for node in data["nodes"]}
+    if len(nodes) != len(data["nodes"]) or data["focus"] not in nodes:
+        raise ValueError("duplicate node ID or unknown focus node")
+    roots = [node for node in nodes.values() if node["parent"] is None]
+    if len(roots) != 1:
+        raise ValueError("expected one root")
+
+    sources = data["sources"]
+    for key, source in sources.items():
+        href = source["href"]
+        target = (page.parent / href.partition("#")[0]).resolve()
+        if not source["title"].strip() or Path(href).is_absolute():
+            raise ValueError(f"{key}: expected a title and a relative source link")
+        if not target.is_relative_to(repo_root) or not target.is_file():
+            raise ValueError(f"{key}: invalid repository source {href}")
+
+    for node_id, node in nodes.items():
+        has_description = all(node[field].strip() for field in ("title", "stage", "summary"))
+        if not re.fullmatch(r"[a-z0-9-]+", node_id) or not has_description:
+            raise ValueError(f"{node_id}: missing node identity or description")
+        if node["status"] not in data["states"]:
+            raise ValueError(f"{node_id}: unknown status {node['status']}")
+        evidence = node["sources"]
+        if not isinstance(evidence, list) or not evidence or set(evidence).difference(sources):
+            raise ValueError(f"{node_id}: invalid evidence references")
+        upstream = node["upstream"]
+        if not isinstance(upstream, list) or len(upstream) != len(set(upstream)):
+            raise ValueError(f"{node_id}: expected a list of distinct upstream IDs")
+        if node_id in upstream or set(upstream).difference(nodes):
+            raise ValueError(f"{node_id}: invalid upstream references")
+        if "path" in node:
+            path = Path(node["path"])
+            target = (repo_root / path).resolve()
+            if path.is_absolute() or not target.is_relative_to(repo_root) or not target.exists():
+                raise ValueError(f"{node_id}: invalid implementation path {path}")
+        seen = set()
+        current = node_id
+        while current is not None:
+            if current in seen or current not in nodes:
+                raise ValueError(f"{node_id}: cycle or missing parent at {current}")
+            seen.add(current)
+            current = nodes[current]["parent"]
+
+
 def main() -> int:
     repo_root = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else Path(__file__).resolve().parents[1]
     errors: list[str] = []
@@ -71,6 +128,11 @@ def main() -> int:
 
     if not collaboration_docs_match(repo_root):
         errors.append("AGENTS.md and CLAUDE.md must be byte-for-byte identical")
+
+    try:
+        check_architecture_map(repo_root)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        errors.append(f"{ARCHITECTURE_MAP}: {exc}")
 
     for full_path in iter_markdown_files(repo_root):
         relative_path = full_path.relative_to(repo_root).as_posix()

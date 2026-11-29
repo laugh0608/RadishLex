@@ -85,7 +85,7 @@
 - 每个可分割步骤执行与风险匹配的验证；核心、数据一致性、安全、隐私、用户可见行为和阶段交付扩大门禁，fast/quick 入口不能作为最终门禁；正式分层以门禁运行手册为准，常规质量与所有适用可靠性专项缺一不可。
 - Rust 执行格式化、check、相关 test / clippy；Go 执行 gofmt 与相关 test；Flutter 执行 dart format、analyze 与相关 test；平台壳覆盖适用 build / smoke，真实行为保留人工或实机证据。
 - 交付时说明实际完成、验证结果、未验证内容和残余风险；没有执行的检查、系统动作或人工验收不得写成通过。
-- 架构、协议、隐私、平台、目录、里程碑或验证口径变化时同步对应真相源；每周重要推进追加 Asia/Shanghai 周志。
+- 架构、协议、隐私、平台、目录、里程碑或验证口径变化时同步对应真相源；每周重要推进追加 Asia/Shanghai 周志。模块归属、上下游或交付状态变化时，同批更新[架构与进度图](docs/architecture/architecture-map.html)，每周收工按[同步约定](docs/agent-collaboration.md#架构与进度图同步)复核。
 - 文档改动至少运行 `./scripts/check-docs.sh`、`./scripts/check-text-files.sh` 和 `git diff --check`；阶段性或高风险交付需要完整门禁时，先请示并获明确允许再运行 `./scripts/check-repo.sh`，未运行须如实标为待验证。
 
 ## Git 与入口维护

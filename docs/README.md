@@ -10,6 +10,7 @@ RadishLex（萝卜词核）是由 Rust 输入核心、Go 自部署同步后端�
 
 ## 先读什么
 
+- [项目架构与进度图](architecture/architecture-map.html)以可离线打开的交互树展示模块归属、上下游、所处阶段和验收依据。
 - [当前状态](status/current.md)：当前里程碑、批次、冻结基线、停止线、下一步和本周周志入口；这是唯一阶段快照。
 - [Agent 协作与执行规则](agent-collaboration.md)：任务类型、方案确认、授权范围、文档归位、风险分层验证和根协作入口维护细则。
 - [仓库门禁与测试运行](runbooks/repository-validation.md)：验证分层、长矩阵去重、耗时反馈、测试构建与本次子进程收尾。
