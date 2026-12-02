@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import subprocess
 import tempfile
 import unittest
@@ -40,6 +41,33 @@ class CheckerFixture(unittest.TestCase):
 
 
 class DocumentationCheckerTests(CheckerFixture):
+    def test_architecture_map_requires_connected_nodes_and_local_evidence(self) -> None:
+        self.write("docs/status/current.md")
+        root = dict(id="root", parent=None, title="Root", stage="M0", summary="Fixture",
+                    status="Planned", upstream=[], sources=["current"])
+        child = dict(root, id="child", parent="root", upstream=["root"])
+        data = dict(reviewed="2026-11-29", focus="root", states={"Planned": "Planned"},
+                    sources={"current": {"title": "Current", "href": "../status/current.md"}})
+
+        def write_map(nodes: list[dict]) -> None:
+            self.write(check_docs.ARCHITECTURE_MAP,
+                       '<script type="application/json" id="map-data">' +
+                       json.dumps(dict(data, nodes=nodes)) + '</script>\n')
+
+        write_map([root, child])
+        check_docs.check_architecture_map(self.repo_root)
+        for change in ({"id": "root"}, {"parent": "child"}, {"parent": "missing"},
+                       {"upstream": ["missing"]}, {"sources": ["missing"]}, {"status": "Unknown"}):
+            with self.subTest(change=change):
+                write_map([root, dict(child, **change)])
+                with self.assertRaises(ValueError):
+                    check_docs.check_architecture_map(self.repo_root)
+
+        write_map([root, child])
+        (self.repo_root / "docs/status/current.md").unlink()
+        with self.assertRaisesRegex(ValueError, "invalid repository source"):
+            check_docs.check_architecture_map(self.repo_root)
+
     def test_root_community_documents_are_entry_documents_and_are_scanned(self) -> None:
         root_documents = (
             "AGENTS.md",

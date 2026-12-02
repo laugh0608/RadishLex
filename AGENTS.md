@@ -69,6 +69,7 @@
 
 ## 安装、实机与证据红线
 
+- 测试优先复用通用 VM。通用测试机之外，RadishLex 最多保留一台项目专用 VM；已注册或未注册的专用载体、临时 clone 和停机壳体均计入。确需更换时，先完成旧专机的授权退役并核验，再准备替代机。
 - 安装、升级、修复、移除和回滚默认保留用户数据；任何例外必须由明确产品合同和用户授权定义。
 - 载体、依赖、安装状态、receipt、staging、guard 与运行中程序必须从实际系统状态交叉验证；脚本退出码、detached 声明、外部 trigger 或分散证据不能单独证明事务完成。
 - mutation、retry 和恢复前重新验证输入身份、私有 staged relationship、静止条件和授权；未知状态、半配置或身份、owner、mode、link、hash 漂移均失败关闭并保留现场。
@@ -84,7 +85,7 @@
 - 每个可分割步骤执行与风险匹配的验证；核心、数据一致性、安全、隐私、用户可见行为和阶段交付扩大门禁，fast/quick 入口不能作为最终门禁；正式分层以门禁运行手册为准，常规质量与所有适用可靠性专项缺一不可。
 - Rust 执行格式化、check、相关 test / clippy；Go 执行 gofmt 与相关 test；Flutter 执行 dart format、analyze 与相关 test；平台壳覆盖适用 build / smoke，真实行为保留人工或实机证据。
 - 交付时说明实际完成、验证结果、未验证内容和残余风险；没有执行的检查、系统动作或人工验收不得写成通过。
-- 架构、协议、隐私、平台、目录、里程碑或验证口径变化时同步对应真相源；每周重要推进追加 Asia/Shanghai 周志。
+- 架构、协议、隐私、平台、目录、里程碑或验证口径变化时同步对应真相源；每周重要推进追加 Asia/Shanghai 周志。模块归属、上下游或交付状态变化时，同批更新[架构与进度图](docs/architecture/architecture-map.html)，每周收工按[同步约定](docs/agent-collaboration.md#架构与进度图同步)复核。
 - 文档改动至少运行 `./scripts/check-docs.sh`、`./scripts/check-text-files.sh` 和 `git diff --check`；阶段性或高风险交付需要完整门禁时，先请示并获明确允许再运行 `./scripts/check-repo.sh`，未运行须如实标为待验证。
 
 ## Git 与入口维护

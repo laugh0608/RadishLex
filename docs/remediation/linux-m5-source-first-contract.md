@@ -1,15 +1,25 @@
 # Linux M5 source-first 交付基线合同
 
-本文供 Linux 产品、构建和验收维护者审阅，定义新 source 的建立、`26.7.1+40-2 → 26.7.1+40-3` pair、证据连接与验证计划。状态：**2026-11-01 合同已批准，`fde0ecb`/`8800142`已提交准入与装配/seed/target仓库实现；本批完整常规及22项可靠性通过，V3–V5未执行；没有新包、source 锚点或新 pair 资格。** 上游结论见[基线审计](linux-m5-delivery-baseline-audit.md)，执行优先级与冻结边界见 [current](../status/current.md)。本文不授权构建、账户/VM/网络/工具链操作、安装、清理、完整验收或发布。
+本文供 Linux 产品、构建和验收维护者审阅，定义新 source 的建立、`26.7.1+40-2 → 26.7.1+40-3` pair、证据连接与验证计划。合同于 2026-11-01 获批，`fde0ecb`/`8800142` 实现仓库准入、装配和 seed 归集，该批完整常规及 22 项可靠性已通过。11-07，`c038602` 的 ARM64 source handoff 完成独立产物核验；11-13 已完成真实 seed 封存、独立审阅及所有者确认，正式 review 与 baseline 在 R 固定。11-14，T 通过完整仓库验证，并完成真实 ARM64 pair 独立核验与回读。上游结论见[基线审计](linux-m5-delivery-baseline-audit.md)，执行优先级与冻结边界见 [current](../status/current.md)。本文不授权构建、账户/VM/网络/工具链操作、安装、清理、完整验收或发布。
 
 ## 目标与边界
 
 - 首个新 source 从 build40 的真实产品包及一次正常首次安装终态建立，不借用旧38包或手写 receipt。
 - target 只消费该精确 source，来自其后继 clean commit，保持完整同数据合同；默认保留用户 XDG、既有 production transaction/startup gate、receipt 编码与 FFI ABI 不变。
 - 不支持 `38 → 40` 跨 Rime 合同迁移，不改旧 pair/refresh/partial case，不把 macOS Q2/F0/W0 作为前置，不新增签名或远端策略服务。
-- 新 source seed 只使用全新获准的 Debian13 ARM64 合成验收环境；不扫描真实 home，不导入 P04/旧 snapshot 数据，不复用已冻结的 guest 或 operation。
+- 新 source seed 使用通过 fresh-absent 前门的获准 Debian13 ARM64 合成验收环境，优先复用通用 guest；“全新”约束本次安装/数据初态，不强制新建 VM。不扫描真实 home，不导入 P04/旧 snapshot 数据，不复用已冻结的 guest 或 operation。
 
-设计审阅基线为干净 `dev / 8ab4095`，只表示本轮文档来源；以下 S/R/T 是未来提交角色，均未分配真实 SHA。
+原设计审阅基线为干净 `dev / 8ab4095`，只表示设计文档来源；实际为 S `c038602`、R `65a4147`、T `fa3b2c5`。
+
+## 交付基线与验收出口
+
+下文的 S/R/T 和版本表对应首个包对 `40-2 → 40-3`。S `c038602` 的真实安装为 `completed`/chain1，seed `d0bd5b7c…c820b` 已由独立审阅及所有者认可。11-14 的基线固定正式 review 和 portable 附件摘要。[首个包对基线](../../packaging/linux/source-first-baseline.json) · [实物核验](../devlogs/2026-W46.md#2026-11-14-t40-3-日终回顾与批次结果)
+
+后继 `40-3 → 40-4` 复用上述交付顺序。其 S 取自上一包对已核验的 target 交接原件，R 另行绑定该原包的首次安装 seed 和独立 review，T 还须包含普通用户启动修复。旧包对的清单与新 R 各自绑定自己的材料。[后继候选声明](../../packaging/linux/source-first-40-4-candidate.json) · [装配手册](../runbooks/linux-source-first-assembly.md#从冻结的-40-3-建立-40-4-候选)
+
+`upgrade_quiesced` 在新包对取得独立实机证据，旧载体保留退役和历史未完成记录。前两项历史 crash 只在[已审阅的适用域](../devlogs/2026-W47.md#2026-11-22-两个历史-crash-的适用性)引用。安装维护 XDG 零写入在 L6 取证，产品学习和删除写入在独立 P05C 取证。[恢复记录](../devlogs/2026-W47.md#2026-11-22-upgrade_quiesced-恢复与停机)
+
+退出仍需当前候选完整产品行为、连续维护链、八个自动 crash 合同、三个代表真实恢复边界与独立 P05C，具体按[路线图](../roadmap.md#m5linux-fcitx5-离线输入与个人化产品)。macOS 遗留、其余五个真实 crash、额外平台和公开发布不是本合同出口。新增任务限当前真实失败直接阻塞该出口；无此依据不扩张环境/验收框架。
 
 ## 三个提交角色与证据顺序
 
@@ -59,6 +69,8 @@ seed artifact 构建复用已有 [Manager](../../scripts/build-manager-linux-pro
 
 系统申请须先固定真实guest/boot、专用合成用户、精确输入目录、preflight、执行器、单一operation、预算和保留方式。guest初始package为not-installed，安装state root、目标程序和指定XDG路径均满足fresh-absent预期；未知旧receipt、历史、半配置、guard或运行中程序均拒绝，不能清理后继续冒充fresh。
 
+Fresh-absent 由实际安装前状态判定。已使用过的通用 guest 只要通过上述前门，就可承担首次安装。常规安装和测试优先复用通用 Debian，确有无法满足的隔离需求才评估新增 VM。[只读前门](../runbooks/linux-source-first-assembly.md#v3-seed-只读前门)
+
 一次授权只允许一次production安装调用。成功准入必须同时满足：
 
 1. mutation前后重新核对实际source包/evidence、staged关系、输入根owner/mode/link与同一执行器；真正的系统观察来自固定production port，人工静止说明不替代进程/映射核验。
@@ -90,7 +102,7 @@ raw receipt（现有限额64KiB）和必要系统原文仅在获准的私有现�
 首版采用**显式新profile + 新命名的仓库声明**，保留旧38 pair、`SOURCE_COMMIT/SOURCE_CHAIN_ANCHOR`、refresh及历史case原样。不把旧工具放宽为接受任意外部JSON/public key，也不自动寻找“最新通过”的seed。
 
 - candidate声明（`packaging/linux/source-first-candidate.json`）只定义本合同的版本/平台/seed要求，允许源包构建与准入材料采集；它没有source锚点，不能进入pair target构建。
-- baseline声明（`packaging/linux/source-first-baseline.json`，尚不存在）只在R阶段、真实材料审阅后产生，含上述source锚点及目标相邻revision约束；这是首版唯一可供新pair入口采用的来源。两类声明分别严格解析，不能将缺anchor当作首次路径。
+- baseline声明（`packaging/linux/source-first-baseline.json`）只在R阶段、真实材料审阅后产生，含上述source锚点及目标相邻revision约束；这是首版唯一可供新pair入口采用的来源。两类声明分别严格解析，不能将缺anchor当作首次路径。
 - 新profile及portable格式分别为 `debian13-arm64-source-first-v1` / `radishlex-linux-source-seed-evidence-v1` / `radishlex-linux-source-first-pair-evidence-v1`；仓库已实现严格解析，格式存在不代表生产许可。
 
 上述baseline profile与既有matrix profile分开：复用`debian13-arm64-ephemeral-v1`的六operation、八自动crash、路径/字体/startup合同及acceptance evidence编码，不改其格式。新case另绑定baseline、真实pair摘要和精确执行器；digest未产生前不填占位case，旧case不能因共享matrix profile而认领新pair。
@@ -129,7 +141,7 @@ V5的crash样本可各自使用获准的新snapshot/guest并保留各自失败�
 
 具体文件分工由实施批固定在`scripts/linux-product/`浅层和少量`scripts/`入口；保留旧接口与常量，不预建通用profile registry或空转wrapper。新命名的candidate配置可随实现提交；包含真实source摘要的baseline配置必须等V3完成，不能先提交测试值。原receipt/事务/data contract/FFI、默认数据保留、锁和production/acceptance隔离均不更改，无新依赖或SDK下载。
 
-原设计批仅交付合同和状态同步。2026-11-01 已批准恢复 V1/V2 仓库实现；这不等于批准V3–V5实机动作。第一实施批只允许仓库实现与有界定向检查，完整验收另行申请。候选编号、环境、目标或协议范围实质变化时重新审阅；失败先诊断、不自动重跑、不推送。当前仍无source锚点、pair或M5退出证据。
+原设计批仅交付合同和状态同步。2026-11-01 已批准恢复 V1/V2 仓库实现；这不等于批准V3–V5实机动作。第一实施批只允许仓库实现与有界定向检查，完整验收另行申请。候选编号、环境、目标或协议范围实质变化时重新审阅；失败先诊断、不自动重跑、不推送。该实施批当时尚无source锚点、pair或M5退出证据；当前资格以上节为准。
 
 ## V1/V2 首批实施记录（2026-11-01，fde0ecb）
 

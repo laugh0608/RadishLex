@@ -1,10 +1,12 @@
 # Linux L6 收敛与本地资产生命周期
 
-本文固定 M5-P05B 的收敛退出口径、当前 UTM 资产账本、保留/归档/删除建议和未来安全清理控制器边界。读者是准备收口 Linux L6 或维护本地 UTM 资产的维护者。本文不授权启动、克隆、注销、删除或清理任何 VM、快照、guest 数据、host evidence，也不把账面磁盘占用表述为实际可回收空间。
+本文固定 M5-P05B 的收敛退出口径、UTM 历史资产账本、保留与退役规则和未来清理控制器边界。读者是准备收口 Linux L6 或维护本地 UTM 资产的维护者。本文不授权启动、克隆、注销、删除或清理任何 VM、快照、guest 数据、host evidence，也不把账面磁盘占用表述为实际可回收空间。
 
 2026-11-01：[交付基线审计](../remediation/linux-m5-delivery-baseline-audit.md)确认当前build40/Rime合同不属于旧38 pair，maintenance refresh也不能替代新包。本文原Move/物化与配额顺序继续约束旧partial，历史账本不代表本轮live观察；新source/pair与当前候选验收另行建立，不能套用旧记录。当前仓库任务先设计新基线，系统动作仍逐步授权，不默认增加guest或清理partial。
 
 同日后续项目所有者另行授权本机目录整理：全部10份`.utm`统一到`/Users/luobo/VirtualMachines/utms/`，106个结果根整体迁入`datas/`，`images/`保留，9台UTM原UUID/新路径均核对且全停。精确映射/摘要存于`datas/_organization/2026-11-01/`，本机README规定两台日常机及仅作备份的基线。下文旧绝对路径、预期目标、manifest与冻结账本保留历史事实；本次不是旧case既定目的地的Move/adopt验收，partial未物化S2、未启动。后续先审迁后真实路径/身份绑定，禁止直接复跑旧控制器或改写旧证据；新专机需求与系统动作仍另批，source-first后续实现已按要求暂停。
+
+2026-11-08 起专机配额按[根协作约定](../../AGENTS.md)执行。经项目所有者单独授权，旧 PairBuilder、registration shell、partial、`DependencyFrozen` 与 S2/S3 两份 qcow2 已退役，当时 RadishLex 仅保留冻结的 P04 专机。11-14 所有者批准退役该专机，载体移入废纸篓且 UTM 登记已移除。历史账本保留原用途与状态。旧 `upgrade_quiesced` 无法原样续跑。下文旧配额、数量、磁盘读数和候选仅为历史账本。后续操作以[当前停止线](../status/current.md#linux-m5-系统操作停止线)和精确授权为准。[本轮核对与结果](../devlogs/2026-W45.md#2026-11-08-vm-配额与资产盘点)
 
 ## 1. 收敛判断
 
@@ -12,18 +14,13 @@ P05B 不再把八个 crash checkpoint 全部执行为真实系统阻塞项。八
 
 1. `install_prepared`：已闭合，覆盖首次安装 prepared、完整 process group crash、合法 guard 与 exact resume。
 2. `install_artifacts_staged`：已闭合，覆盖 target-only staging、fresh boot、延迟结果消歧、`completed` 与正常停止。
-3. `upgrade_quiesced`：尚未执行，覆盖已有 source、运行程序静止、upgrade quiesced 与 exact resume。
+3. `upgrade_quiesced`：覆盖已有 source、运行程序静止、upgrade quiesced 与 exact resume。当前包对已从独立 S2 副本取得实机恢复和正常停机证据。[恢复记录](../devlogs/2026-W47.md#2026-11-22-upgrade_quiesced-恢复与停机)
 
 `upgrade_before_dpkg`、`upgrade_after_dpkg`、`upgrade_rollback_required`、`upgrade_before_source_restore` 和 `upgrade_after_source_restore` 的真实系统执行转为后续 hardening，不再阻塞 P05B 或 M5 退出。它们不得从 matrix、测试、validator 或文档合同中删除，也不能把未执行的真实系统结果写成通过。
 
-P05B 剩余阻塞项为：
+11-22，现包对已完成连续六步及冷启动对照，原连续 L6 专机冻结终态后已退役。旧 `install_prepared` 和 `install_artifacts_staged` 按共同恢复合同引用。11-28 已封存 `upgrade_quiesced` 验收机的终态配置、EFI 和磁盘，并核实登记及原载体均已移除。P05C 优先使用独立的通用 Debian，真实启停与更换专机均需逐批授权。[退役记录](../devlogs/2026-W48.md#2026-11-28-恢复专机退役) · [当前停止线](../status/current.md#linux-m5-系统操作停止线) · [适用性审阅](../devlogs/2026-W47.md#2026-11-22-两个历史-crash-的适用性)
 
-- 在资产收敛后完成一次真实 `upgrade_quiesced`；
-- 在一台新的 disposable guest、同一 release pair 和同一连续 session 中依次闭合 `install_source`、`upgrade_target`、`repair_target`、`rollback_source`、`remove_source`、`reinstall_target`；
-- 同一连续 session 复验 dependency/font、startup 正负向、XDG 零写入/保留、process/package-manager lifecycle、断网与 guest reboot 对照；
-- P05C 仍使用另一台独立 guest，并重新取得系统授权。
-
-真实 RadishLex VM 数量受预算约束：常驻注册锚点目标为 5 台，任一时刻最多增加 1 台 P05B disposable target，因此 managed 注册预算上限为 6 台。五批删除已把 managed 注册项由22台降至5台，唯一`upgrade_quiesced` clone v2现新增1台stopped partial target并达到6台上限；另有2台foreign overlay，不进入RadishLex预算但必须保持全停且身份不变。当前target形成持久终态并退休前，不允许创建替代clone。
+历史预算允许 5 台常驻注册锚点与 1 台 P05B disposable target。五批删除将 managed 注册项由 22 台降至 5 台，随后 `upgrade_quiesced` clone v2 增加 1 台停机 partial，达到当时的 6 台上限。另有 2 台当时的 foreign overlay。
 
 ## 2. 审计基线与计量口径
 
@@ -36,7 +33,7 @@ P05B 剩余阻塞项为：
 - 7 个 APFS snapshot 的 `du` 合计为 65.25 GiB；
 - Data volume 当次只读观察约有 527 GiB 可用，不构成立即容量事故。
 
-五个batch先后删除17个注册bundle、clone v2新增partial target后，当前为7个RadishLex物理`.utm`、6个managed注册项和1个故意未注册的DependencyFrozen bundle；另有2个foreign注册overlay，不列入本账本；snapshot仍为7个。此处不以`df`变化反推实际回收量。
+五个 batch 先后删除 17 个注册 bundle。clone v2 新增 partial target 后，历史账本包含 6 个 managed 注册项、1 个故意未注册的 `DependencyFrozen` bundle 和 7 个 snapshot。另有 2 个 foreign 注册 overlay。此处不以 `df` 变化反推实际回收量。
 
 表中 GiB 是 `du -sk / 1048576` 的账面值。APFS clonefile 和 clone 共享物理块，逐项求和会重复计算共享块；删除候选的账面值只用于排序，不能承诺同等可回收容量。host evidence、handoff 和 control root 体积远小于 VM/snapshot，默认保留而不是优先清理。
 

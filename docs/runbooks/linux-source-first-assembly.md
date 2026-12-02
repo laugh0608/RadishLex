@@ -2,13 +2,37 @@
 
 本文供构建和验收维护者使用，说明仓库入口、输入、失败保留与验证。合同见[设计](../remediation/linux-m5-source-first-contract.md)，当前资格与授权以[current](../status/current.md)为准。本文件不授权执行真实构建、安装、VM/网络/工具链或完整门禁；下面的ABS路径是待执行申请固定的参数，不能直接运行。
 
+## 从冻结的 40-3 建立 40-4 候选
+
+新包对固定为 `26.7.1+40-3 → 26.7.1+40-4`。源包取自旧 T `fa3b2c5` 的原始交接目录。以下两条命令只读，第二条输出源包身份 JSON，可供后续 seed 归集使用。`HANDOFF` 指 11 月 14 日 D 批封存且含 `inventory.json` 的 readback 根目录。[候选声明](../../packaging/linux/source-first-40-4-candidate.json) · [D 批交接清单](/Users/luobo/VirtualMachines/datas/RadishLex/source-first/target-02-d-rebuild-01/readback/inventory.json)
+
+```bash
+python3 -B scripts/linux-product/source_first.py --case 40-3-to-40-4 validate-candidate
+python3 -B scripts/linux-product/source_first.py --case 40-3-to-40-4 inspect-frozen-source --handoff-root "$HANDOFF"
+```
+
+1. 入口核对原始包对及清单摘要、完整目录成员、权限、单链接、读取前后身份，交叉验证旧 S/R/T 提交关系、目标包及 evidence、20 项展开依赖、manifest、构建环境和执行器。源包身份来自原 T 的元数据、锁和配方，生产与验证执行器取原 T 的角色记录。输出规范字节 SHA-256 为 `7bc75c31dda4868f7f5375d4b0b076ca1c0736992392ce604404e91226cf3d69`。本步骤到源制品核验为止。
+2. 单独批准实际载体和首次安装后，在符合离线、dpkg 严格未安装、状态根及指定合成 XDG 均为空等前提的 Debian 13 ARM64 环境，取得原包 `completed / install / chain=1`。用 `source_first_capture.py --case 40-3-to-40-4` 和下文既有 capture 参数归集，再用 `source_first.py --case 40-3-to-40-4 verify-seed --seed-root "$SEED"` 复核 12 类附件。对旧版启动结果记录调用身份，普通用户双端启动由新目标另验。当前 P05C 的 chain=2 现场保留供将来的升级复验。
+3. 原始材料独立审阅及所有者确认后，才能在 R 提交 `packaging/linux/source-first-40-4-baseline.json`。R 保持 `40-3` 产品元数据。T 须为 R 和修复 `d0fc8ac` 的后继，元数据及制品文件名升为 `40-4`。以新 case 调用下文的 `preflight-pair` 和 `target`，传入新 R、seed、review 及原始 `40-3` 包和 evidence。准入通过且单独批准装配后，构建目标及配套执行器。旧 baseline 和旧 review 各自固定在原包对。
+
+### 首装采集的三项复核
+
+每轮首装使用单独授权的严格未安装现场，按 attempt 独立保留回执、载荷与停机证据。下列三项源自首轮审阅缺口，第二轮已逐项取得原始材料。准备 guest 观察器与宿主收证程序时，将复核结果与原件保存在本轮独占的私有目录。[首装准入合同](../remediation/linux-m5-source-first-contract.md#2-单包首次安装不依赖完整-pair) · [第二轮审阅](../devlogs/2026-W48.md#2026-11-28-第二轮首装-seed-独立审阅)
+
+| 角色 | 现场采集与交叉核验 | 定向验证的失败情形 |
+| --- | --- | --- |
+| `dependencies` | 从矩阵的 `probes.font_roles` 读取字体包、family 和完整样例。安装前后分别保存实际匹配的 family、文件及 dpkg 归属，保留 fontconfig 字集或逐码点结果。以矩阵样例的每个码点核验覆盖。[矩阵](../../packaging/linux/l6-matrix.json) | 样例被缩短、任一码点缺失、family 或包归属不符。 |
+| `host-readback` | 首装前用只读探针验证所选 guest-agent 接口能返回本次调用的非空结构化输出。实际安装时，宿主保留该次调用的独立结果及退出状态，再分别拉回固定终态文件和清单。交叉核对操作摘要、终态、清单摘要及成员数。历史 `40-2` 通过 UTM 的 `get result` 取得子进程输出，可据此准备新采集器。[历史收证实现](/Users/luobo/VirtualMachines/datas/RadishLex/source-first/seed-20261113-01/control/host_stage.py) | 返回为空、截断、摘要不符，或仅有同一文件的两份副本。若发生在安装之后，保留回执与现有材料，标记收证不完整。 |
+| `input-stability` | 安装前后分别对固定输入根取 `lstat`，以 `O_DIRECTORY | O_NOFOLLOW` 打开并用 `fstat` 核对。保留目录类型、设备号、inode、UID/GID、mode 和链接数，核对两次均为同一 `root:root 0700` 真实目录。同时逐件复验四个输入的元数据与摘要。 | 后置目录记录缺失、路径被替换或变为链接、属主或权限漂移，即使四个文件的摘要都匹配。 |
+
 ## 单 artifact 与 target
 
 入口为`scripts/linux-product/source_first_build.py`：
 
 - `inspect-environment --output /ABS/environment.json`：只在预先配置好的Debian13 ARM64、loopback-only网络中探测现有工具/Flutter ARM64 release engine/pub配置，输出0600文件供审阅。每个工具版本探测最多15秒，总预算90秒，不配置网络、不下载依赖、不修改全局工具链。
 - `source --work /ABS/absent-work --output /ABS/absent-handoff --environment-file /ABS/environment.json --budget-seconds N --allow-build-process-timeout-cleanup`：S必须干净、40-2，work/output必须absent、checkout之外、同卷、不互相嵌套；环境与冻结文件严格一致。预算为显式1–7200秒，旧20/45分钟授权不适用。该flag必须由本轮执行申请明确覆盖，仅可收尾该入口新建的构建进程组；不得据此结束已有会话/程序。
-- `target`使用相同参数，另需`--review-commit R --seed-root /ABS/seed --review /ABS/review.json --source-package /ABS/source.deb --source-artifact-evidence /ABS/source.deb.evidence.json`。这些basename须实际为合同的40-2文件名，示意路径不构成合法身份。先完成committed R/S/T及私有seed准入，再拷贝source、仅构建T的40-3。缺baseline时零构建命令、零输出。
+- `target` 使用相同的工作目录、环境与预算参数，另传 `--review-commit`、`--seed-root`、`--review`、`--source-package` 和 `--source-artifact-evidence`。包和 evidence 的实际文件名必须匹配所选 case。在旧包对的历史检出，源为 `40-2`，目标为 `40-3`。
+- 含新候选声明的检出须显式使用 `source_first_build.py target --case 40-3-to-40-4`。源文件为冻结的 `radishlex_26.7.1+40-3_arm64.deb` 及其 `.evidence.json` 随附文件。入口在启动构建前核对 R、seed、review 和两件原物，然后复制源件并装配 `40-4`。该 case 拒绝重建 source，历史 case 在含新声明的检出也会拒绝构建。[装配入口](../../scripts/linux-product/source_first_build.py)
 
 依次调用既有metadata、Manager system-product、addon stage、rootfs assemble/verify、真实payload layout、Debian artifact步骤，再构建production maintenance/verifier；target另构建编译隔离的acceptance。Rust locked/offline、Flutter no-pub、并发1、清除注入编译变量，预先准备的pub配置作为有界输入固定前后身份。`target`/Manager build/Flutter ephemeral仍须初始absent；`.dart_tool`不能当作旧产品构建输出整目录拒绝，也不自动生成或联网填充。
 
@@ -16,9 +40,25 @@
 
 source handoff含artifacts、S production/verifier、build-environment.json、source.json和inventory.json；target handoff另含精确source拷贝、T production/verifier/acceptance和pair.evidence.json。闭合inventory覆盖包、evidence、执行器及record，inventory不把自己反向纳入清单。根0700、发行文件0644/ELF0755、结构化记录0600；Debian builder所需artifacts子目录暂用0755，受外层0700保护，发布前恢复0700。逐文件/目录fsync、重哈希、no-replace及父目录fsync成功才返回。
 
+复制 Cargo 在 `target/release` 生成的执行器时，允许源文件有两个硬链接，条件是另一个目录项位于同一 release 目录的 `deps/` 下，符合 Cargo 的名称规则且与原件身份一致。读取前后复验原件和别名，独占写出单链接的 `0755` 执行器。包、证据、其他输入和发布后的 handoff 仍须满足各自的单链接要求。
+
 work包含request、命令/日志、temporary及失败时failure.json；失败不清理、重跑或覆盖。三个既有shell入口新增仅供本调用使用的`RADISHLEX_PRESERVE_BUILD_FAILURES=1`，保留其失败临时根，默认行为不变。每条命令共享总deadline，单日志最多8MiB，超时/超限失败而非截断后冒充成功。父目录同步失败或发布期间超预算时，已发布目录也保留并返回失败；未知状态不得自动继续。
 
-这些是未审阅artifact，不生成baseline，不表示SQLite 3.51.3实际source ID、L1–L5完整平台资格、真实输入或新pair已验收。真实ARM64编译、双FFI/SQLite身份和离线工具/缓存可行性均须V3/V4实测；缺项仍停止，不放宽合同。
+构建产出待独立核验的 artifact。ARM64 包、双 FFI 加载、SQLite 实际 source ID 及 Rime payload 以实物核验为准。正式 baseline 还需真实 seed 及独立审阅。
+
+## T/40-3 仓库准备与后续执行分批（2026-11-14）
+
+S 为 `c03860212cbd4a9b8681a2b220f85841cb0996ef`；R 为 `65a414779acbeca538bf90d4a5ef56f2aca79232`。所有者已批准批次 A：仅将 `product.json` 的 Debian revision/package version 与 `debian/artifact.json` 的两个产物文件名更新为 `40-3`，同步文档并完成定向验证后本地提交 T。批次 A 基线准备提交为 `113ca9f`，元数据定向测试补齐后的最终 T 为 `fa3b2c5`。R baseline、candidate、三份锁、ABI/schema、Rime、依赖、产品版本与 build number 均不变，没有新增业务行为。
+
+A 的授权仅覆盖仓库准备。下列分批为 11-14 当时的计划。后续按批获准，D 在独立新根完成重建及实物核验，结果和停机记录见[日终周志](../devlogs/2026-W46.md#2026-11-14-t40-3-日终回顾与批次结果)。
+
+1. **仓库验证批**：按最终 T 差异另批申请必要的完整 source-first 专项、常规及适用可靠性；A 的定向合成用例不能替代完整验证或 ARM64 实物资格。完整命令、预算及单次失败停止条件须分别确认。
+2. **环境准备批**：优先复用通用 `Debian13-ARM64` / `755199B1-1C18-4441-8A1E-D423C8DE0022`，重新核对登记、载体与唯一运行 VM 条件。拟用 guest `/srv/radishlex-v4/target-01` 和宿主 `datas/RadishLex/source-first/target-01`，均须确认 absent、所有权及实际可用空间后另行批准创建。新 checkout 从本地 Git 离线传入完整 S/R/T 历史，检出精确 T；tracked/untracked 干净，`target`、Manager build、Flutter ephemeral 初始 absent。已有安装 `40-2`、receipt、staging、XDG 和冻结材料保留，不卸载或清理来冒充 fresh。
+3. **环境探测批**：核对 Debian13 ARM64、仅 loopback、双默认路由为空、无代理，复核已有 Rust/Cargo、Flutter ARM64 release engine、pub/native/打包依赖及所有引用路径。候选构建工具版本参考 S 的已封存环境，但必须重新取证；缺项不联网补齐。新 checkout 的 pub 配置须单独准备和核验，不能盲拷包含旧根路径的配置。`inspect-environment` 拟一次90秒，专用 Flutter stamp/cache 可能写入，须在执行申请中固定准确路径；不称为完全零写入探测。
+4. **构建与封存批**：前门通过后，另批申请一次 `source_first_build.py target`，拟预算1800秒，并发1、nice +19、Rust locked/offline、Flutter no-pub。明确授权该入口新建构建进程组的异常/超时终止，不能结束已有会话。`--review-commit` 固定上述 R；source包/evidence、13项portable seed和正式review使用已封存精确副本。work/output须absent、同卷、互不嵌套且位于checkout外；environment-file取新 checkout 本轮探测记录，并核对包配置摘要。宿主/guest 控制器用私有 umask `077`；启动实际构建子进程时显式用 `022`，保证 Cargo 生成执行器满足 `0755`，由既有复制入口核验 link 和权限并独占写出交接副本。先真实准入再复制source，仅构建T及其production/verifier/acceptance；T verifier逐侧检查实际包，生成pair与闭合inventory后no-replace发布。
+5. **实物核验与收尾批**：拟另留5–10分钟，核对包inventory/manifest/MD5/SHA、依赖、Rime、ELF/loader/RPATH、双FFI/ABI、SQLite实际version/source ID和执行器角色；回读全部handoff及证据，核对输入前后身份，执行获准的正常停机与host交叉检查。新pair封存不等于真实升级、代表crash、连续L6、输入/学习或P05C通过。
+
+空间须按本轮checkout、编译、解包与回读副本重新核算；历史9GiB门槛和132秒source构建耗时只作参考。依赖安装/下载、网络变更、旧资产清理、clone/快照、系统安装升级及推送均另行授权。任何验证失败、身份/摘要漂移或范围变化立即停止并保留现场，不自动修复、覆盖或重跑。宿主取证使用真实路径和私有父目录；辅助原始材料先核对清单摘要，正式review/baseline/pair仍严格canonical，不能复用此前临时脚本的错误假设。
 
 ## Seed 私有 capture 输入与归集
 
@@ -41,6 +81,121 @@ S verifier先按现有Rust actual relationship核验包，再用新增`--seed-re
 receipt report的非摘要facts必须与Rust结果完全相同；root/staging材料含`{binding,root_identity_sha256,staging_inventory_sha256}`，根identity必须绑定Rust receipt，staging inventory摘要非空。root identity摘要算法是对serde JSON Value的compact编码散列；该摘要本身不证明root/staging实物，仍由独立审阅核对原材料。其余report也只能来自获准的固定observer和host收证，任意自填报告即使格式合法也不构成真实资格。
 
 collector核验S verifier实际文件/ELF和source在Git中的S metadata/锁/配方、读取窗口内全部私有材料、source包/evidence及执行器前后identity/hash，再生成12个脱敏附件和seed.evidence.json，复用closed-seed/guest-host一致性核验并独占发布。raw receipt及私有材料留原根，work另保留private inventory摘要与raw-material-review=required。错误、panic或发布后同步失败均保留已产生材料，没有R生产锚点自动生成。
+
+## V3 seed 只读前门
+
+`c038602` 的 `26.7.1+40-2` 已在通用 `Debian13-ARM64` 离线构建并完成独立产物核验。下一步继续使用同一载体。先在宿主核对实际登记路径与隔离配置，启动时保持唯一 VM。guest 只读核对 Debian 13 ARM64、boot、仅 loopback 且双主路由为空，以及以下安装前状态。[正式 handoff 记录](../devlogs/2026-W45.md#2026-11-07-v3-第六次真实-arm64-source-构建)
+
+- 查询实际 dpkg 状态和 audit，要求 `radishlex` 严格为 `not-installed`。核对安装状态根、receipt、staging、guard、目标程序路径及进程和映射，拒绝未知残留、半配置或非静止现场。
+- 在选定的合成账号下确认指定 XDG 和 Fcitx profile 路径满足 fresh-absent。仅记录必要的路径状态与身份，不读取已有输入历史，不重置配置。
+- 复核确切的 source 包、artifact evidence、生产执行器和离线依赖。符合前门后，固定同一 guest/boot 和输入，按正式 seed 合同单独安排一次生产安装及只读验收。若不符合，保留现有状态并先报告缺项。通用机无法满足隔离要求时才评估专用 VM。
+
+## V3 源码预审与环境核验申请
+
+以下保留 2026-11-07 首轮环境核验的原参数。`a31152b6688946aaface232de9ddd1184b128456` 是当时的 S 源码候选。该提交是 `8800142` 的后继，已提交的 Linux product metadata 与 candidate 的 `source_metadata` 逐字段一致。产物配置指向 `radishlex_26.7.1+40-2_arm64.deb` 及同名 `.evidence.json`。以下 SHA-256 来自已提交字节，元数据与配方摘要使用 source-first 的 canonical 编码。三份锁及 18 个配方文件与 `8800142` 的字节一致。
+
+| 输入 | SHA-256 |
+| --- | --- |
+| Linux product metadata | `806412de2cb2e120d0098497718156d0b81417c9ddad0a5c0ace22aa82016c73` |
+| `Cargo.lock` | `c6389589be716706fb0d3c0f61d2d40f75c83d2b29d2a1d017b01b9a2c83a67a` |
+| Manager `pubspec.lock` | `a0c0468f85ad4cbd3f19bc85a8f92e258bb76588eb51e8f17f2233343be504cd` |
+| RimeData 来源锁 | `5722b2f31769758d392db395e0c367f2a30e189f25e7cc23bf05a3e3385698a1` |
+| 18 项配方摘要映射 | `9c25926084c69045d1df9802583f16027524bc7be6dac9c1949bba6271e5d3eb` |
+
+预审时 macOS 工作区含 CI 记录改动。实际 builder 须另有绑定该 SHA 的干净 checkout。正式 S 选择、ARM64 产物、seed 安装及 R 锚点各按后续证据审阅。[环境核验结果](../devlogs/2026-W45.md#2026-11-07-v3-离线环境核验)
+
+### 离线输入清单
+
+| 组别 | 构建前应具备 | 本次可核对的范围 |
+| --- | --- | --- |
+| Builder | Debian 13 trixie ARM64，`aarch64-linux-gnu`，已隔离且仅有 `lo` 的执行会话 | OS、架构、Debian 包架构与当前网络接口 |
+| Rust | 可用的 ARM64 Rust/Cargo 工具链，`Cargo.lock` 对应的 registry index 及 crate 缓存，编译器、链接器与 ARM64 sysroot | 工具版本、registry 目录和工具可见性。锁内全部 crate 的离线解析及构建留待构建批 |
+| Flutter | 已初始化的 Linux ARM64 Flutter SDK、Dart SDK、tool snapshot/stamp、release engine，锁定的 pub 缓存与该 checkout 的 `.dart_tool/package_config.json` | release engine 目录、snapshot 与 stamp 存在，记录 Flutter 版本和 pub 配置 SHA-256。包配置引用是否完整可用留待构建批 |
+| 原生与打包 | C/C++、Clang、CMake/CTest、Ninja、pkg-config、Fcitx5Core ≥ 5.1.9、librime ≥ 1.13.1、GTK/GLib/GIO 开发库，Debian 打包工具、ELF 工具及 fontconfig | 工具可见性、限定包安装状态与版本、Rime/GTK pkg-config。实际 Fcitx CMake 解析、字体匹配、ELF 和 `dpkg-shlibdeps` 关系留待构建批 |
+| 载体与数据 | 提交内锁定 RimeData 及许可证，Debian 的 `fcitx5`、`librime1t64`、DejaVu 和 Noto CJK 字体 | 已提交 Rime 锁摘要与目标 metadata 一致，builder 上只读核对依赖包。双 FFI、SQLite 3.51.3/source ID、Rime payload 与 L1–L5 取证留待实际产物 |
+
+### 一次 90 秒核验
+
+拟使用日常 `Debian13-ARM64`。核对登记 UUID `755199B1-1C18-4441-8A1E-D423C8DE0022` 与 VM 根下实际载体 `utms/Debian13-ARM64.utm`，执行前由操作者确认日常机会话已准备且无其他运行中的 VM。若需要启动 VM、配置隔离、准备 checkout 或补缓存，先停在对应缺项并单独确定范围。[本机 VM 约定](/Users/luobo/VirtualMachines/README.md)
+
+拟定持久工作根为 guest 内 `/srv/radishlex-v3/a31152b`。其 `checkout`、`inputs/flutter`、`inputs/cargo`、`inputs/rustup` 和 `inputs/pub-cache` 须事先准备，由当前专用非 root 账号拥有，与其他任务和冻结资产隔离。批准范围为在该会话执行下面命令一次，在新建的 `probe-01` 写私有日志和 `environment.json`。Flutter 版本命令可能刷新 SDK stamp 和该专用账号的工具状态，因此写入范围也涵盖该专用 Flutter SDK 缓存和工具状态。会话应无转发代理，工具探测串行，不占用第二台 VM。
+
+```bash
+/usr/bin/env -u BASH_ENV -u ENV /usr/bin/timeout --verbose --signal=TERM \
+  --kill-after=5s 85s /bin/bash --noprofile --norc -s <<'V3_PROBE'
+set -eEuo pipefail
+umask 077
+root=/srv/radishlex-v3/a31152b
+checkout="$root/checkout"
+attempt="$root/probe-01"
+export FLUTTER_ROOT="$root/inputs/flutter" CARGO_HOME="$root/inputs/cargo"
+export RUSTUP_HOME="$root/inputs/rustup" PUB_CACHE="$root/inputs/pub-cache"
+export PATH="$FLUTTER_ROOT/bin:$CARGO_HOME/bin:/usr/bin:/bin"
+export LC_ALL=C PYTHONDONTWRITEBYTECODE=1 GIT_OPTIONAL_LOCKS=0
+export CARGO_NET_OFFLINE=true RUSTUP_AUTO_INSTALL=0
+
+trap 'printf "V3 probe stopped at line %s\n" "$LINENO" >&2' ERR
+builder_uid="$(id -u)"
+test "$builder_uid" != 0
+test "$(uname -s)/$(uname -m)" = Linux/aarch64
+test "$(printf '%s\n' /sys/class/net/*)" = /sys/class/net/lo
+for dir in "$root" "$checkout" "$FLUTTER_ROOT" "$CARGO_HOME" "$RUSTUP_HOME" "$PUB_CACHE"; do
+  test -d "$dir"
+  test "$(realpath -e -- "$dir")" = "$dir"
+  test "$(stat -c %u -- "$dir")" = "$builder_uid"
+done
+test "$(stat -c %a -- "$root")" = 700
+mkdir -m 0700 -- "$attempt"
+exec >"$attempt/probe.log" 2>&1
+cd -- "$checkout"
+test "$(git -c core.fsmonitor=false rev-parse --show-toplevel)" = "$checkout"
+test "$(git -c core.fsmonitor=false rev-parse HEAD)" = a31152b6688946aaface232de9ddd1184b128456
+checkout_status="$(git -c core.fsmonitor=false status --porcelain=v1 --untracked-files=all --ignore-submodules=none)"
+test -z "$checkout_status"
+for output in target apps/radishlex-manager/build apps/radishlex-manager/linux/flutter/ephemeral; do
+  test ! -e "$output" && test ! -L "$output" || exit 1
+done
+
+test "$(dpkg --print-architecture)" = arm64
+for tool in python3 cargo rustc cmake ctest clang clang++ cc c++ ninja pkg-config \
+    dpkg-query dpkg-deb dpkg-shlibdeps rg file ldd readelf nm strings fc-match; do
+  command -v "$tool"
+done
+test -d "$CARGO_HOME/registry/index"
+[[ -d "$CARGO_HOME/registry/cache" || -d "$CARGO_HOME/registry/src" ]]
+test "$(command -v cargo)" = "$CARGO_HOME/bin/cargo"
+test "$(command -v rustc)" = "$CARGO_HOME/bin/rustc"
+test "$(command -v flutter)" = "$FLUTTER_ROOT/bin/flutter"
+test "$(realpath -e "$FLUTTER_ROOT/bin/flutter")" = "$FLUTTER_ROOT/bin/flutter"
+test "$(realpath -e "$FLUTTER_ROOT/bin/cache")" = "$FLUTTER_ROOT/bin/cache"
+test -x "$FLUTTER_ROOT/bin/cache/dart-sdk/bin/dart"
+test -s "$FLUTTER_ROOT/bin/cache/flutter_tools.snapshot"
+flutter_revision="$(git -c core.fsmonitor=false -C "$FLUTTER_ROOT" rev-parse HEAD)"
+test "$(cat "$FLUTTER_ROOT/bin/cache/flutter_tools.stamp")" = "$flutter_revision:"
+test -s "$FLUTTER_ROOT/packages/flutter_tools/pubspec.lock"
+test ! "$FLUTTER_ROOT/packages/flutter_tools/pubspec.yaml" -nt "$FLUTTER_ROOT/packages/flutter_tools/pubspec.lock"
+pkg-config --atleast-version=1.13.1 rime
+pkg-config --modversion rime gtk+-3.0 glib-2.0 gio-2.0
+for package in libfcitx5core-dev librime-dev libgtk-3-dev fcitx5 librime1t64 \
+    fonts-dejavu-core fonts-noto-cjk; do
+  test "$(dpkg-query -W -f='${Status}' "$package")" = 'install ok installed'
+  dpkg-query -W -f='${binary:Package}\t${Version}\t${Architecture}\n' "$package"
+done
+fcitx_version="$(dpkg-query -W -f='${Version}' libfcitx5core-dev)"
+dpkg --compare-versions "$fcitx_version" ge 5.1.9
+
+python3 -B scripts/linux-product/source_first_build.py inspect-environment \
+  --output "$attempt/environment.json"
+test -s "$attempt/environment.json"
+test "$(stat -c '%u:%a:%h' -- "$attempt/environment.json")" = "$builder_uid:600:1"
+test "$(git -c core.fsmonitor=false rev-parse HEAD)" = a31152b6688946aaface232de9ddd1184b128456
+checkout_status="$(git -c core.fsmonitor=false status --porcelain=v1 --untracked-files=all --ignore-submodules=none)"
+test -z "$checkout_status"
+sha256sum -- "$attempt/environment.json"
+V3_PROBE
+```
+
+外层预算包含目录前检、工具核对、探测与输出回读。第 85 秒向本次调用的进程组发送 TERM，五秒后仍运行则发送 KILL。既有进程与会话不在此收尾范围。任一前检失败、探测非零、超时或输出身份不符，保留已有日志和文件，按失败记录一次，后续重新执行需重新批准。成功须同时有退出码 0、同一 checkout、独占写入的 0600 环境 JSON 和摘要，之后只进入环境结果审阅。[Debian timeout 手册](https://manpages.debian.org/trixie/coreutils/timeout.1.en.html)
 
 ## 首次仓库定向验证计划与执行记录
 

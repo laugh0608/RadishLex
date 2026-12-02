@@ -4,7 +4,9 @@
 
 ## 当前结论
 
-M5-P05A 已完成 metadata/rootfs、双 addon 构建身份与真实 Debian 13.6 ARM64 载荷门禁。P05B 已完成确定性 `.deb`、actual package streaming relationship、恢复型 receipt/advisory guard、fixed-path observer/executor、concrete mutable `DpkgTransactionPort`、`/proc` quiescence、opaque authorized CLI、startup dependency 连接与 fake command/crash matrix；六类真实operation已有独立证据，首个`install_prepared`已闭合checkpoint与exact resume。第二个`install_artifacts_staged`在一次production resume/postflight后先因terminal postflight语义不匹配冻结为不确定状态；该validator合同漂移已在仓库修复但未倒写旧attempt，随后独立只读transaction结果以稳定双结果和completed phase闭合真实`completed`，再由单次正常stop及host交叉检查闭合`stopped-verified`，两层结果均已递归binding。第三个`upgrade_quiesced`已闭合repository-only case、专用registration shell创建/冻结控制、原生Move恢复控制与独立clone前门；三次真实create均因AppleScript configuration record类型错误闭合`failed-closed-absent`，v4最小create虽产生唯一stopped部分壳，却落入UTM默认`Documents`而在update前失败关闭。有效壳体证据与真实target仍未形成。M5真实crash阻塞覆盖固定为上述三类，其余五个真实crash属于后续hardening；八个自动crash合同全部保留。连续完整L6与独立P05C仍未闭合。精确case进度、冻结资产和下一授权只读[`docs/status/current.md`](status/current.md)与[L6 runbook](runbooks/linux-l6-package-matrix.md)。
+M5-P05A 已完成 metadata/rootfs、双 addon 构建身份与 Debian 13 ARM64 载荷门禁。P05B 已具备确定性 `.deb`、实际包关系、恢复事务、固定 dpkg 执行、共用只读 startup gate 和八个自动 crash 合同。
+
+当前包对的连续 L6、冷启动和 `upgrade_quiesced` 实机恢复见[取证记录](devlogs/2026-W47.md#2026-11-22-连续-l6-冷启动对照与留存)。前两个代表 crash 的适用范围见[审阅](devlogs/2026-W47.md#2026-11-22-两个历史-crash-的适用性)。实际产品会话由[独立 P05C](runbooks/linux-p05c-acceptance.md)验收。冻结资产和接续授权以[当前状态](status/current.md)为准。
 
 - 首个完整产品安装载体固定为 Debian 13 ARM64 的单一系统级本地 `.deb`，package 名固定为 `radishlex`；它是未发布的本地验收载体，不是 apt repository、正式 Release 或通用 Linux 安装包。
 - Fcitx addon、两份产品 FFI、Manager bundle、锁定 RimeData、desktop entry、图标和产品 manifest 由同一个 package 绑定；不拆成可独立漂移的 Manager/addon 包。
@@ -131,6 +133,7 @@ Fcitx5 的 addon metadata 会按 XDG data 目录查找，但 shared-library addo
 - Fcitx metadata 的 `Library=radishlex` 与 input-method `Addon=radishlex` 保持精确配对；`Version` 必须来自产品版本真相源，不能继续使用 CMake 项目占位版本。
 - `radishlex.so` 只以 `$ORIGIN` 加载同目录 FFI；Rime shared data 改由编译进 product layout contract 的 `/usr/share/radishlex/rime` 取得，并通过同一 product manifest 复验，不能读取仓库、工作目录、用户 Rime 或在线资源作为 fallback。
 - addon 与 Manager 各自携带一份普通文件形式的 `libradishlex_ime_ffi.so`。两份必须字节相同、ABI 相同且由 manifest 绑定相同 SHA-256，但不得用 hardlink 或 symlink 合并生命周期。
+- Manager 与 addon 的 ELF `DT_NEEDED` 均须以 `libradishlex_ime_ffi.so` 文件名声明 FFI，且不含任何带路径的依赖。装配与整包门禁清除 `LD_LIBRARY_PATH`、`LD_PRELOAD` 和 `LD_AUDIT` 后核对实际解析位置，分别要求 Manager bundle 的 `lib/` 与 addon 同目录副本。
 - RimeData 必须从现有 `packaging/rime/product-rime-data.json` 离线装配，包含来源 manifest 与逐资产许可证；P02 仅复制三个 YAML 的 staged layout 不能直接成为产品 payload。
 - `librime`、Fcitx5 Core、GTK/Flutter 系统 closure 与字体走 Debian dependency；package 不复制发行版 shared library。首个 profile 至少绑定 Fcitx5 5.1.9+ 与 Debian 13 的 `librime1t64` 1.13.1+，最终 Depends 还必须由 ELF/shlibs 扫描补全。
 - package 不创建 `/etc/radishlex`、systemd service、XDG autostart 副本或会话环境文件；首版没有系统级可修改配置。
@@ -288,20 +291,20 @@ Manager 与 addon 的 product build 必须在 Flutter engine/settings/userdb 或
 
 | 现场 | 结果 |
 | --- | --- |
-| terminal install/upgrade/repair/rollback 且 running component/manifest 匹配 | 允许继续 |
-| 无 system receipt 的明确 development build | 仅允许既有显式开发模式 |
-| nonterminal、guard active、tmp receipt、dpkg 非 Installed | `maintenance_required` |
+| 有已安装制品的合法终态、绑定核验记录、dpkg、依赖与当前组件全部匹配 | 允许继续 |
+| 系统状态及记录均缺失且 dpkg 为 NotInstalled 的 development build | 仅允许既有显式开发模式 |
+| nonterminal、活动 guard、合法临时文件、已安装终态缺核验记录、dpkg 半配置 | `maintenance_required` |
 | completed remove、未知 receipt/identity、manifest/hash/owner/link/ABI 漂移 | 失败关闭 |
-| 字体或系统 dependency 不满足 | startup 已从 terminal actual package/evidence 重建 relationship并拒绝；真实 family/glyph/owner 留 L6 |
+| 字体或系统 dependency 不满足 | 按记录内完整 Depends 核对当前 dpkg 并拒绝启动。真实字体 family/glyph/owner 另由 L6 取证 |
 
 production build 不得把“receipt 缺失”解释为首次启动成功，也不得回退 fixture、仓库 `.so`、`LD_LIBRARY_PATH`、用户级 staging 或在线下载。开发 build 与 product build 的 gate 必须在编译身份上分离。
 
-当前只读实现固定为：
+维护端在独占 guard 内复核私有暂存、实际包及 evidence、dpkg 和完整安装。对有已安装制品的终态，在状态根旁原子发布 `root:root 0644` 的 `/var/lib/radishlex/startup-v1.json`，绑定规范 receipt 的 SHA-256 和实际包中展开的 Depends。新操作先撤销合法旧记录，同一终态可持 guard 复核并补发。发现私有材料漂移时撤销已有资格并保留现场。[写入与恢复协议](remediation/linux-p05c-unprivileged-startup.md#维护端何时撤销和出具记录)
 
 - `LinuxSystemStartupPort` 直接读取并严格解析 `/var/lib/dpkg/status`，不执行 `dpkg-query`、`dpkg`、shell 或其他 package mutation 命令；状态文件不可读、重复 package paragraph、未知 tuple 或不完整 identity 都失败关闭。
-- 检查顺序先于业务初始化：root/state、active/异常 guard、`receipt.json.tmp`、receipt 与 operation state，再检查 package state、terminal installed artifact、canonical product manifest 与当前 component scope。terminal receipt 引用的 source/target staging 必须按 receipt proof 重新验证固定 slot、file identity、owner/mode/link/size/hash，不能只信 receipt 文本或遗留路径。observer 不创建 state root、不清理 stale guard/tmp/receipt、不打开 XDG/userdb/settings/privacy/Rime。
-- `development-staged` 只在 system receipt/state 均不存在且 package 严格为 `NotInstalled` 时得到 `AllowedDevelopment`；`debian-system-product` 缺 receipt 失败关闭。开发 build 遇到任何 system receipt 也按身份隔离拒绝，不能借 development profile 绕过维护现场。
-- terminal install/upgrade/repair/rollback 的目标，或失败恢复后的 source，只有 actual staged `.deb`/evidence、package/version/architecture、完整 dependency relationship 与 component 身份完全一致才得到 `AllowedProduct`；nonterminal、active guard、Config-Files/半配置、unmanaged package、completed remove、首次安装失败无 source 和任何身份漂移均要求维护或失败关闭。Manager scope 复验完整 bundle tree；Fcitx scope 复验 addon、同目录 FFI、固定 RimeData、两份 metadata，并交叉验证 Manager/Fcitx 两份 FFI equivalence。该运行时 scope 不执行 fontconfig family/glyph probe，也不冒充 L6 的全系统验证。
+- 桌面端检查 root/state、guard、receipt 与记录的临时文件、规范 receipt、可见操作目录及核验记录。读取一份 dpkg 快照验证安装身份和依赖，再验证 manifest、当前组件及双 FFI。放行前再次核对可见状态及文件身份。操作目录为 `0700`，包及 evidence 为 `0600`，内部材料只由维护端访问。桌面检查只读，并先于 XDG、userdb、settings、privacy 和 Rime 初始化。
+- `development-staged` 只在 system receipt/state、启动核验记录和临时对象均不存在且 package 严格为 `NotInstalled` 时得到 `AllowedDevelopment`；`debian-system-product` 缺 receipt 失败关闭。开发 build 遇到任何 system receipt 也按身份隔离拒绝，不能借 development profile 绕过维护现场。
+- terminal install/upgrade/repair/rollback 的目标，或失败恢复后的 source，只有终态记录与 receipt 绑定，且当前 package/version/architecture、完整依赖与组件身份全部匹配才得到 `AllowedProduct`；nonterminal、active guard、Config-Files/半配置、unmanaged package、completed remove、首次安装失败无 source 和任何身份漂移均要求维护或失败关闭。Manager scope 复验完整 bundle tree；Fcitx scope 复验 addon、同目录 FFI、固定 RimeData、两份 metadata，并交叉验证 Manager/Fcitx 两份 FFI equivalence。该运行时 scope 不执行 fontconfig family/glyph probe，也不冒充 L6 的全系统验证。
 - Manager runner 在设置 `umask(0077)` 后、创建 Flutter application/engine 前调用；Fcitx factory 在构造 `Engine` 前取得 move-only startup permit，因此 Engine constructor 内的 input FFI、XDG、privacy 与 Rime 初始化均晚于 gate。共用 C++ binding 在调用 startup ABI 前用 `dladdr` 与 canonical path 验证 startup/error symbols 确实来自当前 component 的精确 sibling FFI；Fcitx 还验证全部输入热路径 FFI symbol origin，拒绝 `LD_LIBRARY_PATH`、preload 或其他 loader interposition。
 - `radishlex_linux_product_startup_gate` 使用独立 request/result v1，携带编译 build identity、component 与由 host 从已加载 executable/shared object 取得的 canonical component path；它是 additive Linux startup ABI，输入 session/key ABI contract 仍为 v9。
 
@@ -325,7 +328,9 @@ M5-P05 最终需要以下分层证据：
 
 P05A 已在 2026-08-06 使用 committed `e1ce740` 的全新源码通过 Debian 13.6 ARM64 L1-L3 rootfs/载荷层：真实 Manager bundle、product-profile addon、双 FFI、ARM64 ELF、RPATH、依赖闭包、ABI symbol、系统字体解析、构建路径与临时 rootfs manifest 均通过。首次真实构建暴露的 Rust/Cargo/C++ 路径泄漏和调用方 `umask=0002` 漂移已在门禁层修复，权限规则未放宽。授权安装的 `fonts-noto-cjk` 只是目标环境 hard dependency，不是 RadishLex package 安装事实。
 
-P05B 载体子批随后以 committed `ce74981` 固定 `debian-local-deb-v1`：ar 成员只允许 `debian-binary`、`control.tar`、`data.tar` 且顺序固定；control/data 使用无压缩 canonical USTAR、epoch 0、root owner/mode，`md5sums` 只作 dpkg 兼容 inventory，产品和 evidence 身份使用 SHA-256。`dpkg-shlibdeps` 在临时 Debian package tree 扫描全部六个 ELF，必须输出单一已解析依赖行；私有未版本化 Flutter/FFI 库与 `libc6` usrmerge 只接受固定诊断 multiset，并独立复验私有 ELF、副本 hash、loader owner 与 diversion，未使用 `--ignore-missing-info` 或伪造公共 shlibs mapping。
+P05B 载体子批以 `ce74981` 固定 `debian-local-deb-v1`。ar 成员只允许 `debian-binary`、`control.tar`、`data.tar` 且顺序固定。control/data 使用无压缩 canonical USTAR、epoch 0 和固定 root owner/mode。`md5sums` 用于 dpkg 兼容清单，产品和 evidence 身份使用 SHA-256。`dpkg-shlibdeps` 在临时 Debian package tree 扫描全部六个 ELF，必须输出单一已解析依赖行。
+
+当前诊断门禁独立核对私有 ELF、双 FFI 摘要、loader owner 和 diversion，并匹配精确告警数量。FFI 无 `DT_SONAME` 时预期零条 FFI 告警，SONAME 为固定 FFI 文件名时预期两条，其他 SONAME 或无法读取动态段时拒绝。Flutter 与 `libc6` usrmerge 的固定诊断按原数量校验。扫描禁用 `--ignore-missing-info`，也不接受伪造的公共 shlibs mapping。
 
 同一真实 rootfs 连续两次构建的 `.deb` 与 evidence 均逐字节一致；package SHA-256 为 `b56ba9494e715df847a778a59a09bea2ccef091ce023a596849c13c9f1db27cd`，evidence SHA-256 为 `858fe66515f41b20b29b023c53970a7cb23219575fb077aba2107db3eb045fba`，product manifest SHA-256 仍为 `41b5d98ce0bc77ad2b2138737b5891a7d862c28edec5d7ae603618492a34a6de`。`dpkg-deb` 结构检查通过，guest package database 明确为 `not-installed`。该证据补齐载体输出与 L1-L3 交叉身份，不创建 receipt，不进入 L4-L6，也不证明系统安装。
 
@@ -351,7 +356,7 @@ privileged host 只暴露不可直接构造的 `LinuxMaintenanceCommand`。CLI �
 
 已由稳定双结果与completed phase闭合的现场，只能经独立授权的terminal stop控制结束host runtime。控制先递归绑定completed manifest、source/target与旧baseline，再以一次preflight inventory要求仅target started或全部stopped；started分支必须把当前PID和EFI/qcow2双句柄连续绑定后，至多发送一次`utmctl stop UUID --request`，stopped分支不得重复stop。随后只允许有界host process/lsof静止观察、一次terminal inventory、无UTM backend/target句柄与target固定身份复核。清单、命令返回、句柄、backend或后置身份任一不一致都保持`state-indeterminate`；不得使用status/start、guest/file transport、resume/dpkg、retry/repair/cleanup、force/kill或quit补救。
 
-L5 当前由 `./scripts/check-linux-startup-gate.sh` 闭合仓库内只读 decision 与初始化顺序合同：Rust fake/system-port 测试覆盖状态矩阵、staging proof、真实格式的 synthetic Manager bundle/Fcitx component scope、双 FFI equivalence 与目录零写入；C++ contract 分别编译 `development-staged`、`debian-system-product` 两种身份并拒绝交叉 allow，另以编译和源码合同固定 sibling symbol-origin 校验先于 gate 调用；源码顺序门禁固定 Manager 的 `umask -> gate -> Flutter` 与 Fcitx 的 `gate -> Engine/input FFI/XDG/Rime`。动态 preload/错误 sibling 拒绝仍须在新的 Linux payload 中复验；该 L5 不等于全 package runtime inventory、ARM64 product payload、Debian package lifecycle 或真实桌面启动证据。
+L5 当前由 `./scripts/check-linux-startup-gate.sh` 闭合仓库内只读 decision 与初始化顺序合同：Rust fake/system-port 测试覆盖状态矩阵、终态记录绑定、真实格式的 synthetic Manager bundle/Fcitx component scope、双 FFI equivalence 与目录零写入；C++ contract 分别编译 `development-staged`、`debian-system-product` 两种身份并拒绝交叉 allow，另以编译和源码合同固定 sibling symbol-origin 校验先于 gate 调用；源码顺序门禁固定 Manager 的 `umask -> gate -> Flutter` 与 Fcitx 的 `gate -> Engine/input FFI/XDG/Rime`。动态 preload/错误 sibling 拒绝仍须在新的 Linux payload 中复验；该 L5 不等于全 package runtime inventory、ARM64 product payload、Debian package lifecycle 或真实桌面启动证据。
 
 L6 输入合同由 `packaging/linux/l6-matrix.json`、`scripts/linux-product/l6_contract.py` 与 `./scripts/check-linux-l6-contract.sh` 固定：profile 为 `debian13-arm64-ephemeral-v1`，专用用户为 `radishlex-l6`；source/target 必须来自不同 commit 的相邻 Debian revision并保持 product/build/data contract相同；主序列固定 install→upgrade→repair→rollback→remove→reinstall，另有八个完成/回退 crash checkpoint。probe 同时覆盖 actual dependency、字体 family/glyph/owner、Manager/Fcitx startup 正负向、XDG fingerprint、dpkg/procfs 与完整 inventory。该门禁只验证 matrix、不运行 controller或连接 guest，也不证明 L6 已执行；详细步骤见 [Linux L6 Debian package matrix runbook](runbooks/linux-l6-package-matrix.md)。
 
@@ -451,7 +456,7 @@ controller 为 worker 创建独立 process group，命中 checkpoint 后以固�
 4. 稳定入口 `./scripts/check-linux-product-metadata.sh` 与 `./scripts/check-linux-product-layout.sh` 已加入仓库门禁，覆盖缺字体 dependency、错误 multiarch、版本漂移、缺文件、宽权限、symlink/hardlink、FFI 不同、RimeData/license 漂移和构建路径泄漏。
 5. 保留 `./scripts/check-linux-fcitx5.sh` 与 `./scripts/check-manager-linux-product.sh` 的开发/staged 职责；新门禁不能把二者改名为安装，也不能执行 `dpkg`、启动 GUI/Fcitx 或修改系统。
 
-P05A 只证明 committed 产品输入能形成 Debian 目标布局。P05B 已完成确定性 `.deb`、actual relationship、恢复事务、production system port/host、共用startup gate、L6 format与controller；六类operation已有独立证据且XDG零漂移，前两个crash已分别闭合checkpoint、恢复与终态冻结。`install_artifacts_staged`由typed guest合同、首次安装回归，以及host单次launch/network/input/preflight/checkpoint、fresh-boot恢复资格与resume控制固定；原resume的不确定terminal仍原样失败关闭，后续独立只读双结果才证明transaction `completed`，单次正常stop与host交叉检查另行证明VM `stopped-verified`。第三个`upgrade_quiesced`已有repository-only case、registration shell创建/原生Move恢复控制与clone前门；v4只形成位置不合规且未经update的默认配置部分壳，真实有效壳体、target和后续五段尚未形成。真实crash按三类代表边界收口，其余五类仅作后续hardening；八个自动合同不减少。连续完整L6、process/external lifecycle与P05C继续关闭，精确进度和下一步不在本Boundary复制。
+P05A 的门禁覆盖目标布局。P05B 的 package relationship、事务、startup gate 与 L6 controller 仍分别取证。实机 L6 验证实际载体、连续事务、进程与包管理器生命周期、startup、字体与依赖、断网和 XDG 保留。三个代表 crash 的真实系统覆盖与八个 checkpoint 的自动合同见 [L6 手册](runbooks/linux-l6-package-matrix.md#10-l6-完成与后续)。P05C 另取安装后运行真实产品的证据。
 
 ## 实机授权边界
 

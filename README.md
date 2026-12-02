@@ -27,7 +27,7 @@ RadishLex（萝卜词核）是一款本地优先、可解释、可删除、支�
 ## 稳定入口
 
 - [文档入口](docs/README.md)：文档职责、默认阅读顺序和按任务导航；[当前状态](docs/status/current.md) 是唯一阶段快照。
-- [技术方案](docs/technical-plan.md)：稳定架构、职责、输入链和平台策略。
+- [项目架构与进度图](docs/architecture/architecture-map.html)可在本地浏览器离线展开模块、筛选状态并追踪上下游。稳定架构、职责、输入链和平台策略见[技术方案](docs/technical-plan.md)。
 - [产品交付路线图](docs/roadmap.md)：产品里程碑、交付物和退出标准。
 - [第二平台 Linux Fcitx5 ADR](docs/adr/0009-second-platform-linux-fcitx5.md)：第二平台选择、串行推进顺序与统一发布关系。
 - [Linux Fcitx5 平台边界](docs/linux-fcitx5-boundary.md)：addon、FFI、XDG、隐私、构建与验收边界。

@@ -4,7 +4,7 @@
 
 ## 状态与产品范围
 
-状态：M5-P01/P02/P03/P04/P05A 已完成。Linux Flutter runner、固定 bundle `.so`、共享 XDG/Manager runtime 与独立 privacy file 已落地；Debian 13 ARM64 的真实 Flutter Release、输入/隐私、同库个人化与重启矩阵均已通过。P05A 的 metadata/rootfs、`system` profile 与真实 ARM64 载荷门禁也已通过；P05B 已完成确定性 `.deb`、actual package relationship、恢复事务、fixed-path observer/executor、mutable port、受控 CLI、Manager/Fcitx 共用 startup gate、compile-isolated L6 controller 与真实 ARM64 pair。真实upgrade、repair、rollback、默认remove与reinstall均已闭合，六类operation各有独立证据且XDG零漂移。代表性`install_prepared`与`install_artifacts_staged`crash已分别闭合exact resume，以及fresh-boot transaction `completed`与正常停止；第三个`upgrade_quiesced`仍待资产收敛后实机执行，其余五个crash真实执行转为后续hardening。连续完整L6与P05C系统验收仍未完成。v1 package 明确没有 RadishLex 自有 maintainer scripts。
+状态：M5-P01/P02/P03/P04/P05A 已完成。Linux Flutter runner、固定 bundle `.so`、共享 XDG/Manager runtime 与独立 privacy file 已落地；Debian 13 ARM64 的真实 Flutter Release、输入/隐私、同库个人化与重启矩阵均已通过。P05A 的 metadata/rootfs、`system` profile 与真实 ARM64 载荷门禁也已通过；P05B 已完成确定性 `.deb`、actual package relationship、恢复事务、fixed-path observer/executor、mutable port、受控 CLI、Manager/Fcitx 共用 startup gate、compile-isolated L6 controller 与真实 ARM64 pair。v1 包沿用发行版 dpkg 流程，无 RadishLex 自有 maintainer scripts。冻结的 `40-2 → 40-3` 包对已完成连续六步和 `upgrade_quiesced` 实机恢复。两个历史 install crash 有各自的适用范围，其余五个实机场景保留为后续强化。修复版本的 P05C 桌面验收仍开放。[证据与适用范围](status/current.md#当前证据摘要)
 
 P03 实机证据覆盖 GTK、Qt、Electron、浏览器和终端，包含完整候选交互、焦点/输入法切换、Fcitx/桌面会话重启、进程级地址族限制与整台 guest 断网。password、terminal、unknown 与 Qt `Sensitive` 后的 userdb 聚合保持全零；当前 GTK4 frontend 未把 `PRIVATE` 传播为 Fcitx `Sensitive`，因此依赖既有 unknown 失败关闭而非虚构 capability。Qt backend 只以 QPA、会话类型和 input-context plugin 的组合证据判定，不能因进程映射 `libQt6WaylandClient` 就声明原生 Wayland。快速 X11→Wayland 登录暴露的 `im-launch` 跳过 daemon 问题已用 Debian 官方 desktop entry 的用户级 autostart 副本闭合；该开发设置不替代 P05 产品安装与维护设计。
 
@@ -70,7 +70,7 @@ Linux 继续使用 `ime-ffi` ABI v9 已有的：
 
 P05B 后续增加了独立 `radishlex_linux_product_startup_gate` request/result v1。它是与输入热路径分离的 additive Linux 产品启动 ABI，读取编译 build identity、component 与 host 解析的 loaded component path；session/key ABI contract 仍为 v9。Manager 和 Fcitx 共用浅层 C++ binding；binding 在调用 startup ABI 前用 `dladdr` 与 canonical path 证明 startup/error symbols 来自 component 的精确 sibling FFI，Fcitx 还证明全部输入热路径 FFI symbols 来自同一 sibling，拒绝 `LD_LIBRARY_PATH`、preload 或其他 loader interposition。只有与 `development-staged` 或 `debian-system-product` 编译身份精确对应的 allow result 才形成 move-only permit，未知 result、交叉身份或 symbol origin 漂移均失败关闭。
 
-当前真实缺口不在输入 ABI、addon 编译、Manager privacy、删除恢复、导入导出、重启矩阵、P05A 产品载荷，或 P05B 的 package relationship/system port/startup gate/controller。L6 format v1、controller、source install/S1/S2、prior-terminal anchor、第五套 failure/recovery、startup revision 回归、第六套 target terminal，以及真实repair/rollback/remove/reinstall均已完成；前两个代表crash也已闭合并冻结。第三个`upgrade_quiesced`已具备不可变S2、专用registration shell和clone/checkpoint/resume合同，但须先把UTM注册资产收敛至预算；其余五个crash真实执行属于后续hardening。连续完整L6、产品 linked startup 动态负向、真实产品启动、重启与 P05C 仍未完成，这些能力不需要增加平台私有输入 ABI。
+在系统安装模式，维护端持 guard 核验私有恢复材料并写入 `/var/lib/radishlex/startup-v1.json`。普通用户创建 Fcitx 引擎时，共用的启动检查将该记录与当前终态 receipt 绑定，复核 dpkg 状态、依赖、实际 addon 和双 FFI。缺记录或遇到维护中状态时，factory 在初始化引擎之前阻断。实际 Qt 预编辑、候选与取消由 P05C 在普通账号下观察。[安装维护边界](linux-installation-maintenance-boundary.md#数据保留与启动门禁) · [桌面验收](runbooks/linux-p05c-acceptance.md)
 
 ### Flutter Manager
 
@@ -196,13 +196,15 @@ M5-P02 的开发构建必须形成可复验依赖图：
 - RimeData 使用仓库已锁定的产品来源、hash 和逐资产许可证；
 - native library、ABI version、userdb schema、RimeData version 和 addon metadata 在构建时一致；
 - 默认 `staged` profile 让 addon、共享 FFI 与锁定 RimeData 形成单一 addon-relative 开发装配；`system` product profile 只装配 addon/FFI/metadata，并把 Rime shared data 固定为 `/usr/share/radishlex/rime`；两者都不从编译期仓库绝对路径加载；
-- ELF runpath 只允许 `$ORIGIN`，动态 metadata 不保留仓库或临时构建路径；
+- ELF runpath 只允许 `$ORIGIN`，动态 metadata 不保留仓库或临时构建路径。system product 的 addon 以文件名声明 FFI 的 `DT_NEEDED`，装配门禁核对加载器解析到暂存目录中的同目录 FFI；
 - 运行时拒绝缺失资源、leaf symlink、group/other 可写 addon 目录或资源，并以稳定原因失败关闭；
 - 构建不从运行时下载 schema、词库、模型或二进制；
 - 开发安装与正式发行载体分开，P02 不把本地复制命令称为产品安装；
-- 系统域目标、metadata/rootfs 与真实载荷强门禁已由 M5-P05A 固定并通过；P05B 已形成确定性 `.deb`、actual package relationship、恢复型事务、production mutable port/CLI、只读 startup gate、L6 format v1、compile-isolated controller 与真实 ARM64 release pair；独立 guest 已真实完成 source install、一次自动 source recovery、修复后的 target terminal、repair、rollback、默认remove与reinstall。首个`install_prepared`实机case已在共享父目录策略修复后由独立clean clone闭合；第二个case仍停在host clone/start失败关闭，剩余crash、linked product startup 与 P05C 未完成。
+- 系统域目标、metadata/rootfs 与真实载荷强门禁已由 M5-P05A 固定并通过。P05B 已形成确定性 `.deb`、actual package relationship、恢复型事务、production mutable port/CLI、只读 startup gate、L6 format v1、compile-isolated controller 与真实 ARM64 release pair。旧 `38` 链路已有 source install、source recovery、target terminal、repair、rollback、默认 remove 和 reinstall 的实机记录，以及前两项代表 crash 证据。第三项代表 crash、连续 L6 与 P05C 的当前顺位见[当前状态](status/current.md)。
 
-当前 `platforms/linux-fcitx5/CMakeLists.txt` 已固定 C++17、CMake 3.21+、Fcitx5 Core 5.1.9+、native-rime `libradishlex_ime_ffi` 显式路径和仓库锁定 RimeData。`./scripts/check-linux-fcitx5.sh` 在无 Fcitx 环境同时编译 staged/system runtime-layout、development/system startup identity，以及 symbol-origin binding 对象；`--require-fcitx` 继续只证明 staged addon/FFI/RimeData/metadata、ELF `$ORIGIN`、构建路径和 `dlopen(RTLD_NOW)`。`./scripts/build-linux-product-addon-stage.sh` 另以 metadata 中的产品版本、`system` runtime profile 与 `debian-system-product` startup identity 形成临时 addon stage，不复制 sibling RimeData；两个入口都不写系统目录或启用输入法。当前 CMake/CTest 合同总数为 10 项，新增的两项固定两种 startup 编译身份及 allow 映射；真实 ARM64 source package 已安装，两份 installed FFI 的 production read-only gate 均返回 `AllowedProduct + InstalledReceiptVerified`。精确 C++ linked sibling origin、preload/错误 sibling 与实际 Manager/Fcitx 进程启动的动态正负证据仍未形成。
+当前 `platforms/linux-fcitx5/CMakeLists.txt` 已固定 C++17、CMake 3.21+、Fcitx5 Core 5.1.9+、native-rime FFI 构建输入路径和仓库锁定 RimeData。`./scripts/check-linux-fcitx5.sh` 在无 Fcitx 环境同时编译 staged/system runtime-layout、development/system startup identity，以及 symbol-origin binding 对象。`--require-fcitx` 验证 staged addon/FFI/RimeData/metadata、ELF `$ORIGIN`、构建路径和 `dlopen(RTLD_NOW)`。`./scripts/build-linux-product-addon-stage.sh` 另以 metadata 中的产品版本、`system` runtime profile 与 `debian-system-product` startup identity 形成临时 addon stage，不复制 sibling RimeData。两个入口都不写系统目录或启用输入法。当前 CMake/CTest 合同共 10 项，含两种 startup 编译身份及 allow 映射。
+
+旧 ARM64 `38-1` 已有安装后两份 FFI 的 `AllowedProduct + InstalledReceiptVerified` 只读证据。当前 `40-2` 的独立解包核验通过 addon `dlopen` 和双端包内 FFI 加载。其首次安装、真实产品进程启动以及 preload/错误 sibling 的动态负向验证仍待实机。[当前包核验](devlogs/2026-W45.md#2026-11-07-v3-第六次真实-arm64-source-构建)
 
 `platforms/linux-fcitx5/dev/Dockerfile` 以 digest 固定 Debian 13 ARM64 基础镜像，安装发行版提供的 Rust 1.85.0、CMake 3.31.6、Fcitx5 Core 5.1.12、librime 1.13.1 development package 和 P05A metadata 工具。`./scripts/build-linux-fcitx5-container.sh` 只读挂载仓库，使用独立 named volume 缓存 Cargo registry/target，构建启用 `native-rime` 的 ARM64 ELF cdylib，再执行 staged 强门禁、平台无关 rootfs contract 和 system-profile addon stage。真实 product Manager/addon/rootfs 强门禁由 Debian 13.6 ARM64 guest 的全新 committed-source 目录另行完成，不把容器结果冒充桌面或安装证据。
 
@@ -270,7 +272,7 @@ M5-P04 已覆盖：
 
 - P03 的用户级开发装配、autostart 和临时验收 runtime 不得写成 P05 产品安装或发行载体。
 - P04 已按 `docs/linux-manager-local-acceptance.md` 冻结完成，不重复其导入导出、同库和重启实机；既有 guest 资产不得清理、覆盖或改作 P05 载体。
-- P05A载荷门禁与P05B载体、恢复事务、production port/CLI、startup、L6 controller/pair已完成；六类operation各有独立证据，首个crash已闭合，第二个crash已建立launch、断网、canonical input、负向预检与checkpoint的一次性失败关闭控制。当前case、冻结资产、精确manifest、后续顺位与逐步授权只以[`docs/status/current.md`](status/current.md)和[L6 runbook](runbooks/linux-l6-package-matrix.md)为准；不得据本Boundary原地启动旧target、运行maintenance/`dpkg`或越过当前停止线。
+- 产品维护与实机验证遵循各自包对、冻结载体和批次授权。当前 case 与停止线见[当前状态](status/current.md)，checkpoint、resume 和清单核验见[L6 手册](runbooks/linux-l6-package-matrix.md)。
 - 不因单一共享库映射或环境变量声明 Qt/GTK 使用了某个 display backend；必须结合 QPA/session/input-context 证据。
 - 不复制 Fcitx5 或其他输入法实现；只依据公开 API、行为规格和自己的测试实现。
 - 不把系统级安装、包管理写入或桌面设置变更纳入无授权自动验证。

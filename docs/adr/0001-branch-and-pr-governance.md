@@ -58,7 +58,7 @@ git rev-list --left-right --count origin/master...dev
 ### 自动化触发策略
 
 - 直接 push 到 `dev` 不触发 GitHub Actions；日常直接推进继续依赖风险匹配的本地验证。
-- 以 `dev` 或 `master` 为目标的 Pull Request 触发同一套 `PR Checks`。`dev` 检查为协作反馈，`master` 检查由 ruleset 配置为 strict required checks。
+- 以 `dev` 为目标的 Pull Request 触发 `Dev Checks`，使用与本地共用的日常入口提供协作反馈。以 `master` 为目标的 Pull Request 触发完整 `PR Checks`，由 ruleset 配置 strict required checks。
 - `master` 禁止直接 push，只能通过聚合 `Candidate Quality` 和会话解决门禁的 Pull Request 进入；单人维护阶段不要求额外审批，合并后的 `master` push 不重复触发 `PR Checks`。
 - `Release Checks` 只监听 `v*-dev`、`v*-test` 与 `v*-release` tag。普通分支 push、非发布 tag 和 PR 不触发发布工作流。
 - 准备阶段性 `dev -> master` PR 时，本地先执行与风险匹配的静态检查、定向测试和可执行的平台补充，记录精确 revision 与未执行项。正式合并由该 PR 常规质量及所有适用可靠性专项共同阻断，不再无条件要求本地完整一轮后远端重复完整一轮。完整本地门禁或专项仍须逐轮授权；远端合成检查不替代真实资格，详见[门禁手册](../runbooks/repository-validation.md)。
@@ -85,3 +85,9 @@ git rev-list --left-right --count origin/master...dev
 - 合并完成不能视为本轮 Git 收尾；必须继续完成 dev 推送和祖先关系复核。
 - 如果未来启用 dev 保护，回同步需要额外的同步 PR 与 required checks。
 - `dev` 直接 push 不获得远端检查反馈，因此直接提交者必须承担本地验证责任；如希望强制所有开发者通过检查，需要另行启用 `dev` 保护。
+
+## 二进制资产门禁
+
+本仓采用 [Radish 系列资产规则 v1](https://github.com/RadishIntelligence/.github/tree/main/asset-policy/v1)。单个二进制超过 5 MiB 时须登记例外，新增二进制合计超过 10 MiB 时提示复核。本仓的输出路径和例外以 [policy.tsv](../../.radish-assets/policy.tsv) 为准。
+
+新克隆在仓库根目录运行 `git config --local core.hooksPath .githooks` 启用本地钩子。PR 检查会核对新增提交中的资产。可用 `bash .radish-assets/check.sh --staged` 检查暂存区。
