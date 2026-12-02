@@ -425,12 +425,10 @@ REQUIRED_FILES = [
 ]
 PR_QUALITY_COMPONENTS = {
     "Repo Hygiene",
-    "Rust Quality (ubuntu-latest)",
-    "macOS Product and Contracts",
-    "Rust Quality (macos-latest)",
+    "Rust Quality (ubuntu-24.04)",
+    "Build macOS Installer Payload",
     "Flutter Manager",
     "Go Quality",
-    "Recovery Reliability",
 }
 REQUIRED_STATUS_CHECKS = {"Candidate Quality"}
 CONVENTIONAL_COMMIT_PATTERN = "^(feat|fix|docs|refactor|test|chore|ci|build|perf|revert)(\\([a-z0-9._/-]+\\))?!?: .+"
@@ -712,6 +710,7 @@ def check_ruleset_and_workflows() -> None:
                    "name: Candidate Quality", "needs: [plan, quality]",
                    "./.github/workflows/quality.yml", "validation_impact.py plan",
                    'QUALITY_RESULT: ${{ needs.quality.result }}',
+                   'LOCAL_RELIABILITY_REQUIRED: ${{ needs.plan.outputs.reliability }}',
                    '[ "$QUALITY_RESULT" = success ]'):
         if phrase not in pr_workflow:
             raise SystemExit(f"PR workflow contract missing: {phrase}")
@@ -719,15 +718,23 @@ def check_ruleset_and_workflows() -> None:
         raise SystemExit("PR Checks must only run for pull requests")
     for phrase in ("workflow_call:", "validation_impact.py aggregate", "if: always()",
                    'QUALITY_RESULTS: ${{ toJSON(needs) }}',
-                   "if: inputs.reliability", "type: boolean", "default: true"):
+                   "needs: [hygiene, rust-linux, macos-package, manager, go]",
+                   "./scripts/build-macos-product.sh", "./scripts/build-macos-install-payload.sh"):
         if phrase not in quality_workflow:
             raise SystemExit(f"shared quality contract missing: {phrase}")
     for tag_pattern in ('"v*-dev"', '"v*-test"', '"v*-release"'):
         if tag_pattern not in release_workflow:
             raise SystemExit(f"release workflow is missing {tag_pattern}")
-    for phrase in ("./.github/workflows/quality.yml", "reliability: true"):
-        if phrase not in release_workflow:
-            raise SystemExit(f"release quality contract missing: {phrase}")
+    if quality_workflow.count("    runs-on: macos-") != 1 or not re.search(
+        r"(?m)^  macos-package:\n    name: Build macOS Installer Payload\n    runs-on: macos-",
+        quality_workflow,
+    ):
+        raise SystemExit("shared quality must reserve the macOS runner for the installer payload")
+    package = quality_workflow.split("  macos-package:\n", 1)[1].split("\n  manager:", 1)[0]
+    if "check-repo.sh" in package:
+        raise SystemExit("macOS native regression checks must run locally")
+    if "./.github/workflows/quality.yml" not in release_workflow:
+        raise SystemExit("release quality contract must call the shared workflow")
     if any(trigger in release_workflow for trigger in ("pull_request:", "branches:", "workflow_dispatch:")):
         raise SystemExit("Release Checks must only run for release tags")
 
@@ -869,6 +876,8 @@ def run_component(name: str) -> None:
         run_command(["flutter", "analyze", "--no-pub"], directory)
         run_command(["flutter", "test", "--no-pub"], directory)
     elif name == "reliability":
+        if sys.platform != "darwin":
+            raise SystemExit("macOS is required for the local recovery specialist")
         for command in repository_rust_commands(sys.platform, "reliability-static"):
             run_command(command)
         for command in repository_rust_commands(sys.platform, "reliability"):

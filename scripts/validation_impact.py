@@ -16,7 +16,7 @@ RELIABILITY_PACKAGES = {
     "radishlex-macos-product-install-coordinator", "radishlex-macos-installer-driver",
     "radishlex-macos-installer-executor", "radishlex-macos-installer-bridge",
 }
-QUALITY_JOBS = {"hygiene", "rust-linux", "macos-contracts", "rust-macos", "manager", "go", "reliability"}
+QUALITY_JOBS = {"hygiene", "rust-linux", "macos-package", "manager", "go"}
 
 
 def reliability_required(paths: list[str], root: Path = ROOT) -> bool:
@@ -82,13 +82,11 @@ def reliability_required(paths: list[str], root: Path = ROOT) -> bool:
     return bool(affected & RELIABILITY_PACKAGES)
 
 
-def check_quality(results: dict, required: bool) -> None:
+def check_quality(results: dict) -> None:
     if set(results) != QUALITY_JOBS:
         raise ValueError("quality job inventory mismatch")
     for name in sorted(QUALITY_JOBS):
         result = results[name].get("result")
-        if name == "reliability" and not required and result == "skipped":
-            continue
         if result != "success":
             raise ValueError(f"required quality job {name}: {result}")
 
@@ -98,10 +96,7 @@ def main() -> None:
     parser.add_argument("command", choices=("plan", "aggregate"))
     args = parser.parse_args()
     if args.command == "aggregate":
-        required = os.environ["RELIABILITY_REQUIRED"]
-        if required not in ("true", "false"):
-            raise ValueError("invalid reliability decision")
-        check_quality(json.loads(os.environ["QUALITY_RESULTS"]), required == "true")
+        check_quality(json.loads(os.environ["QUALITY_RESULTS"]))
         print("All required quality components passed.")
         return
     base, head = os.environ["BASE_SHA"], os.environ["HEAD_SHA"]

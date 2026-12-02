@@ -2,11 +2,6 @@ name: Shared Quality
 
 on:
   workflow_call:
-    inputs:
-      reliability:
-        description: Require exhaustive installation and recovery matrices
-        type: boolean
-        default: true
 
 permissions:
   contents: read
@@ -25,7 +20,7 @@ defaults:
 jobs:
   hygiene:
     name: Repo Hygiene
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
@@ -45,8 +40,8 @@ jobs:
         run: git diff --check "$BASE_SHA...$HEAD_SHA"
 
   rust-linux:
-    name: Rust Quality (ubuntu-latest)
-    runs-on: ubuntu-latest
+    name: Rust Quality (ubuntu-24.04)
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
@@ -85,23 +80,17 @@ jobs:
       - name: Rust static checks and routine tests
         run: ./scripts/check-repo.sh --component rust
 
-  macos-contracts:
-    name: macOS Product and Contracts
+  macos-package:
+    name: Build macOS Installer Payload
     runs-on: macos-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v5
         with:
-          # L6 release-pair checks read files from pinned historical commits.
-          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: server/sync-server/go.mod
-          cache-dependency-path: server/sync-server/go.sum
       - name: Select pinned Rust
         run: |
           rustup toolchain install 1.96.0 --profile minimal
@@ -113,7 +102,7 @@ jobs:
             ~/.cargo/git
             target/release
           key: ${{ runner.os }}-rust-1.96.0-contracts-${{ hashFiles('Cargo.lock', '**/Cargo.toml') }}
-      - name: Require contract tools
+      - name: Require packaging build tools
         run: |
           if ! command -v rg >/dev/null; then
             brew install ripgrep
@@ -136,50 +125,10 @@ jobs:
           RIME_INCLUDE_DIR="$rime_prefix/include" RIME_LIB_DIR="$rime_prefix/lib" \
             ./scripts/build-macos-product.sh
           ./scripts/build-macos-install-payload.sh
-      - name: Native and repository contracts
-        run: ./scripts/check-repo.sh --component contracts
-
-  rust-macos:
-    name: Rust Quality (macos-latest)
-    needs: macos-contracts
-    runs-on: macos-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - uses: actions/setup-go@v5
-        with:
-          go-version-file: server/sync-server/go.mod
-          cache-dependency-path: server/sync-server/go.sum
-      - name: Select pinned Rust
-        run: |
-          rustup toolchain install 1.96.0 --profile minimal --component clippy,rustfmt
-          rustup override set 1.96.0
-      - uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target/debug
-            target/release
-          key: ${{ runner.os }}-rust-1.96.0-${{ hashFiles('Cargo.lock', '**/Cargo.toml') }}
-      - name: Require test tools
-        run: |
-          if ! command -v rg >/dev/null; then
-            brew install ripgrep
-          fi
-          command -v c++
-      - name: Rust static checks and routine tests
-        run: ./scripts/check-repo.sh --component rust
 
   manager:
     name: Flutter Manager
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v5
@@ -197,7 +146,7 @@ jobs:
 
   go:
     name: Go Quality
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
@@ -210,39 +159,11 @@ jobs:
       - name: Vet and race tests
         run: ./scripts/check-repo.sh --component go
 
-  reliability:
-    name: Recovery Reliability
-    if: inputs.reliability
-    needs: macos-contracts
-    runs-on: macos-latest
-    # Specialist budget, not the routine ten-minute performance target.
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-      - name: Select pinned Rust
-        run: |
-          rustup toolchain install 1.96.0 --profile minimal --component clippy,rustfmt
-          rustup override set 1.96.0
-      - uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: ${{ runner.os }}-rust-1.96.0-reliability-${{ hashFiles('Cargo.lock', '**/Cargo.toml') }}
-      - name: Exhaustive recovery specialist
-        run: ./scripts/check-repo.sh --component reliability
-
   aggregate:
     name: Quality Components
     if: always()
-    needs: [hygiene, rust-linux, macos-contracts, rust-macos, manager, go, reliability]
-    runs-on: ubuntu-latest
+    needs: [hygiene, rust-linux, macos-package, manager, go]
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v5
@@ -251,8 +172,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Require every applicable component
+      - name: Require every CI component
         env:
-          RELIABILITY_REQUIRED: ${{ inputs.reliability }}
           QUALITY_RESULTS: ${{ toJSON(needs) }}
         run: python3 scripts/validation_impact.py aggregate

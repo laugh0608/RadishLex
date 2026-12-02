@@ -98,7 +98,7 @@
 
 ## 验证入口
 
-- 日常 CI 已合入 `dev`，复测 1 分 43 秒。[CI 精简专题](../remediation/ci-critical-path-optimization.md)
+- 日常 PR 检查迁到 Linux amd64，macOS runner 用于安装载荷组装。原生合同、Rust 平台回归和适用恢复专项在本机核验。迁移后 GitHub 首跑待验。 [验证手册](../runbooks/repository-validation.md#ci-触发与聚合)
 
 旧 T `fa3b2c5` 的[验证记录](../devlogs/2026-W46.md#2026-11-14-t40-3-日终回顾与批次结果)仅覆盖 `40-3`。
 

@@ -54,38 +54,23 @@ class AggregateTests(unittest.TestCase):
     def results(self):
         return {name: {'result': 'success'} for name in QUALITY_JOBS}
 
-    def test_only_inapplicable_reliability_may_be_skipped(self):
-        results = self.results()
-        results['reliability']['result'] = 'skipped'
-        check_quality(results, False)
-        with self.assertRaises(ValueError):
-            check_quality(results, True)
-        results['rust-macos']['result'] = 'skipped'
-        with self.assertRaises(ValueError):
-            check_quality(results, False)
-
-    def test_macos_contracts_are_required_even_without_reliability(self):
-        for state in ('failure', 'cancelled', 'skipped'):
-            with self.subTest(state=state):
+    def test_all_ci_jobs_must_succeed(self):
+        check_quality(self.results())
+        for job in QUALITY_JOBS:
+            with self.subTest(job=job):
                 results = self.results()
-                results['macos-contracts']['result'] = state
-                results['reliability']['result'] = 'skipped'
-                with self.assertRaisesRegex(ValueError, 'required quality job macos-contracts'):
-                    check_quality(results, False)
-
-        results = self.results()
-        del results['macos-contracts']
-        with self.assertRaisesRegex(ValueError, 'quality job inventory mismatch'):
-            check_quality(results, True)
+                results[job]["result"] = "skipped"
+                with self.assertRaisesRegex(ValueError, f"required quality job {job}"):
+                    check_quality(results)
 
     def test_failure_cancellation_missing_and_unexpected_jobs_are_rejected(self):
         for state in ('failure', 'cancelled', None):
             results = self.results()
-            results['reliability']['result'] = state
+            results['macos-package']['result'] = state
             with self.assertRaises(ValueError):
-                check_quality(results, False)
+                check_quality(results)
         for delta in ('missing', 'extra'):
             results = self.results()
             results.pop('go') if delta == 'missing' else results.update(extra={'result': 'success'})
             with self.assertRaises(ValueError):
-                check_quality(results, True)
+                check_quality(results)
