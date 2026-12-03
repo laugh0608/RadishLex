@@ -76,9 +76,11 @@
 
 11-28 `40-3 → 40-4` 真实输入准入通过。S `fa3b2c5`、R `1ac7e84`、T `1773cae`。T 的可靠性专项 22/22 通过，常规门禁在 macOS 安装器构建中退出 101。[T 准入](../devlogs/2026-W48.md#2026-11-28-40-4-目标提交与包对准入) · [门禁与日终回顾](../devlogs/2026-W48.md#2026-11-28-日终回顾与目标提交验证)
 
+12-02 PR #14 门禁通过，两分支同步至 `2400e17`。12-03 精确 T 的 macOS 产品和 Installer payload 装配通过。常规复验因 Xcode Python 3.9 缺少 `tomllib` 停止。[W49 复验记录](../devlogs/2026-W49.md#2026-12-03-精确-t-装配通过与-python-入口失败)
+
 | 顺位 | 必须继续 | 必要阻塞 / 关闭标准 |
 | --- | --- | --- |
-| 1 | 定位常规门禁失败 | 从失败日志和 `serde_derive` 的 Mach-O 字符串表入手，定向核对安装器 release 构建的链接、后处理与加载。确认成因并验证处置后，报批精确 T 的常规复验。若需改动源码，则按新候选重新核对准入与适用门禁。 |
+| 1 | 精确 T 常规复验 | 经授权，核对已装配载荷，再固定本机 Python 3.14.5 和原构建参数，单次运行 `./scripts/check-repo.sh`。 |
 | 2 | 装配及 C/D 批实测 | ARM64 离线装配另批。核验 `40-4` 实物包对后，按批次复验普通账号的 Qt 预编辑、候选与 Esc、Manager 启动，再完成 C 批桌面矩阵及 D 批冷启动。[P05C 方案](../runbooks/linux-p05c-acceptance.md) |
 | 3 | M5 退出评审 | 核对候选的连续 L6、crash 适用域、独立 P05C 与门禁，登记剩余限制。 |
 
@@ -132,4 +134,4 @@ git diff --check
 - [Linux L6 Debian package matrix runbook](../runbooks/linux-l6-package-matrix.md)
 - [Linux L6 收敛与本地资产生命周期](../runbooks/linux-l6-asset-lifecycle.md)
 - [Linux P05C 独立实机验收方案](../runbooks/linux-p05c-acceptance.md)
-- [本周周志](../devlogs/2026-W48.md)
+- [本周周志](../devlogs/2026-W49.md)
