@@ -799,9 +799,37 @@ fn delete_blocks_old_learning_until_explicit_restore() {
         SelectionEventDraft::new("seed", "luobo", "萝卜", 1, 2).with_reading("luobo"),
     )
     .expect("selection seeds");
+    let saved = db
+        .export_dictionary_records()
+        .expect("export before delete");
+    assert_eq!(saved.len(), 1);
+    let mut old =
+        PersonalizedInputSession::open(TestEngine::immediate(), temp.path(), "old-session")
+            .expect("old session opens");
+    type_input(&mut old, "luobo");
+    assert_eq!(candidate_texts(&mut old)[0], "萝卜");
+
     db.delete_term("luobo", "萝卜", Some("luobo"))
         .expect("term deletes");
-    drop(db);
+    let tombstones = db.list_deleted_term_tombstones().expect("tombstones");
+    assert_eq!(tombstones.len(), 1);
+    let assert_still_deleted = |db: &UserDb, events| {
+        assert_eq!(db.selection_event_count().expect("selection count"), events);
+        assert_eq!(
+            db.list_deleted_term_tombstones().expect("tombstones"),
+            tombstones
+        );
+        assert!(db.list_active_terms().expect("active terms").is_empty());
+        assert!(db
+            .ranker_weight("luobo", "萝卜", Some("luobo"), "general")
+            .expect("ranker weight")
+            .is_none());
+    };
+
+    // The old client selects from its last displayed order, without a refresh.
+    let stale = old.select_candidate(0).expect("old selection commits");
+    assert_eq!(stale.outcome().commit().expect("commit").text(), "萝卜");
+    assert_still_deleted(&db, 2);
 
     let mut deleted =
         PersonalizedInputSession::open(TestEngine::immediate(), temp.path(), "deleted-session")
@@ -813,9 +841,20 @@ fn delete_blocks_old_learning_until_explicit_restore() {
         selected.learning_disposition(),
         LearningDisposition::Recorded
     );
+    assert_eq!(selected.outcome().commit().expect("commit").text(), "萝卜");
+    assert_still_deleted(&db, 3);
     drop(deleted);
 
-    let mut db = UserDb::open(temp.path()).expect("userdb opens");
+    let replay = db
+        .import_dictionary_records(&saved, "replay")
+        .expect("ordinary import");
+    assert_eq!(replay.skipped_deleted_terms, 1);
+    assert_eq!(replay.imported_terms, 0);
+    assert_still_deleted(&db, 3);
+
+    drop(old);
+    drop(db);
+    let mut db = UserDb::open(temp.path()).expect("userdb reopens");
     db.restore_term("luobo", "萝卜", Some("luobo"))
         .expect("term restores explicitly");
     drop(db);
