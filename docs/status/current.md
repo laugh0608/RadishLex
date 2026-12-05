@@ -82,7 +82,7 @@
 
 | 顺位 | 必须继续 | 必要阻塞 / 关闭标准 |
 | --- | --- | --- |
-| 1 | P05C C/D 实测 | 接续其余应用、X11、隐私、同库及持久化，再验冷启动。[C 批记录](../devlogs/2026-W49.md#2026-12-05-40-4-c-批接续) · [C/D 方案](../runbooks/linux-p05c-acceptance.md) |
+| 1 | P05C C/D 实测 | Firefox 通过。Electron 与来宾编辑器切换受阻，先核对编辑器焦点与 Fcitx 上下文。[故障现场](../devlogs/2026-W49.md#wayland-其余应用) · [C/D 方案](../runbooks/linux-p05c-acceptance.md) |
 | 2 | M5 退出评审 | 核对候选的连续 L6、crash 适用域、独立 P05C 与门禁，登记剩余限制。 |
 
 原包对的 R 固定 40-2 seed `d0bd5b7c…c820b`。[T 记录](../devlogs/2026-W46.md#2026-11-14-t40-3-日终回顾与批次结果)。[合同](../remediation/linux-m5-source-first-contract.md)与[前门](../runbooks/linux-source-first-assembly.md#v3-seed-只读前门)继续适用。
@@ -93,7 +93,7 @@
 
 ## Linux M5 系统操作停止线
 
-通用 Debian 是唯一运行的 VM，保留 C 批现场。首轮首装机 `435CE261…8DFE` 已退役。第二轮 `2FA2135A…3093` 已停机，占用唯一专机名额。[首装与停机](../devlogs/2026-W48.md#2026-11-28-40-3-第二轮离线首装取证)
+通用 Debian 是唯一运行的 VM，保留 C 批切换故障现场。首轮首装机 `435CE261…8DFE` 已退役。第二轮 `2FA2135A…3093` 已停机，占用唯一专机名额。[首装与停机](../devlogs/2026-W48.md#2026-11-28-40-3-第二轮离线首装取证)
 
 1. 留存的旧证据只用于历史审阅。迁移映射见 `datas/_organization/2026-11-01/`。旧 Move、adopt 和物化控制仅用于审阅历史，后续实机前门按新 source/pair 和实际载体重新建立。
 2. 通用测试机之外最多保留一台 RadishLex 专用 VM，按根协作约定计数。现有专用载体超额时暂停新增，按精确清单取得退役授权并核验后再安排专用 guest。
