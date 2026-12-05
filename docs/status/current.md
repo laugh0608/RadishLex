@@ -82,7 +82,7 @@
 
 | 顺位 | 必须继续 | 必要阻塞 / 关闭标准 |
 | --- | --- | --- |
-| 1 | P05C C/D 实测 | Firefox 通过。GTK 显式指定 Fcitx 可输入，桌面入口无 Fcitx 焦点。下一步固定启动方式对照。Electron 仍受阻。[双实例实测](../devlogs/2026-W49.md#gtk-显式输入模块双实例对照) · [C/D 方案](../runbooks/linux-p05c-acceptance.md) |
+| 1 | P05C C/D 实测 | Firefox 通过。GTK 同方式启动仅显式指定 Fcitx 时可切换。接续核对 Electron 启动环境与输入前端。[GTK 对照](../devlogs/2026-W49.md#gtk-同方式启动对照) · [C/D 方案](../runbooks/linux-p05c-acceptance.md) |
 | 2 | M5 退出评审 | 核对候选的连续 L6、crash 适用域、独立 P05C 与门禁，登记剩余限制。 |
 
 原包对的 R 固定 40-2 seed `d0bd5b7c…c820b`。[T 记录](../devlogs/2026-W46.md#2026-11-14-t40-3-日终回顾与批次结果)。[合同](../remediation/linux-m5-source-first-contract.md)与[前门](../runbooks/linux-source-first-assembly.md#v3-seed-只读前门)继续适用。
