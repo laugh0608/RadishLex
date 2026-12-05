@@ -82,7 +82,7 @@
 
 | 顺位 | 必须继续 | 必要阻塞 / 关闭标准 |
 | --- | --- | --- |
-| 1 | P05C C/D 实测 | 候选重排与 Manager 刷新已验，接续删除与防复活。`Terminal=1` 待验。[实测](../devlogs/2026-W49.md#firefox-候选重排与-manager-同库) · [C/D 方案](../runbooks/linux-p05c-acceptance.md) |
+| 1 | P05C C/D 实测 | 新旧会话及再导入防复活已验，接续显式恢复后首次学习。`Terminal=1` 待验。[实测](../devlogs/2026-W49.md#删除时后的会话与再导入) · [C/D 方案](../runbooks/linux-p05c-acceptance.md) |
 | 2 | M5 退出评审 | 核对候选的连续 L6、crash 适用域、独立 P05C 与门禁，登记剩余限制。 |
 
 原包对的 R 固定 40-2 seed `d0bd5b7c…c820b`。[T 记录](../devlogs/2026-W46.md#2026-11-14-t40-3-日终回顾与批次结果)。[合同](../remediation/linux-m5-source-first-contract.md)与[前门](../runbooks/linux-source-first-assembly.md#v3-seed-只读前门)继续适用。
