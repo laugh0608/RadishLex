@@ -57,6 +57,8 @@ test ! -e /home/radishlex-p05c && test ! -L /home/radishlex-p05c
 
 预计 60–90 分钟，含人工输入。原 C 批已建好合成账号 `radishlex-p05c` 并准备 Fcitx profile。接续时复核账号、home 与 profile 身份，桌面登录及实测动作按本批审批。仅在这个账号打开 product Manager、输入法和离线夹具，保留正常桌面进程启动和实际 FFI 映射的证据。经本批批准才允许该账号的 Fcitx profile、设置和 XDG 发生测试写入，记录预期写入及 owner/mode。用本地空文档、合成词与离线 HTML 表单，由操作者实际输入。应用缺失或身份不符时标记对应测试阻塞。
 
+在 GNOME Wayland 上，先核对 `org.freedesktop.IBus` 的实际持有者。此前的 `fcitx5 --disable ibusfrontend` 用于保留发行版 IBus，覆盖了通过 Fcitx 模块直连的窗口。原生 `text-input-v3` 窗口则经 GNOME 的 IBus 接口输入。若需切换接口归属，先记录原服务、地址文件和分组，按本轮授权安排恢复。本次会话使用临时用户服务运行 `fcitx5 --enable ibusfrontend`。接管后核对 `org.fcitx.Fcitx5` 和 `org.freedesktop.IBus` 归属同一 Fcitx 进程、实载 `libibusfrontend.so` 以及普通字段的焦点；在原生窗口和一个直连窗口分别人工切换、选词并核对上屏。[窗口差异实测](../devlogs/2026-W49.md#不同窗口的输入法切换差异) · [接管及恢复输入的实测](../devlogs/2026-W49.md#gnome-会话输入接入修复)
+
 | 验收项 | 操作与通过条件 |
 | --- | --- |
 | Wayland 主路径与 X11 对照 | 确认真实会话类型、前端与 Fcitx input panel。覆盖 GTK、Qt、Electron、Firefox ESR 及终端的适用路径。复验 composition、方向键和翻页、数字/空格/鼠标选词、commit、取消、reset、未消费按键透传和输入法切换。至少在两个应用之间带候选往返，验证独立 session 与焦点/生命周期 |
