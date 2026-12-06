@@ -1,6 +1,6 @@
 # Linux P05C 独立实机验收方案
 
-本方案在 Debian 13 ARM64 的独立 guest 验收本地 `.deb` 的输入、隐私、个人化和持久化。原 A/B 批把通用 Debian 升至 `40-3`，C 批在普通用户启动时遇到权限错误。后继 `40-4` 完成实物核验与升级，并在同一通用 Debian 上完成 C/D 批。[冷启动与最终停机实测](../devlogs/2026-W49.md#d-批冷启动与最终停机)连续 L6 与代表 crash 的维护证据另行留存。[B5/B6](../remediation/linux-m5-delivery-baseline-audit.md) · [Fcitx5 平台边界](../linux-fcitx5-boundary.md) · [Manager 同库验收](../linux-manager-local-acceptance.md)
+本方案在 Debian 13 ARM64 的独立 guest 验收本地 `.deb` 的输入、隐私、个人化和持久化。原 A/B 批把通用 Debian 升至 `40-3`，C 批在普通用户启动时遇到权限错误。后继 `40-4` 完成实物核验与升级，并在同一通用 Debian 上完成 C/D 批。连续 L6 与代表 crash 的维护证据另行留存。[冷启动与最终停机实测](../devlogs/2026-W49.md#d-批冷启动与最终停机) · [B5/B6](../remediation/linux-m5-delivery-baseline-audit.md) · [Fcitx5 平台边界](../linux-fcitx5-boundary.md) · [Manager 同库验收](../linux-manager-local-acceptance.md)
 
 ## 载体与固定输入
 

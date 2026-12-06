@@ -5,9 +5,9 @@
 ## 当前判断
 
 - 11-14 收尾：R `65a4147` 固定受审 `40-2` seed。T `fa3b2c5` 通过完整仓库验证，ARM64 `40-3` 新 pair 已完成独立实物核验及宿主回读。macOS仍为09-09 source39恢复，`rolled_back`/`aborted_preserved`，材料保留、双组件停止。常态分支`dev`，主线`master`。
-- `40-2 → 40-3` 已完成连续 L6 与 `upgrade_quiesced` 恢复。`40-3` 普通用户启动遇 `PermissionDenied`。`40-4` 已完成 P05C 桌面与冷启动实测，下一步为 M5 退出评审。
+- `40-2 → 40-3` 已完成连续 L6 与 `upgrade_quiesced` 恢复。`40-3` 普通用户启动遇 `PermissionDenied`。`40-4` 已完成 P05C 桌面与冷启动实测，进入 M5 退出评审的证据核对。
 - 已退出 M0-M3、M4 macOS build 38 单版本产品验收、M5-P01-P05A。Linux P05B 已有确定性 `.deb`、实际载体流式关系校验、恢复型事务核心、固定系统 observer/executor、concrete mutable port、受控维护 CLI 与 Manager/Fcitx 共用只读 startup gate。
-- 旧 T `fa3b2c5` 通过八个自动合同。三个代表 crash 的实机证据见下文，其余五个留作后续强化。
+- 精确 T `1773cae` 的常规日志覆盖八个自动中断合同。三个代表恢复边界仍须核对修复版本的实机证据。
 
 ## 能力与开放状态
 
@@ -77,13 +77,14 @@
 
 12-02 PR #14 门禁通过，两分支同步至 `2400e17`。12-03 精确 T 在 macOS 宿主复用已核验的产品和 Installer payload，`./scripts/check-repo.sh` 五个常规组件全部通过。[W49 常规复验记录](../devlogs/2026-W49.md#2026-12-03-精确-t-常规门禁通过)
 
-12-03 ARM64 包对装配与实物核验通过。通用 Debian 单次升至 `40-4 / completed / upgrade / chain=3`，只读终态复核通过。[实物核验](../devlogs/2026-W49.md#2026-12-03-40-4-arm64-离线装配与实物核验) · [终态补证](../devlogs/2026-W49.md#2026-12-03-40-4-安装终态只读补证)
+12-03 核验 ARM64 包对，通用 Debian 单次升级并复核 `40-4 / completed / upgrade / chain=3`。[实物核验](../devlogs/2026-W49.md#2026-12-03-40-4-arm64-离线装配与实物核验) · [终态补证](../devlogs/2026-W49.md#2026-12-03-40-4-安装终态只读补证)
 
-| 顺位 | 必须继续 | 必要阻塞 / 关闭标准 |
+| 顺位 | 接下来的事项 | 完成条件 |
 | --- | --- | --- |
-| 1 | M5 退出评审 | 核对连续 L6、crash 适用域、门禁与独立 P05C。首次跨窗 13→16 的触发点未定，分步复核 16→17。[受保护输入](../devlogs/2026-W49.md#密码未知应用与原生终端的读取对照) · [冷启动与停机](../devlogs/2026-W49.md#d-批冷启动与最终停机) |
+| 1 | 核对 `40-3 → 40-4` 维护证据 | 按包对列出连续 L6 六步的启动记录、XDG 及三个代表中断的恢复终态。先查既有归档，对缺项列出待授权实测。[证据对照](../remediation/linux-m5-delivery-baseline-audit.md#40-4-退出评审材料) |
+| 2 | 形成 M5 退出结论 | 汇总维护证据、精确 T 门禁和独立 P05C。登记首次跨窗 13→16 触发点未定、分步单选 16→17，判定是否仍有严重缺陷。通过后按路线图转入 Android。[P05C 终态](../devlogs/2026-W49.md#d-批冷启动与最终停机) |
 
-原包对的 R 固定 40-2 seed `d0bd5b7c…c820b`。[T 记录](../devlogs/2026-W46.md#2026-11-14-t40-3-日终回顾与批次结果)。[合同](../remediation/linux-m5-source-first-contract.md)与[前门](../runbooks/linux-source-first-assembly.md#v3-seed-只读前门)继续适用。
+旧包对的 40-2 seed 见[T 记录](../devlogs/2026-W46.md#2026-11-14-t40-3-日终回顾与批次结果)。[合同](../remediation/linux-m5-source-first-contract.md)与[前门](../runbooks/linux-source-first-assembly.md#v3-seed-只读前门)继续适用。
 
 出口沿[路线图](../roadmap.md#m5linux-fcitx5-离线输入与个人化产品)：固定 Debian13 ARM64 本地 `.deb`，当前输入/个人化/隐私/持久化通过，连续 L6、八个 crash 自动合同、三个代表实际恢复边界和独立 P05C 闭合。不增加全部 Linux 平台、macOS 遗留清零或公开发布为 M5 条件。
 

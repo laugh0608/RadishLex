@@ -4,7 +4,9 @@
 
 ## 状态与产品范围
 
-状态：M5-P01/P02/P03/P04/P05A 已完成。Linux Flutter runner、固定 bundle `.so`、共享 XDG/Manager runtime 与独立 privacy file 已落地；Debian 13 ARM64 的真实 Flutter Release、输入/隐私、同库个人化与重启矩阵均已通过。P05A 的 metadata/rootfs、`system` profile 与真实 ARM64 载荷门禁也已通过；P05B 已完成确定性 `.deb`、actual package relationship、恢复事务、fixed-path observer/executor、mutable port、受控 CLI、Manager/Fcitx 共用 startup gate、compile-isolated L6 controller 与真实 ARM64 pair。v1 包沿用发行版 dpkg 流程，无 RadishLex 自有 maintainer scripts。冻结的 `40-2 → 40-3` 包对已完成连续六步和 `upgrade_quiesced` 实机恢复。两个历史 install crash 有各自的适用范围，其余五个实机场景保留为后续强化。修复版本的 P05C 桌面验收仍开放。[证据与适用范围](status/current.md#当前证据摘要)
+状态：M5-P01/P02/P03/P04/P05A 已完成。Linux Flutter runner、固定 bundle `.so`、共享 XDG/Manager runtime 与独立 privacy file 已落地；Debian 13 ARM64 的真实 Flutter Release、输入/隐私、同库个人化与重启矩阵均已通过。P05A 的 metadata/rootfs、`system` profile 与真实 ARM64 载荷门禁也已通过；P05B 已完成确定性 `.deb`、actual package relationship、恢复事务、fixed-path observer/executor、mutable port、受控 CLI、Manager/Fcitx 共用 startup gate、compile-isolated L6 controller 与真实 ARM64 pair。v1 包沿用发行版 dpkg 流程，无 RadishLex 自有 maintainer scripts。冻结的 `40-2 → 40-3` 包对已完成连续六步和 `upgrade_quiesced` 实机恢复。两个历史 install crash 有各自的适用范围，其余五个实机场景保留为后续强化。修复版本 `40-4` 已完成 P05C 桌面和冷启动实测。维护链与代表中断的版本适用范围见[退出评审材料](remediation/linux-m5-delivery-baseline-audit.md#40-4-退出评审材料)。
+
+在 `40-4` 的 GNOME Terminal 上，GTK 输入模块直连 Fcitx5 时测得 `Terminal=0`。同一终端经嵌套 Wayland 桌面的原生前端时测得 `Terminal=1`，候选上屏期间排序读取为零，词库保持原值。对终端和敏感字段的覆盖按实际前端及能力位记录。[GTK 直连](devlogs/2026-W49.md#wayland-终端实际发送的能力位) · [原生前端](devlogs/2026-W49.md#密码未知应用与原生终端的读取对照)
 
 P03 实机证据覆盖 GTK、Qt、Electron、浏览器和终端，包含完整候选交互、焦点/输入法切换、Fcitx/桌面会话重启、进程级地址族限制与整台 guest 断网。password、terminal、unknown 与 Qt `Sensitive` 后的 userdb 聚合保持全零；当前 GTK4 frontend 未把 `PRIVATE` 传播为 Fcitx `Sensitive`，因此依赖既有 unknown 失败关闭而非虚构 capability。Qt backend 只以 QPA、会话类型和 input-context plugin 的组合证据判定，不能因进程映射 `libQt6WaylandClient` 就声明原生 Wayland。快速 X11→Wayland 登录暴露的 `im-launch` 跳过 daemon 问题已用 Debian 官方 desktop entry 的用户级 autostart 副本闭合；该开发设置不替代 P05 产品安装与维护设计。
 
@@ -204,7 +206,7 @@ M5-P02 的开发构建必须形成可复验依赖图：
 
 当前 `platforms/linux-fcitx5/CMakeLists.txt` 已固定 C++17、CMake 3.21+、Fcitx5 Core 5.1.9+、native-rime FFI 构建输入路径和仓库锁定 RimeData。`./scripts/check-linux-fcitx5.sh` 在无 Fcitx 环境同时编译 staged/system runtime-layout、development/system startup identity，以及 symbol-origin binding 对象。`--require-fcitx` 验证 staged addon/FFI/RimeData/metadata、ELF `$ORIGIN`、构建路径和 `dlopen(RTLD_NOW)`。`./scripts/build-linux-product-addon-stage.sh` 另以 metadata 中的产品版本、`system` runtime profile 与 `debian-system-product` startup identity 形成临时 addon stage，不复制 sibling RimeData。两个入口都不写系统目录或启用输入法。当前 CMake/CTest 合同共 10 项，含两种 startup 编译身份及 allow 映射。
 
-旧 ARM64 `38-1` 已有安装后两份 FFI 的 `AllowedProduct + InstalledReceiptVerified` 只读证据。当前 `40-2` 的独立解包核验通过 addon `dlopen` 和双端包内 FFI 加载。其首次安装、真实产品进程启动以及 preload/错误 sibling 的动态负向验证仍待实机。[当前包核验](devlogs/2026-W45.md#2026-11-07-v3-第六次真实-arm64-source-构建)
+旧 ARM64 `38-1` 已有安装后两份 FFI 的 `AllowedProduct + InstalledReceiptVerified` 只读证据。11 月 7 日的 `40-2` 独立解包核验覆盖 addon `dlopen` 和双端包内 FFI 加载。首次安装、真实产品进程启动及 preload/错误 sibling 的动态负向验证属于独立检查项。[当批包核验](devlogs/2026-W45.md#2026-11-07-v3-第六次真实-arm64-source-构建)
 
 `platforms/linux-fcitx5/dev/Dockerfile` 以 digest 固定 Debian 13 ARM64 基础镜像，安装发行版提供的 Rust 1.85.0、CMake 3.31.6、Fcitx5 Core 5.1.12、librime 1.13.1 development package 和 P05A metadata 工具。`./scripts/build-linux-fcitx5-container.sh` 只读挂载仓库，使用独立 named volume 缓存 Cargo registry/target，构建启用 `native-rime` 的 ARM64 ELF cdylib，再执行 staged 强门禁、平台无关 rootfs contract 和 system-profile addon stage。真实 product Manager/addon/rootfs 强门禁由 Debian 13.6 ARM64 guest 的全新 committed-source 目录另行完成，不把容器结果冒充桌面或安装证据。
 
