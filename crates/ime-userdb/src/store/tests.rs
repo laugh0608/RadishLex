@@ -749,6 +749,12 @@ fn explicit_restore_is_distinct_from_manual_add() {
 #[test]
 fn dictionary_export_contains_only_p2_terms() {
     let mut db = UserDb::open_in_memory().expect("userdb opens");
+    let active = db
+        .add_term("shi", "时", None, TermSource::ManualAdd)
+        .expect("active term added");
+    db.add_term("shan", "删", None, TermSource::ManualAdd)
+        .expect("term added before deletion");
+    db.delete_term("shan", "删", None).expect("term deleted");
     db.record_selection(
         SelectionEventDraft::new("session-secret", "luobo", "萝卜", 0, 1).with_context_kind("chat"),
     )
@@ -763,6 +769,11 @@ fn dictionary_export_contains_only_p2_terms() {
     let records = db
         .export_dictionary_records()
         .expect("dictionary records export");
+    assert_eq!(records.len(), 2);
+    assert!(records.contains(&DictionaryTermRecord::from(&active)));
+    assert!(records
+        .iter()
+        .any(|term| term.text == "萝卜" && term.status == TermStatus::Suppressed));
     let encoded = encode_dictionary_terms_tsv(&records);
 
     assert!(encoded.contains("# radishlex-user-terms-v1"));
