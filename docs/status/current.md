@@ -25,7 +25,7 @@
 
 ## 综合审阅跟踪
 
-- [2026-09 产品审阅](../remediation/product-review-2026-09.md)继续开放。REV-01 独占学习/隐私修复与 REV-02 SQLite 升级已有源码和限定产物证据，当前 Linux 候选仍需实际复验；输入质量、工具链及其余未覆盖项不由历史通过自动关闭。
+- [2026-09 产品审阅](../remediation/product-review-2026-09.md)继续开放。REV-01 独占学习/隐私修复与 REV-02 SQLite 升级已有源码和限定产物证据，Linux `40-4` 的 C 批进程与会话持久化已验，隐私实测仍有缺口；输入质量、工具链及其余未覆盖项不由历史通过自动关闭。
 - macOS build 39 曾完成安装、普通选词和学习；后续发现上下文归类问题并修复。build 40 升级中止后，同一 operation 已恢复 source 39，外层 `rolled_back`、数据 `aborted_preserved`；双端停止，原数据与恢复材料保留。当前不重试 40，精确停止线见下文。[联合验收](../runbooks/macos-rev01-rev02-acceptance.md)与[WAL 方案](../remediation/macos-wal-upgrade-recovery-2026-09.md)继续承载剩余任务。
 - macOS action `10–13`、WAL 准备/恢复编排已有合成证据，最终取消、source 正常资格及内部故障仍开放；这些支线不作为 Linux M5 前置。当前 Rime 锁不能配给冻结 Linux 旧 pair，新候选按 source-first 合同验收。
 - [客户端连接规划](../client-server-connection-plan.md)保持同包官方/自部署方向，真实用户同步仍关闭。性能由新热点触发，输入质量、Manager 易用性和早期反馈按原审阅跟踪。
@@ -81,7 +81,7 @@
 
 | 顺位 | 必须继续 | 必要阻塞 / 关闭标准 |
 | --- | --- | --- |
-| 1 | P05C C/D 实测 | GNOME Terminal 经 GTK 直连实测 `Terminal=0`。`Terminal=1` 的实机正例、X11、REV-02 持久化与 D 批冷启动待验。[实测](../devlogs/2026-W49.md#wayland-终端实际发送的能力位) · [C/D 方案](../runbooks/linux-p05c-acceptance.md) |
+| 1 | P05C C/D 实测 | X11 五类应用与 REV-02 已实测。跨窗 13→16 的触发点未定，分步选词 16→17。真实 `Terminal=1`、保护路径读取及 D 批冷启动待验。[实测](../devlogs/2026-W49.md#x11-登录同库持久化与选词差异) · [C/D 方案](../runbooks/linux-p05c-acceptance.md) |
 | 2 | M5 退出评审 | 核对候选的连续 L6、crash 适用域、独立 P05C 与门禁，登记剩余限制。 |
 
 原包对的 R 固定 40-2 seed `d0bd5b7c…c820b`。[T 记录](../devlogs/2026-W46.md#2026-11-14-t40-3-日终回顾与批次结果)。[合同](../remediation/linux-m5-source-first-contract.md)与[前门](../runbooks/linux-source-first-assembly.md#v3-seed-只读前门)继续适用。
@@ -92,7 +92,7 @@
 
 ## Linux M5 系统操作停止线
 
-12-06 仅通用 Debian 运行，新离线 Wayland 会话用 GTK 直连 Firefox，发行版 IBus 运行。首轮首装机 `435CE261…8DFE` 已退役，第二轮 `2FA2135A…3093` 已停机，占用唯一专机名额。[首装与停机](../devlogs/2026-W48.md#2026-11-28-40-3-第二轮离线首装取证)
+12-06 仅通用 Debian 运行，合成账号已登录离线 X11，发行版 IBus 运行。首轮首装机 `435CE261…8DFE` 已退役，第二轮 `2FA2135A…3093` 已停机，占用唯一专机名额。[首装与停机](../devlogs/2026-W48.md#2026-11-28-40-3-第二轮离线首装取证)
 
 1. 留存的旧证据只用于历史审阅。迁移映射见 `datas/_organization/2026-11-01/`。旧 Move、adopt 和物化控制仅用于审阅历史，后续实机前门按新 source/pair 和实际载体重新建立。
 2. 通用测试机之外最多保留一台 RadishLex 专用 VM，按根协作约定计数。现有专用载体超额时暂停新增，按精确清单取得退役授权并核验后再安排专用 guest。
