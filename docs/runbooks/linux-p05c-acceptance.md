@@ -1,6 +1,6 @@
 # Linux P05C 独立实机验收方案
 
-本方案在 Debian 13 ARM64 的独立 guest 验收本地 `.deb` 的输入、隐私、个人化和持久化。原 A/B 批把通用 Debian 升至 `40-3`，C 批在普通用户启动时遇到权限错误。后继 `40-4` 的实物核验与升级完成后再接续 C/D 批。连续 L6 与代表 crash 的维护证据另行留存。[B5/B6](../remediation/linux-m5-delivery-baseline-audit.md) · [Fcitx5 平台边界](../linux-fcitx5-boundary.md) · [Manager 同库验收](../linux-manager-local-acceptance.md)
+本方案在 Debian 13 ARM64 的独立 guest 验收本地 `.deb` 的输入、隐私、个人化和持久化。原 A/B 批把通用 Debian 升至 `40-3`，C 批在普通用户启动时遇到权限错误。后继 `40-4` 完成实物核验与升级，并在同一通用 Debian 上完成 C/D 批。[冷启动与最终停机实测](../devlogs/2026-W49.md#d-批冷启动与最终停机)连续 L6 与代表 crash 的维护证据另行留存。[B5/B6](../remediation/linux-m5-delivery-baseline-audit.md) · [Fcitx5 平台边界](../linux-fcitx5-boundary.md) · [Manager 同库验收](../linux-manager-local-acceptance.md)
 
 ## 载体与固定输入
 
@@ -70,6 +70,12 @@ REV-02 在注销前、双端退出后、新桌面登录后分别记录主库身�
 
 终端选词前后核对实际聚焦前端与能力位。对 GTK 直连窗口，记录终端服务与 Wayland compositor 的连接、前台程序的 PTY 和 GTK 输入模块。可仅观察合成账号总线的 `SetCapability` 调用，核对发送方和接收方 PID；再在候选出现时及上屏后读取 Fcitx 聚焦上下文的程序标识、前端、上下文身份摘要与掩码。Fcitx 5.1.12 的 `CapabilityFlag::Terminal` 位于第 32 位（从 0 起算）。`Terminal=1` 才覆盖显式终端分支。如果三个保护标志均为 0，且应用未命中学习名单，则按 unknown 记录选词前后的同库差值。恢复对照在已知可学习的普通字段单次选词，单独计数。[终端与未知上下文对照](../devlogs/2026-W49.md#终端与未知上下文的学习对照) · [发送与接收掩码实测](../devlogs/2026-W49.md#wayland-终端实际发送的能力位)
 
+通用 Debian 的 GTK3 直连已测得 `Terminal=0`。可在另行获准的私有嵌套 Wayland 会话中复用已安装的 GNOME Terminal，指定 GTK3 原生 Wayland 输入模块。先核实合成账号、compositor socket、终端进程和 PTY。把原 Fcitx 连到该 socket，读取实际聚焦的 `wayland_v2` 前端及 Terminal 位，再比较候选快照、排序读取和选词后的学习聚合。嵌套桌面正常退出后再核对外层焦点。[原生终端实测](../devlogs/2026-W49.md#密码未知应用与原生终端的读取对照)
+
+受保护输入的读取按候选重排路径计数。对实际映射的随包 FFI 核对 build ID、设备号和 inode，再由 ELF 的可执行段计算 `UserDb::ranking_signals` 的文件偏移。该入口读取用户词、排序权重和删除记录。主库打开通知能关联进程与文件，选择事件能反映写入，两者都无法单独判定是否读取了这些信号。[候选快照](../../crates/ime-runtime/src/session.rs) · [排序信号查询](../../crates/ime-userdb/src/store/ranking.rs)
+
+在单独授权的产品观察批次，仅对合成账号的 Fcitx 使用函数入口计数。覆盖处理候选的线程，分段核对线程与库身份、计数器启用和实际运行时间。前后各在可学习的 Firefox 普通字段用公开短码调出候选，确认读取计数均有增加，可用 Esc 取消。中间核对目标字段的焦点、能力位和当前输入法，并独立计数。Qt 明文敏感框在 `Sensitive=1`、萝卜词核确实处理候选且读取增量为 0 时，才覆盖产品保护路径。Firefox 密码框若切到 `keyboard-us`，单列为平台旁路。如果正对照不增、观测中断或焦点无法确定，该段保留待验。只采集调用次数和时间，不采集参数、SQL、输入内容或调用栈。显式隐私模式沿用零学习写入的验收口径。[40-4 敏感框实测](../devlogs/2026-W49.md#x11-明文敏感框的个性化读取) · [策略优先级](../../crates/ime-runtime/src/context.rs) · [Linux 函数计数接口](https://man7.org/linux/man-pages/man2/perf_event_open.2.html)
+
 显式隐私模式使用产品 Manager 设置页的「保存草案」。保存后比对平台隐私文件和 Manager 草案的布尔值，在同一已知可学习的普通字段各选词一次，分别核对开启期间零增量、关闭后仅新增一次学习。记录合成 Rime 用户目录中自有学习库的标记数，以及结束时的实际设置值。[开关实测](../devlogs/2026-W49.md#firefox-普通字段的显式隐私模式)
 
 同库选词对照在隐私模式关闭的 Firefox 普通框进行。用公开合成拼音调出候选，记下目标词和它在当前页的位置，选一次。重新输入同一拼音，核对同一个词的位置，再按 Esc。分别记录选词与取消后的浏览器选择次数和该词词频，以便发现重复学习。切到产品 Manager，点「刷新管理数据」，对照「学习摘要」中的 `selection events` 和 `user terms`，再查看该词在 `browser` 上下文的 `rank explain`。候选名次取自实际输入面板，解释中的 `freq`、`context` 等值是得分贡献。核对 Fcitx 与 Manager 实际打开的 SQLite 主库设备号和 inode，同时记录 schema 与 WAL 状态。Manager 使用短连接，可在操作者刷新时采样文件描述符，或对合成主库监听只读打开通知。后者先用同一文件校准，再比对刷新事件的进程与文件身份。[同库实测](../devlogs/2026-W49.md#firefox-候选重排与-manager-同库)
@@ -92,6 +98,8 @@ utmctl list
 utmctl start 755199B1-1C18-4441-8A1E-D423C8DE0022
 utmctl list
 ```
+
+宿主发出正常关机请求后，以来宾停机和磁盘句柄释放为准。若 GNOME 仍在运行，先查关机任务和会话阻止请求。发现测试编辑器有未保存草稿时，由操作者决定保存位置和关闭方式。正常关闭后，核对阻止请求已解除，再按授权从来宾执行 `systemctl poweroff`。
 
 新离线 boot 按同一目标的实物清单逐件核验安装文件，复核 receipt 和启动核验记录，再验双端实际产品启动、合成设置/隐私位、候选排序、tombstone、导入导出聚合与 SQLite 完整性，并记录会话差异。最终停机与证据清理仍各按授权处理。所有批次遇到身份、网络、产品状态或数据差异及回读超时均保留现场、停止推进，VM 和产品动作无自动重试。
 

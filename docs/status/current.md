@@ -5,7 +5,7 @@
 ## 当前判断
 
 - 11-14 收尾：R `65a4147` 固定受审 `40-2` seed。T `fa3b2c5` 通过完整仓库验证，ARM64 `40-3` 新 pair 已完成独立实物核验及宿主回读。macOS仍为09-09 source39恢复，`rolled_back`/`aborted_preserved`，材料保留、双组件停止。常态分支`dev`，主线`master`。
-- `40-2 → 40-3` 已完成连续 L6 与 `upgrade_quiesced` 恢复。`40-3` 普通用户启动遇 `PermissionDenied`。`40-4` Wayland 启动、Qt/GTK 候选往返和选词通过。
+- `40-2 → 40-3` 已完成连续 L6 与 `upgrade_quiesced` 恢复。`40-3` 普通用户启动遇 `PermissionDenied`。`40-4` 已完成 P05C 桌面与冷启动实测，下一步为 M5 退出评审。
 - 已退出 M0-M3、M4 macOS build 38 单版本产品验收、M5-P01-P05A。Linux P05B 已有确定性 `.deb`、实际载体流式关系校验、恢复型事务核心、固定系统 observer/executor、concrete mutable port、受控维护 CLI 与 Manager/Fcitx 共用只读 startup gate。
 - 旧 T `fa3b2c5` 通过八个自动合同。三个代表 crash 的实机证据见下文，其余五个留作后续强化。
 
@@ -16,8 +16,8 @@
 | 能力 | 实现与自动验证 | 实机证据 | 产品开放与发布 |
 | --- | --- | --- | --- |
 | macOS 离线输入与本地管理 | runtime、FFI、Manager、产品 bundle 与合同测试 | build 38 历史验收；build 39 安装、双端启动及普通选词/学习通过，其余复验待执行 | 已验收范围可供受控本地使用；尚未公开发布 |
-| Linux 输入与本地管理 | Fcitx5 addon、共享 XDG/FFI、Manager | P04 Wayland/X11 与同库验收 | 受控本地验收；尚未公开发布 |
-| Linux 安装维护 | `.deb`、事务、startup gate、八个 crash 自动合同 | `40-2 → 40-3` 的连续六步、依赖、字体、冷启动和 `upgrade_quiesced` 恢复。两个历史 crash 按共同合同引用 | P05C 待验收，尚未公开发布 |
+| Linux 输入与本地管理 | Fcitx5 addon、共享 XDG/FFI、Manager | `40-4` Wayland/X11、同库与冷启动实测 | 受控本地验收；尚未公开发布 |
+| Linux 安装维护 | `.deb`、事务、startup gate、八个 crash 自动合同 | `40-2 → 40-3` 的连续六步、依赖、字体、冷启动和 `upgrade_quiesced` 恢复。两个历史 crash 按共同合同引用 | P05C 实测已归档，待 M5 退出评审 |
 | 加密同步 | 协议、服务、客户端及受控合成资格链 | macOS key backend 与本地 HTTPS 资格记录 | 真实用户同步关闭；目标生产部署未验收 |
 | Android / Windows / iOS | Android 仅有 Keystore 能力桥；其他平台壳未落地 | 不构成完整 IME 验收 | 后续串行计划 |
 
@@ -25,7 +25,7 @@
 
 ## 综合审阅跟踪
 
-- [2026-09 产品审阅](../remediation/product-review-2026-09.md)继续开放。REV-01 独占学习/隐私修复与 REV-02 SQLite 升级已有源码和限定产物证据，Linux `40-4` 的 C 批进程与会话持久化已验，隐私实测仍有缺口；输入质量、工具链及其余未覆盖项不由历史通过自动关闭。
+- [2026-09 产品审阅](../remediation/product-review-2026-09.md)继续开放。REV-01 独占学习/隐私修复与 REV-02 SQLite 升级已有源码和限定产物证据，Linux `40-4` 已实测受保护输入、双端重开与冷启动持久化；输入质量、工具链及其余未覆盖项不由历史通过自动关闭。
 - macOS build 39 曾完成安装、普通选词和学习；后续发现上下文归类问题并修复。build 40 升级中止后，同一 operation 已恢复 source 39，外层 `rolled_back`、数据 `aborted_preserved`；双端停止，原数据与恢复材料保留。当前不重试 40，精确停止线见下文。[联合验收](../runbooks/macos-rev01-rev02-acceptance.md)与[WAL 方案](../remediation/macos-wal-upgrade-recovery-2026-09.md)继续承载剩余任务。
 - macOS action `10–13`、WAL 准备/恢复编排已有合成证据，最终取消、source 正常资格及内部故障仍开放；这些支线不作为 Linux M5 前置。当前 Rime 锁不能配给冻结 Linux 旧 pair，新候选按 source-first 合同验收。
 - [客户端连接规划](../client-server-connection-plan.md)保持同包官方/自部署方向，真实用户同步仍关闭。性能由新热点触发，输入质量、Manager 易用性和早期反馈按原审阅跟踪。
@@ -81,8 +81,7 @@
 
 | 顺位 | 必须继续 | 必要阻塞 / 关闭标准 |
 | --- | --- | --- |
-| 1 | P05C C/D 实测 | X11 五类应用与 REV-02 已实测。跨窗 13→16 的触发点未定，分步选词 16→17。真实 `Terminal=1`、保护路径读取及 D 批冷启动待验。[实测](../devlogs/2026-W49.md#x11-登录同库持久化与选词差异) · [C/D 方案](../runbooks/linux-p05c-acceptance.md) |
-| 2 | M5 退出评审 | 核对候选的连续 L6、crash 适用域、独立 P05C 与门禁，登记剩余限制。 |
+| 1 | M5 退出评审 | 核对连续 L6、crash 适用域、门禁与独立 P05C。首次跨窗 13→16 的触发点未定，分步复核 16→17。[受保护输入](../devlogs/2026-W49.md#密码未知应用与原生终端的读取对照) · [冷启动与停机](../devlogs/2026-W49.md#d-批冷启动与最终停机) |
 
 原包对的 R 固定 40-2 seed `d0bd5b7c…c820b`。[T 记录](../devlogs/2026-W46.md#2026-11-14-t40-3-日终回顾与批次结果)。[合同](../remediation/linux-m5-source-first-contract.md)与[前门](../runbooks/linux-source-first-assembly.md#v3-seed-只读前门)继续适用。
 
@@ -92,7 +91,7 @@
 
 ## Linux M5 系统操作停止线
 
-12-06 仅通用 Debian 运行，合成账号已登录离线 X11，发行版 IBus 运行。首轮首装机 `435CE261…8DFE` 已退役，第二轮 `2FA2135A…3093` 已停机，占用唯一专机名额。[首装与停机](../devlogs/2026-W48.md#2026-11-28-40-3-第二轮离线首装取证)
+12-06 通用 Debian 已正常关机，五台登记 VM 全部停机，目标配置、EFI 与磁盘句柄均为零。首轮首装机 `435CE261…8DFE` 已退役，第二轮 `2FA2135A…3093` 已停机，占用唯一专机名额。[首装与停机](../devlogs/2026-W48.md#2026-11-28-40-3-第二轮离线首装取证)
 
 1. 留存的旧证据只用于历史审阅。迁移映射见 `datas/_organization/2026-11-01/`。旧 Move、adopt 和物化控制仅用于审阅历史，后续实机前门按新 source/pair 和实际载体重新建立。
 2. 通用测试机之外最多保留一台 RadishLex 专用 VM，按根协作约定计数。现有专用载体超额时暂停新增，按精确清单取得退役授权并核验后再安排专用 guest。
