@@ -81,7 +81,7 @@
 
 | 顺位 | 必须继续 | 必要阻塞 / 关闭标准 |
 | --- | --- | --- |
-| 1 | P05C C/D 实测 | 显式恢复后首次选词恰好学习一次，下一项验 Manager 仅导出活跃的合成 P2 词条。`Terminal=1` 待验。[实测](../devlogs/2026-W49.md#2026-12-06-显式恢复与首次学习) · [C/D 方案](../runbooks/linux-p05c-acceptance.md) |
+| 1 | P05C C/D 实测 | Manager 显式导出 4 条合成 P2 词条已验。接续 Wayland `Terminal=1`，X11、REV-02 持久化与 D 批冷启动待验。[实测](../devlogs/2026-W49.md#manager-显式导出合成词库) · [C/D 方案](../runbooks/linux-p05c-acceptance.md) |
 | 2 | M5 退出评审 | 核对候选的连续 L6、crash 适用域、独立 P05C 与门禁，登记剩余限制。 |
 
 原包对的 R 固定 40-2 seed `d0bd5b7c…c820b`。[T 记录](../devlogs/2026-W46.md#2026-11-14-t40-3-日终回顾与批次结果)。[合同](../remediation/linux-m5-source-first-contract.md)与[前门](../runbooks/linux-source-first-assembly.md#v3-seed-只读前门)继续适用。
