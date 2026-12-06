@@ -45,7 +45,6 @@
 - 一次正常关机和一次冷启动后，离线 boot `0b73f8fd…2105d` 保持 `40-3 / completed / install / chain=6`。28 项文件、双端 `AllowedProduct`、20 项依赖、两种发行版字体和七节点 XDG 通过。归档 `58b41cae…dde2`。[冷启动对照](../devlogs/2026-W47.md#2026-11-22-连续-l6-冷启动对照与留存)
 - 独立 S2 副本在离线 boot `af171935…5296` 完成 `upgrade_quiesced / chain=2` 和单次生产 resume。仅一次 dpkg 升级，终态 `40-3 / completed / upgrade / chain=2`、28 项文件、双端 `AllowedProduct` 与 XDG 均通过。恢复归档 `9a7dc6e4…f530`，正常停机归档 `6a8280fc…19e4`。[恢复与停机](../devlogs/2026-W47.md#2026-11-22-upgrade_quiesced-恢复与停机)
 - `install_prepared` 的历史终态 `679b7e04…c544` 和 `install_artifacts_staged` 的历史终态 `7fcef38e…0e3d` 经审阅可引用于 `Prepared` 与 `ArtifactsStaged` 的共同安装恢复合同。实测来自旧 `38-1 → 38-2` 包对，新 `40-2 → 40-3` 的两项 install crash 未重放，旧原始归档本轮未逐件复算。[适用性审阅](../devlogs/2026-W47.md#2026-11-22-两个历史-crash-的适用性)
-- Linux 输入与 Manager 已有 P04 历史实机记录。当前交付物的真实离线输入、隐私、个人化和持久化仍待独立 P05C 验收。
 - 前五批已退休 17 个 raw bundle。11 月 8 日另退休 4 份旧载体及 S2/S3 磁盘，保留快照配置、EFI、handoff、清单和失败证据。
 - 原入口中的精确证据流水已原样移入[本周周志的入口归档](../devlogs/2026-W36.md#2026-09-05入口历史证据归档)。这是文档迁移，不是现场复验；操作前仍需按 runbook 重新满足资格与授权。
 
@@ -82,7 +81,7 @@
 
 | 顺位 | 必须继续 | 必要阻塞 / 关闭标准 |
 | --- | --- | --- |
-| 1 | P05C C/D 实测 | 新旧会话及再导入防复活已验，接续显式恢复后首次学习。`Terminal=1` 待验。[实测](../devlogs/2026-W49.md#删除时后的会话与再导入) · [C/D 方案](../runbooks/linux-p05c-acceptance.md) |
+| 1 | P05C C/D 实测 | 显式恢复后首次选词恰好学习一次，下一项验 Manager 仅导出活跃的合成 P2 词条。`Terminal=1` 待验。[实测](../devlogs/2026-W49.md#2026-12-06-显式恢复与首次学习) · [C/D 方案](../runbooks/linux-p05c-acceptance.md) |
 | 2 | M5 退出评审 | 核对候选的连续 L6、crash 适用域、独立 P05C 与门禁，登记剩余限制。 |
 
 原包对的 R 固定 40-2 seed `d0bd5b7c…c820b`。[T 记录](../devlogs/2026-W46.md#2026-11-14-t40-3-日终回顾与批次结果)。[合同](../remediation/linux-m5-source-first-contract.md)与[前门](../runbooks/linux-source-first-assembly.md#v3-seed-只读前门)继续适用。
@@ -93,7 +92,7 @@
 
 ## Linux M5 系统操作停止线
 
-通用 Debian 是唯一运行的 VM，保留已修复的 Wayland 会话。首轮首装机 `435CE261…8DFE` 已退役。第二轮 `2FA2135A…3093` 已停机，占用唯一专机名额。[首装与停机](../devlogs/2026-W48.md#2026-11-28-40-3-第二轮离线首装取证)
+12-06 仅通用 Debian 运行，新离线 Wayland 会话用 GTK 直连 Firefox，发行版 IBus 运行。首轮首装机 `435CE261…8DFE` 已退役，第二轮 `2FA2135A…3093` 已停机，占用唯一专机名额。[首装与停机](../devlogs/2026-W48.md#2026-11-28-40-3-第二轮离线首装取证)
 
 1. 留存的旧证据只用于历史审阅。迁移映射见 `datas/_organization/2026-11-01/`。旧 Move、adopt 和物化控制仅用于审阅历史，后续实机前门按新 source/pair 和实际载体重新建立。
 2. 通用测试机之外最多保留一台 RadishLex 专用 VM，按根协作约定计数。现有专用载体超额时暂停新增，按精确清单取得退役授权并核验后再安排专用 guest。
