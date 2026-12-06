@@ -855,14 +855,40 @@ fn delete_blocks_old_learning_until_explicit_restore() {
     drop(old);
     drop(db);
     let mut db = UserDb::open(temp.path()).expect("userdb reopens");
-    db.restore_term("luobo", "萝卜", Some("luobo"))
+    let term = db
+        .restore_term("luobo", "萝卜", Some("luobo"))
         .expect("term restores explicitly");
-    drop(db);
+    assert!(term.updated_at_ms > tombstones[0].deleted_at_ms);
+    assert_eq!(term.restored_at_ms, Some(term.updated_at_ms));
+    assert!(db
+        .list_deleted_term_tombstones()
+        .expect("tombstones")
+        .is_empty());
     let mut restored =
         PersonalizedInputSession::open(TestEngine::immediate(), temp.path(), "restored-session")
             .expect("runtime opens");
     type_input(&mut restored, "luobo");
     assert_eq!(candidate_texts(&mut restored)[0], "萝卜");
+    assert_eq!(db.selection_event_count().expect("selection count"), 3);
+    assert!(db
+        .ranker_weight("luobo", "萝卜", Some("luobo"), "general")
+        .expect("ranker weight")
+        .is_none());
+
+    let selected = restored
+        .select_candidate(0)
+        .expect("first restored selection");
+    assert_eq!(selected.outcome().commit().expect("commit").text(), "萝卜");
+    assert_eq!(
+        selected.learning_disposition(),
+        LearningDisposition::Recorded
+    );
+    assert_eq!(db.selection_event_count().expect("selection count"), 4);
+    let weight = db
+        .ranker_weight("luobo", "萝卜", Some("luobo"), "general")
+        .expect("ranker weight")
+        .expect("first selection creates a weight");
+    assert_eq!(weight.frequency, 1);
 }
 
 #[test]
