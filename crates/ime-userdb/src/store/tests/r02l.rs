@@ -5,6 +5,7 @@ fn file_database_applies_sqlite_runtime_policy_and_private_permissions() {
     let path = temp_db_path("sqlite-policy");
     let mut first = UserDb::open(&path).expect("first connection opens");
     let second = UserDb::open(&path).expect("second connection opens");
+    let input = UserDb::open_for_input_session(&path).expect("input connection opens");
     first
         .record_selection(SelectionEventDraft::new(
             "policy-session",
@@ -15,7 +16,7 @@ fn file_database_applies_sqlite_runtime_policy_and_private_permissions() {
         ))
         .expect("write creates WAL sidecars");
 
-    for db in [&first, &second] {
+    for (db, expected_timeout) in [(&first, 5_000), (&second, 5_000), (&input, 10)] {
         let journal_mode: String = db
             .connection
             .query_row("PRAGMA journal_mode", [], |row| row.get(0))
@@ -34,7 +35,7 @@ fn file_database_applies_sqlite_runtime_policy_and_private_permissions() {
             .expect("synchronous");
 
         assert_eq!(journal_mode, "wal");
-        assert_eq!(busy_timeout, 5_000);
+        assert_eq!(busy_timeout, expected_timeout);
         assert_eq!(foreign_keys, 1);
         assert_eq!(synchronous, 1);
     }
@@ -59,6 +60,7 @@ fn file_database_applies_sqlite_runtime_policy_and_private_permissions() {
         }
     }
 
+    drop(input);
     drop(second);
     drop(first);
     remove_temp_db(&path);

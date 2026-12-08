@@ -758,6 +758,82 @@ fn learning_write_failure_keeps_commit_and_rolls_back_selection() {
 }
 
 #[test]
+fn busy_learning_keeps_direct_and_deferred_commits_without_replay() {
+    for segmented in [false, true] {
+        let temp = TempUserDb::new("learning-busy");
+        let mut session =
+            PersonalizedInputSession::open(TestEngine::new(segmented), temp.path(), "busy-session")
+                .expect("runtime opens");
+        let mut writer = rusqlite::Connection::open(temp.path()).expect("writer opens");
+        let readback = UserDb::open(temp.path()).expect("readback opens");
+        type_input(&mut session, "luobo");
+
+        let lock = writer
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .expect("other writer holds the lock");
+        let result = session.select_candidate(1).expect("candidate selects");
+        let committed = if segmented {
+            assert!(result.outcome().commit().is_none());
+            assert_eq!(result.learning_disposition(), LearningDisposition::Deferred);
+            session
+                .handle_key(KeyEvent::press(Key::Named(NamedKey::Enter)))
+                .expect("segment commits")
+        } else {
+            result
+        };
+        assert_eq!(
+            committed
+                .outcome()
+                .commit()
+                .expect("commit survives")
+                .text(),
+            "萝卜"
+        );
+        assert_eq!(
+            committed.learning_disposition(),
+            LearningDisposition::Failed
+        );
+        lock.rollback().expect("other writer releases the lock");
+        assert_eq!(readback.selection_event_count().expect("event count"), 0);
+        assert!(readback
+            .fetch_term("luobo", "萝卜", "luobo")
+            .expect("term readback")
+            .is_none());
+        assert!(readback
+            .ranker_weight("luobo", "萝卜", Some("luobo"), "general")
+            .expect("weight readback")
+            .is_none());
+
+        type_input(&mut session, "luobo");
+        let result = session.select_candidate(1).expect("next candidate selects");
+        let committed = if segmented {
+            session
+                .handle_key(KeyEvent::press(Key::Named(NamedKey::Enter)))
+                .expect("next segment commits")
+        } else {
+            result
+        };
+        assert_eq!(
+            committed.outcome().commit().expect("next commit").text(),
+            "萝卜"
+        );
+        assert_eq!(
+            committed.learning_disposition(),
+            LearningDisposition::Recorded
+        );
+        assert_eq!(readback.selection_event_count().expect("event count"), 1);
+        assert_eq!(
+            readback
+                .ranker_weight("luobo", "萝卜", Some("luobo"), "general")
+                .expect("weight readback")
+                .expect("next selection creates a weight")
+                .frequency,
+            1
+        );
+    }
+}
+
+#[test]
 fn ranking_read_failure_falls_back_but_blocked_policy_does_not_read() {
     let temp = TempUserDb::new("read-failure");
     let mut session =

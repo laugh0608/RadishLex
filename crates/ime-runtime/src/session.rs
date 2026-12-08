@@ -135,7 +135,7 @@ impl<E: Engine> PersonalizedInputSession<E> {
         session_id: impl Into<String>,
     ) -> RuntimeResult<Self> {
         let session_id = validated_session_id(session_id.into())?;
-        let userdb = UserDb::open(userdb_path).ok();
+        let userdb = UserDb::open_for_input_session(userdb_path).ok();
         Self::from_parts(engine, userdb, session_id)
     }
 

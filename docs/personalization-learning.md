@@ -88,7 +88,7 @@ userdb/ranker 读取失败时，runtime 必须保留 engine 原始顺序并返�
 - P2 数据被删除时必须产生 tombstone 或等价语义，避免旧设备和旧备份复活词条。
 - 日志、测试 fixture、golden 输出和截图不得包含真实明文输入历史或敏感上下文。
 
-当前选择路径同步写学习事务后才返回 commit；5 秒 busy timeout 是实现配置，不能作为输入线程已有延迟保障的证据。现有合成/内存性能基线未覆盖真实文件、长写锁和平台提交链；延迟预算、竞争测试及实现方案由当前审阅专题跟踪，本次未调整数据库策略。
+选词路径在返回 `commit` 前同步尝试学习。已初始化的产品 IME 会话使用 10 ms 的 SQLite 锁等待配置。学习事务失败时，原 `commit` 仍返回，学习结果标为 `Failed`，本次事件、词条与权重无后续补写。下次普通选词按当时的隐私及删除状态判断。实际选词返回耗时见文件库竞争测量，真实应用上屏及冷开库耗时分别取证。[REV-03 实现与验证](remediation/product-review-2026-09.md#2026-12-08-ime-热连接等待方案与验证)
 
 ## 核心概念
 
@@ -208,7 +208,7 @@ DeletedTerm
 ### SQLite 稳定决策
 
 - 一次用户意图是最小事务边界。`add`、`explicit restore`、selection、negative feedback、delete 及导入分别在单个 `BEGIN IMMEDIATE` 事务内完成相关事件、词条、摘要和 tombstone 写入；任一语句失败时整项回滚，不能留下半条意图。
-- 文件型 userdb 固定使用 WAL、`busy_timeout = 5000 ms`、`foreign_keys = ON` 和 `synchronous = NORMAL`。IME 与 manager 各持有独立 SQLite 连接，不跨线程共享同一个 `Connection`；IME 可持有长期热路径连接，manager 使用独立短事务连接，写事务不得跨 UI 或平台回调等待。
+- 文件型 userdb 使用 WAL、`foreign_keys = ON` 和 `synchronous = NORMAL`。通用连接、Manager 和开库初始化使用 `busy_timeout = 5000 ms`。产品 IME 在标准初始化完成后将其独立会话连接设为 `busy_timeout = 10 ms`，供候选读取及学习写入使用。SQLite 连接由其所有者使用，写事务不得跨 UI 或平台回调等待。
 - 文件连接必须在任何 schema/version/integrity SQL 之前安装 busy timeout；首次并发打开争用 WAL journal mode 时，只对 SQLite busy/locked 或尚未切换到 WAL 的结果在同一 5 秒预算内重试，其他错误立即返回。不能把初始化竞争暴露成偶发启动失败，也不能无界重试或吞掉非锁错误。
 - Unix 上数据库主文件及已生成的 `-wal`、`-shm` sidecar 权限固定收紧为 `0600`。userdb 不依赖 shell 环境变量或真实用户 Rime 目录。
 - 当前 schema 为 v9。migration 在一个 `BEGIN IMMEDIATE` 事务内完成；打开数据库时先读取并检查 `PRAGMA user_version`，取得写事务后必须重读版本，高于当前实现的未来版本必须在任何 schema 写入前拒绝。全新空库直接建立当前学习、导入和同步表；旧库只按缺失能力补齐 legacy tombstone identity / ranker recency、恢复版本、导入批次、同步 orchestration、可信公开 lifecycle、key-agreement 公钥、wrapped epoch ciphertext 和 recovery lifecycle。迁移不得重放已经完成的 identity/recency 变换，也不得为历史词条伪造导入来源；缺少已签名 key-agreement profile、存在 lifecycle 分叉或 recovery event 无法无歧义迁移时必须整体失败并保留旧库。

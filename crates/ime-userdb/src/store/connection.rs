@@ -15,6 +15,7 @@ use super::UserDb;
 pub(super) const SCHEMA_VERSION: i64 = 9;
 pub(super) const BUSY_TIMEOUT: Duration = Duration::from_millis(5_000);
 pub(super) const MAX_LEARNING_COUNT: i64 = 1_000_000;
+const INPUT_SESSION_BUSY_TIMEOUT: Duration = Duration::from_millis(10);
 
 impl UserDb {
     /// Returns the schema version supported by this library build.
@@ -112,6 +113,16 @@ impl UserDb {
             .map_err(|error| preserved_userdb_error(&path, "validate schema", error))?;
         restrict_database_permissions(&path)?;
         restrict_sqlite_sidecar_permissions(&path)?;
+        Ok(db)
+    }
+
+    /// Opens a product input session with a short lock wait after initialization.
+    pub fn open_for_input_session(path: impl AsRef<Path>) -> UserDbResult<Self> {
+        let path = path.as_ref();
+        let db = Self::open(path)?;
+        db.connection
+            .busy_timeout(INPUT_SESSION_BUSY_TIMEOUT)
+            .map_err(|error| preserved_database_error(path, "configure input session", error))?;
         Ok(db)
     }
 

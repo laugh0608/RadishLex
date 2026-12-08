@@ -14,7 +14,7 @@
 | --- | --- | --- | --- | --- |
 | REV-01 | 首要 | Rime 自有学习与隐私控制 | 源码与隔离 native 存储/重启对照 | Linux `40-4` 已验 Rime 自有学习隔离、显式隐私开关和受保护路径。Firefox 密码框走键盘旁路，Qt 敏感框与 unknown 身份有重叠。其余平台与质量评测继续跟踪。[读取对照](../devlogs/2026-W49.md#密码未知应用与原生终端的读取对照) |
 | REV-02 | 首要 | SQLite WAL-reset 修复版本 | bundled 升级、WAL/旧库回归与新 FFI 身份 | Rust 随包 SQLite 3.51.3。Linux `40-4` 已验会话、双端重开和相同 schema 冷启动后的六表一致性。macOS 升级与工具链事项仍开放。[双端重开](../devlogs/2026-W49.md#rev-02-双进程正常重开) · [冷启动](../devlogs/2026-W49.md#d-批冷启动与最终停机) |
-| REV-03 | 次要 | 学习写入阻塞输入回调 | 文件库写锁对照，长锁时 `commit` 约 5.15–5.18 秒返回 | 已复现，待确定延迟预算和学习写入失败语义。[隔离基线](#2026-12-08-文件库写锁延迟基线) |
+| REV-03 | 次要 | 学习写入阻塞输入回调 | IME 热连接 10 ms，长锁组 `commit` 返回 P95 12.59 ms | 仓库回归及 IMK 合同通过，待真实应用上屏测量。[修复验证](#2026-12-08-ime-热连接等待方案与验证) |
 | REV-04 | 次要 | 新词召回与个人化实际收益 | 当前候选重排实现及合成评测 | 待行为规格与评测设计 |
 | REV-05 | 次要 | 删词、事件保留与用户预期 | 删除事务和 Manager 文案 | 已验证删除后普通选词可产生本地事件，删除版本与零词频保持。事件保留策略和交互方案待定。[删除与再导入](../devlogs/2026-W49.md#删除时后的会话与再导入) |
 | REV-06 | 次要 | MSRV、依赖与 CI 覆盖 | manifest、依赖元数据与 workflow | 待工具链和门禁方案 |
@@ -168,7 +168,7 @@ B 段新增旧终态 inventory 的实物核验与持久封存、准备前前驱�
 
 ## REV-03：输入线程的数据库等待
 
-[候选选择](../../crates/ime-runtime/src/session.rs)在返回结果前同步执行 `record_selection`；[学习事务](../../crates/ime-userdb/src/store/learning.rs)取得 `Immediate` 写事务，[连接策略](../../crates/ime-userdb/src/store/connection.rs)配置 `busy_timeout = 5000 ms`。平台收到结果后才向宿主提交文本，存在写锁竞争拖住输入回调的风险。
+修复前，[候选选择](../../crates/ime-runtime/src/session.rs)在返回结果前同步执行 `record_selection`；[学习事务](../../crates/ime-userdb/src/store/learning.rs)取得 `Immediate` 写事务，[通用连接策略](../../crates/ime-userdb/src/store/connection.rs)配置 `busy_timeout = 5000 ms`。平台收到结果后才向宿主提交文本，写锁竞争会延迟输入回调。
 
 [SQLite busy timeout](https://www.sqlite.org/c3ref/busy_timeout.html)明确允许锁冲突等待；WAL 不能消除写者竞争。当前“学习失败仍返回 commit”合同保障错误结果，不等于返回延迟已有约束。9 月审阅时尚无秒级延迟的实测数据。
 
@@ -188,6 +188,18 @@ B 段新增旧终态 inventory 的实物核验与持久封存、准备前前驱�
 | P0 且第二连接持锁至返回 | 10 | 2.3–5.3 µs，中位 3.9 µs | 10/10 `SkippedByPolicy`，个性化状态为 `PolicyBlocked`，事件和词频均未落库 |
 
 65 次均返回期望的提交文本。普通学习与写锁等待位于同一次选词调用，长锁可把返回拖到约 5.18 秒；释放后下一次选词可以继续学习。推进修复设计前先确定选词返回的延迟预算和学习失败反馈，并明确隐私切换、删除和持久化的顺序。Manager 实际导入、多 session、checkpoint 及 Rime 与真实 IMK 回调的分位延迟继续按各自边界取证。[原始样本](/private/tmp/radishlex-rev03.75uqqs/samples.csv) · [复现源码](/private/tmp/radishlex-rev03.75uqqs/rev03_lock_probe_local.rs) · [复现入口](/private/tmp/radishlex-rev03.75uqqs/run-runtime.sh)
+
+### 2026-12-08 IME 热连接等待方案与验证
+
+经项目所有者批准，已完成初始化的普通产品 IME 会话通过 `UserDb::open_for_input_session` 使用 10 ms 的 SQLite `busy_timeout`。候选读取和学习写入走同一 Rust 会话连接。Manager、开库初始化、迁移和维护使用通用连接策略；只读升级候选检查使用其专用入口。macOS 和 Linux 产品会话沿用同一 Rust 入口和 FFI ABI。10 ms 是 SQLite 锁等待设置，冷开库、完整性检查、迁移、Rime 冷启动与文件 I/O 各有独立耗时。[会话与 FFI 入口](../../crates/ime-ffi/src/session.rs) · [连接策略](../../crates/ime-userdb/src/store/connection.rs) · [SQLite busy timeout](https://www.sqlite.org/c3ref/busy_timeout.html)
+
+普通选词以 engine 的提交为准。写锁在等待期内释放且事务成功时，回报 `Recorded`，一次性落下已有学习事务的事件、词条与权重。等待耗尽时仍返回原 `commit`，沿用 `Failed` 和 macOS 枚举诊断，本次学习零写入、零补写。基线中约 50 ms 的锁释放后原本还能学习，该类竞争在新预算下会少记本次选词。下一次普通选词按当时的隐私和删除状态重新判定。分段确认的 `Deferred` 仍只表示等待最终 `commit`，P0 继续按现有策略 `SkippedByPolicy`，排序查询失败沿用 `ReadFailed` 与引擎候选。[学习事务](../../crates/ime-userdb/src/store/learning.rs) · [runtime 选词与确认](../../crates/ime-runtime/src/session.rs) · [macOS 提交和失败枚举](../../platforms/macos-imk/Sources/RadishLexInputController.m)
+
+可行性探针用仓库依赖的 bundled SQLite，在第二条连接持有写锁时执行 `BEGIN IMMEDIATE`。设为 10 ms 的连接连续 10 次返回 `SQLITE_BUSY`，耗时 11.36–12.63 ms，中位 12.26 ms；另一条连接的 5,000 ms 设置读数一致，释放锁后受限连接可再次开启事务。该探针测量 SQLite 取锁，实施后用 runtime 与平台入口分别取证。[探针源码](/private/tmp/radishlex-rev03-design.2cHkXV/rev03_sqlite_wait_local.rs) · [10 次试验日志](/private/tmp/radishlex-rev03-design.2cHkXV/connection-policy.log)
+
+修复后以 `2306feb4` 及已保存的实现差异复测，沿用 macOS arm64 宿主、合成引擎和 `nice +19`。五组各 30 次，全部返回期望文本。无竞争组的 P95 为 0.15 ms，锁持有约 2 ms 的组为 4.09 ms，两组都每次学习一次。约 50 ms 锁及持续持锁组的 P95 均为 12.59 ms，全部返回 `Failed` 且没有学习写入，释放后均可在下一次选词恢复。无竞争及持续持锁组达到 P95 ≤ 25 ms 的本机目标。P0 组均按策略跳过。另经 Manager 词库导入共用的入口导入 8,000 条合成词；确认写锁存在后，两个 IME 会话分别于 12.55 ms 和 11.78 ms 返回，均未学习。导入成功后两个会话各恢复一次学习。[实现差异](/private/tmp/radishlex-rev03-after.uU7wmx/production.patch) · [150 次原始样本](/private/tmp/radishlex-rev03-after.uU7wmx/samples.csv) · [同库导入日志](/private/tmp/radishlex-rev03-after.uU7wmx/manager.log)
+
+定向回归覆盖普通连接与 IME 锁等待差异、直接选词和分段确认保留提交、等待失败零写入及释放后只学习新的选词。既有候选映射、P0、删除防复活与事务回滚回归一并复验。真实应用的 IMK 上屏耗时仍按授权批次取证。[IMK 验证入口](../runbooks/macos-inputmethodkit-development.md)
 
 ## REV-04：新词召回与输入收益
 
