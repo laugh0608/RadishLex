@@ -15,7 +15,7 @@ concurrency:
 jobs:
   plan:
     name: Validation Impact
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       reliability: ${{ steps.impact.outputs.reliability }}
@@ -34,7 +34,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Select required specialists from the entire PR diff
+      - name: Identify local recovery verification from the entire PR diff
         id: impact
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -44,21 +44,25 @@ jobs:
   quality:
     needs: plan
     uses: ./.github/workflows/quality.yml
-    with:
-      reliability: ${{ needs.plan.outputs.reliability != 'false' }}
 
   candidate-quality:
     name: Candidate Quality
     if: always()
     needs: [plan, quality]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
       - name: Require the complete applicable quality result
         env:
           PLAN_RESULT: ${{ needs.plan.result }}
           QUALITY_RESULT: ${{ needs.quality.result }}
+          LOCAL_RELIABILITY_REQUIRED: ${{ needs.plan.outputs.reliability }}
         run: |
           [ "$PLAN_RESULT" = success ]
           [ "$QUALITY_RESULT" = success ]
-          echo 'All applicable PR quality checks passed.'
+          case "$LOCAL_RELIABILITY_REQUIRED" in
+            true) echo 'Local macOS recovery verification applies. Record its result in the PR.' >> "$GITHUB_STEP_SUMMARY" ;;
+            false) echo 'The local macOS recovery specialist does not apply to this diff.' >> "$GITHUB_STEP_SUMMARY" ;;
+            *) exit 1 ;;
+          esac
+          echo 'All GitHub Actions PR quality checks passed.'

@@ -107,17 +107,15 @@
 
 `Dev Checks` 只监听目标为 `dev` 的 PR，一个 Ubuntu 作业调用 `--component dev --pr-diff BASE HEAD`，汇报 `Dev Quality`。PR 参数用来检查 merge-base 差异的空白错误，日常组件按固定清单执行。`PR Checks` 只监听目标为 `master` 的 PR，汇报 `Candidate Quality`。普通分支 push 不触发这两个工作流。
 
-`master` 的 `validation_impact.py` 使用整个 PR 的 merge-base diff，关闭 rename 合并以同时检查删除和新增路径，并沿 workspace 的普通、开发、构建、target 和继承 path 依赖向消费者传播。
+`master` 的 `validation_impact.py` 使用整个 PR 的 merge-base diff 判断是否需要本机 macOS 恢复专项。它同时检查重命名的源和目标路径，沿 workspace 的普通、开发、构建、target 和继承 path 依赖传播影响。安装、升级、userdb、FFI、工具链与未知路径按原规则从严判定。PR 的检查摘要记录该判定。
 
-安装/升级、userdb、FFI 及相应 macOS 包受影响时要求可靠性专项；工具链、Cargo/lockfile、验证脚本、平台桥及未知路径从严要求。纯文档、已分类 Manager Dart 或 sync-server 改动不单独触发安装恢复专项，但全部常规质量仍必需。空 diff 或无法完成判定不能豁免。
+`.github/workflows/quality.yml` 在标准 Linux amd64 `ubuntu-24.04` 执行合同、Rust、Go、Manager 和仓库检查。Ubuntu 在一个作业内先跑合同再跑常规 Rust，完整历史供 L6 读取固定提交。Rust 固定 1.96.0，Flutter 固定 3.44.0，Go 依 go.mod。
 
-`.github/workflows/quality.yml` 是 PR/tag 共用质量工作流；Rust/原生覆盖 Linux 与 macOS，Go 和 Manager 独立并行。Rust固定1.96.0、Flutter固定3.44.0，Go依go.mod；Cargo 缓存只复用构建产物，Cargo 仍核验输入，不复用门禁结果。首次冷编译/runner差异须单列。
+`Build macOS Installer Payload` 在 macOS runner 上装配双 bundle 和 Installer payload，并由构建脚本校验本轮产物。该作业同时服务原有 PR 与 tag 工作流。 [产品装配入口](macos-product-assembly.md)
 
-Ubuntu 在同一作业内先跑合同，再启动常规 Rust。`macOS Product and Contracts` 独立准备 Manager 锁定依赖与 Homebrew `librime`，从当前 checkout 构建双 bundle 和 Installer payload，并在同一 runner 校验。两端合同作业检出完整 Git 历史，供 L6 读取固定的历史提交。产品装配和 payload 每轮重建。[产品装配入口](macos-product-assembly.md)
+涉及 macOS 原生行为时，在本机为相同候选准备装配材料，按实际范围执行 `./scripts/check-repo.sh --component contracts` 和 `./scripts/check-repo.sh --component rust`。PR 摘要标记需要恢复专项时，以及发布晋级前，在本机运行 `./scripts/check-repo.sh --component reliability`，登记提交、宿主和结果。完整验证仍需本轮明确授权。 [协作规则](../agent-collaboration.md)
 
-macOS 前置作业成功后，常规 Rust 与适用的恢复专项在各自 runner 并行。两者检出本轮候选，使用各自的 Cargo 构建缓存。macOS 前置、常规 Rust、恢复专项的作业超时分别为 20、30、60 分钟。Ubuntu 合同与常规 Rust 共用 30 分钟。
-
-`Candidate Quality` 聚合 macOS 前置、Ubuntu 和 macOS 常规 Rust、hygiene、Go、Manager 与恢复专项。仅明确不适用的恢复专项允许 skipped，其他缺失、失败、取消和跳过均拒绝。发布 tag 调用同一质量工作流且强制恢复专项。真实平台发布资格按对应 runbook 验收。
+`Candidate Quality` 要求 Linux 检查和安装包组装全部成功。缺失、失败、取消和跳过均拒绝。本机 macOS 验证在 PR 或发布记录中单独核验。真实平台发布资格按各自 runbook 验收。
 
 ## 调度、构建与进程收尾
 

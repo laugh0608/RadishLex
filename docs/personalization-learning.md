@@ -227,6 +227,8 @@ DeletedTerm
 
 删除写入同样必须晚于本地已知状态；旧 tombstone 不能覆盖版本更新的显式恢复。ranker 只消费上述状态决策后的摘要，不能自行反转 userdb 真相源。
 
+在允许学习的普通字段，用户仍可选中引擎提供的已删除词。无论使用删除前已显示的候选还是新会话的候选，提交都记录一笔本地选择事件，词条保持 deleted，词频权重不会重建。普通导入遇到同键 tombstone 时计入跳过数。显式恢复写入较新的恢复版本并清除 tombstone，选择事件数保持原值。恢复后首次在普通字段选择一次，该上下文的词频从 0 变为 1。[选择事务](../crates/ime-userdb/src/store/learning.rs) · [跨会话回归](../crates/ime-runtime/tests/personalized_session.rs)
+
 ## Ranker 输入输出
 
 `ime-ranker` 只接收 RadishLex 稳定模型和 userdb summary，不直接访问 Rime。
@@ -384,7 +386,7 @@ radishlex_ffi_contract(contract_out)
 - `terms_new` 返回只读 list handle，平台端只能通过 `terms_get` 读取 view，并必须调用 `terms_free` 释放。
 - list view 中的字符串只在 list handle 释放前有效，平台端不得缓存裸指针。
 - dictionary inspect 只读取导入文件格式、记录数和 P2 同步分类，不打开 userdb。
-- dictionary export 只导出 active / suppressed 用户词条字段，不导出 P1 原始选择事件、负反馈详细事件、上下文统计或 ranker 权重摘要。
+- dictionary export 逐行导出 active 和 suppressed 的六个词条字段，跳过 deleted。P1 选择事件、负反馈明细及排序摘要留在本库。三种状态的同库样本由 userdb 回归覆盖。[三态导出测试](../crates/ime-userdb/src/store/tests.rs)
 - dictionary import 支持 `dry_run`，dry-run 不写词条、不写 import batch；实际导入必须记录 import batch，并继续遵守 deleted tombstone。
 - import batches 通过只读 list handle 暴露来源和统计，不暴露 SQLite handle、statement 或 row 指针。
 - learning status 通过单个 `repr(C)` summary 暴露聚合计数、latest timestamp 和 `plaintext_payload / p1_raw_details / context_stats = false` 标记，不返回 string view、用户词明文、P1 事件行、负反馈 reason 列表或上下文统计。
