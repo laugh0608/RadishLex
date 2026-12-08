@@ -4,8 +4,10 @@
 
 ## 当前判断
 
+开发阶段先在本机 macOS 完善离线输入、个人化及 Manager 的用户路径，按具体功能选择 IMK、本地组件或共享层测试。既有升级恢复现场继续封存。Linux M5 剩余实机验收与 Windows 兼容开发留到功能完善、准备正式发布并转入长期维护时集中安排。
+
 - 11-14 收尾：R `65a4147` 固定受审 `40-2` seed。T `fa3b2c5` 通过完整仓库验证，ARM64 `40-3` 新 pair 已完成独立实物核验及宿主回读。macOS仍为09-09 source39恢复，`rolled_back`/`aborted_preserved`，材料保留、双组件停止。常态分支`dev`，主线`master`。
-- `40-2 → 40-3` 已完成连续 L6 与 `upgrade_quiesced` 恢复。`40-3` 普通用户启动遇 `PermissionDenied`。`40-4` 已完成 P05C 桌面与冷启动实测，进入 M5 退出评审的证据核对。
+- `40-2 → 40-3` 已完成连续 L6 与 `upgrade_quiesced` 恢复。`40-3` 普通用户启动遇 `PermissionDenied`。`40-4` 已完成 P05C 桌面与冷启动实测，退出评审的证据已核对，剩余实机项目留待发布准备期。
 - 已退出 M0-M3、M4 macOS build 38 单版本产品验收、M5-P01-P05A。Linux P05B 已有确定性 `.deb`、实际载体流式关系校验、恢复型事务核心、固定系统 observer/executor、concrete mutable port、受控维护 CLI 与 Manager/Fcitx 共用只读 startup gate。
 - 精确 T `1773cae` 的常规日志覆盖八个自动中断合同。三个代表恢复边界仍须核对修复版本的实机证据。
 
@@ -71,7 +73,9 @@
 - 不发布 macOS build 38/39/40 或 Linux package，不推送、创建 tag/Release、修改远端设置；不并行推进 Android、Windows 或 iOS。
 - 输入热路径保持本地；P0 永不学习/同步，P1 原始事件只本地，P2 只允许端到端加密对象。
 
-## 下一阶段：Linux M5 交付收口
+<a id="下一阶段linux-m5-交付收口"></a>
+
+## 发布准备期的 Linux M5 交付收口
 
 11-28 `40-3 → 40-4` 真实输入准入通过。S `fa3b2c5`、R `1ac7e84`、T `1773cae`。精确 T 的可靠性专项 22/22 通过。[T 准入](../devlogs/2026-W48.md#2026-11-28-40-4-目标提交与包对准入) · [可靠性专项记录](../devlogs/2026-W48.md#2026-11-28-日终回顾与目标提交验证)
 
@@ -79,9 +83,9 @@
 
 12-03 核验 ARM64 包对，通用 Debian 单次升级并复核 `40-4 / completed / upgrade / chain=3`。[实物核验](../devlogs/2026-W49.md#2026-12-03-40-4-arm64-离线装配与实物核验) · [终态补证](../devlogs/2026-W49.md#2026-12-03-40-4-安装终态只读补证)
 
-| 顺位 | 接下来的事项 | 完成条件 |
+| 专题内顺位 | 发布准备期事项 | 完成条件 |
 | --- | --- | --- |
-| 1 | 补齐 `40-3 → 40-4` 维护实机证据 | 九项证据已核对。下一批待授权复核宿主载体，随后按批验证连续 L6 与代表恢复。[证据与下一批范围](../remediation/linux-m5-delivery-baseline-audit.md#40-4-退出评审材料) |
+| 1 | 补齐 `40-3 → 40-4` 维护实机证据 | 九项证据已核对。专题恢复时复核候选身份与宿主载体，再按批验证连续 L6 与代表恢复。[证据与下一批范围](../remediation/linux-m5-delivery-baseline-audit.md#40-4-退出评审材料) |
 | 2 | 形成 M5 退出结论 | 汇总维护证据、精确 T 门禁和独立 P05C。登记首次跨窗 13→16 触发点未定、分步单选 16→17，判定是否仍有严重缺陷。通过后按路线图转入 Android。[P05C 终态](../devlogs/2026-W49.md#d-批冷启动与最终停机) |
 
 旧包对的 40-2 seed 见[T 记录](../devlogs/2026-W46.md#2026-11-14-t40-3-日终回顾与批次结果)。[合同](../remediation/linux-m5-source-first-contract.md)与[前门](../runbooks/linux-source-first-assembly.md#v3-seed-只读前门)继续适用。
@@ -104,25 +108,7 @@
 
 旧 T `fa3b2c5` 的[验证记录](../devlogs/2026-W46.md#2026-11-14-t40-3-日终回顾与批次结果)仅覆盖 `40-3`。
 
-```bash
-./scripts/check-linux-product-metadata.sh
-./scripts/check-linux-product-layout.sh
-./scripts/check-linux-deb-artifact.sh
-./scripts/check-linux-package-transaction.sh
-./scripts/check-linux-startup-gate.sh
-./scripts/check-linux-l6-contract.sh
-./scripts/check-linux-l6-controller.sh
-./scripts/check-linux-l6-release-pair.sh
-./scripts/check-linux-l6-maintenance-refresh.sh
-./scripts/check-linux-fcitx5.sh
-./scripts/check-manager-linux-product.sh
-./scripts/check-repo.sh
-./scripts/check-docs.sh
-./scripts/check-text-files.sh
-git diff --check
-```
-
-上述入口覆盖八个 crash 合同和 L6 控制。既有实物、连续 L6 和恢复证据的版本见本页摘要。
+本机日常入口为 `./scripts/check-repo.sh --component dev`，按改动选择定向测试。发布准备期再按[仓库验证手册](../runbooks/repository-validation.md)与 [L6 验收矩阵](../runbooks/linux-l6-package-matrix.md)复核 Linux 包、启动和恢复专项。
 
 ## 阅读索引
 
