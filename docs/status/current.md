@@ -81,7 +81,7 @@
 
 | 顺位 | 接下来的事项 | 完成条件 |
 | --- | --- | --- |
-| 1 | 核对 `40-3 → 40-4` 维护证据 | 按包对列出连续 L6 六步的启动记录、XDG 及三个代表中断的恢复终态。先查既有归档，对缺项列出待授权实测。[证据对照](../remediation/linux-m5-delivery-baseline-audit.md#40-4-退出评审材料) |
+| 1 | 补齐 `40-3 → 40-4` 维护实机证据 | 九项证据已核对。下一批待授权复核宿主载体，随后按批验证连续 L6 与代表恢复。[证据与下一批范围](../remediation/linux-m5-delivery-baseline-audit.md#40-4-退出评审材料) |
 | 2 | 形成 M5 退出结论 | 汇总维护证据、精确 T 门禁和独立 P05C。登记首次跨窗 13→16 触发点未定、分步单选 16→17，判定是否仍有严重缺陷。通过后按路线图转入 Android。[P05C 终态](../devlogs/2026-W49.md#d-批冷启动与最终停机) |
 
 旧包对的 40-2 seed 见[T 记录](../devlogs/2026-W46.md#2026-11-14-t40-3-日终回顾与批次结果)。[合同](../remediation/linux-m5-source-first-contract.md)与[前门](../runbooks/linux-source-first-assembly.md#v3-seed-只读前门)继续适用。
@@ -100,7 +100,7 @@
 
 ## 验证入口
 
-- 日常 PR 检查迁到 Linux amd64，macOS runner 用于安装载荷组装。原生合同、Rust 平台回归和适用恢复专项在本机核验。迁移后 GitHub 首跑待验。 [验证手册](../runbooks/repository-validation.md#ci-触发与聚合)
+- PR #15 的新版 CI 首跑及宿主恢复专项均通过。[晋级记录](../devlogs/2026-W50.md) · [验证手册](../runbooks/repository-validation.md#ci-触发与聚合)
 
 旧 T `fa3b2c5` 的[验证记录](../devlogs/2026-W46.md#2026-11-14-t40-3-日终回顾与批次结果)仅覆盖 `40-3`。
 
@@ -134,4 +134,4 @@ git diff --check
 - [Linux L6 Debian package matrix runbook](../runbooks/linux-l6-package-matrix.md)
 - [Linux L6 收敛与本地资产生命周期](../runbooks/linux-l6-asset-lifecycle.md)
 - [Linux P05C 独立实机验收方案](../runbooks/linux-p05c-acceptance.md)
-- [本周周志](../devlogs/2026-W49.md)
+- [本周周志](../devlogs/2026-W50.md)
