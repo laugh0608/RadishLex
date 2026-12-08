@@ -74,13 +74,12 @@ runtime 初始化失败必须返回结构化错误。平台不得静默切换 de
 
 - composition 为空时清除 marked text；非空时更新 marked text 与 cursor。
 - 候选展示使用 macOS 原生 AppKit 机制或 InputMethodKit 兼容机制，不自造跨平台统一浮窗协议。正式实现使用进程级、非激活的 AppKit candidate panel，并以五候选页形成 5×1 横排；它只属于 macOS 平台壳，不进入 Rust core，也不形成其他平台必须复用的窗口协议。五项页大小必须在 engine 配置层成立，不能在 panel 截断 snapshot，否则方向选择、Space commit 与翻页会出现不可见 index。macOS bundle 因此从仓库内产品模板生成 `default.yaml` 并固定 `menu.page_size: 5`，不继承 shared-data 输入或用户 Rime 的默认配置；native 门禁以真实 FFI snapshot 精确复验五项候选页。
-- 平台展示索引必须稳定映射到 RadishLex ranked candidate 与 engine selection index。
-- 用户选择候选后通过 Rust selection API 驱动 engine，平台不得直接把展示文本当作 engine 选择结果。
+- 平台回传所见 display index 与该次快照代号。Rust 选择目标可以是原引擎页内索引，也可以是本地召回词条；文本提交来自 Rust 返回的同次 key result。
 - selection result 必须携带 consumed、optional commit 与选择后的 snapshot。分段拼音候选可能只确定当前音节并继续 composition；只有 commit 存在时平台才向宿主插入文本，否则更新 marked text 与候选。
 - engine 即时 commit 与候选选择产生的 commit 使用同一文本提交边界，并清理相应 marked text。
-- M1 全拼有候选时，Space 选择当前高亮候选，由 Rime adapter 调用稳定的 engine candidate selection 语义并通过同事件 key result 返回；平台壳不得把 Space 特判成直接提交展示文本，也不得依赖临时 schema 是否携带 `key_binder`。
+- 全拼有候选时，Space 选择当前高亮候选。Rust 根据快照里的选择目标执行引擎选择或本地词条确认，并通过同次 key result 返回。
 - 同一输入法进程只创建一个 candidate panel。panel 以弱引用记录当前 owner controller；新 session 展示候选时接管 owner，旧 session 的 deactivate/close 只能隐藏自己仍拥有的 panel，不能破坏后来激活的 session。空 snapshot、取消、错误恢复、失焦和 owner close 必须隐藏 panel。
-- 方向事件由当前 `IMKInputController` 接收并更新唯一的 display selection index；panel 的视觉高亮只从该 index 渲染，Space 也只以同一 index 调用 Rust selection API。鼠标点击和辅助功能 press 通过 panel delegate 回传 display index，再进入同一 Rust selection API。平台不得维护一份“视觉 index”和另一份“提交 index”，也不得把候选正文作为选择身份。
+- 方向事件由当前 `IMKInputController` 接收并更新唯一的 display selection index，panel 依据该 index 高亮，Space 也读取该 index。数字键使用当时所见快照，鼠标与辅助功能 press 由 panel delegate 回传该按钮的代号和 index。Rust 拒绝过期选择时，controller 应用刷新快照并保留预编辑。
 - key release、modifier-only 或其他未改变 schema、preedit、cursor 与完整候选内容的 snapshot 必须保留当前 display selection；只有候选 presentation 确实变化时才重置到首项。否则方向 keyDown 后紧随的 keyUp 会把视觉和 Space 选择错误地拉回 index 0。
 - candidate panel 使用 `NSPanel` + 标准 AppKit view/control，必须是 `NSWindowStyleMaskNonactivatingPanel`，不能成为 key/main window，不能抢走宿主输入焦点。panel level 使用当前 `IMKTextInput.windowLevel + 1`；锚点优先使用 `attributesForCharacterIndex:lineHeightRectangle:` 的全局行矩形。该 API 的 index 相对 inline session 且必须指向现存字符：marked range 非空时使用 `min(cursor, length - 1)`，无 inline session 时固定使用 `0`，不能把允许等于 composition length 的插入 cursor 原样传入。屏幕原点 `(0,0)` 本身可能合法，不以坐标拒绝启发式判断返回值。`firstRectForCharacterRange:actualRange:` fallback 继续使用文档绝对插入位置，允许 range 落在 marked text 末尾；两套 range 语义不得混淆。最终 frame 按实际 `NSScreen.visibleFrame` 选择下方或上方、限制在目标屏幕内；contract 或异常环境若没有有效 screen frame，只能围绕有效行矩形构造可计算区域，不能回退到屏幕原点。Spaces、全屏辅助窗口、窗口循环和多屏行为必须使用公开 `NSWindowCollectionBehavior` 表达。
 - panel 的候选项必须进入 AppKit accessibility hierarchy，暴露稳定 label、index 与 selected value；选择变化发送公开 accessibility notification。候选 control 显式实现公开 accessibility press，并复用与鼠标相同的 target-action、owner 和 index 检查，不能另建提交路径。宿主焦点、多屏、全屏 Space 和 client 切换仍属于 R01A 经授权实机 smoke，不可由自动 contract 替代；VoiceOver 与全键盘访问保留为后续辅助功能专项，不阻塞 M1 Alpha。
@@ -149,7 +148,7 @@ R01B 使用两个相互独立的授权边界。授权 A 覆盖 Apple Development
 
 命令、可重试状态和人工停止条件见 [macOS 平台说明](../platforms/macos-imk/README.md) 与 [macOS R01B 个人化验收 runbook](runbooks/macos-r01b-personalization-acceptance.md)。
 
-候选 snapshot 同时携带 display index 与 engine index；候选窗、数字键、Space、鼠标和 accessibility action 始终回传 display index，由 Rust runtime 映射后选择 engine candidate。平台每次事件前传入 secure input、敏感应用、隐私模式、上下文可信度和受控 context kind；禁止学习场景不会写入，secure/敏感/未知场景也不读取个人化信号。分段选择的待确认意图、selection 事务和失败语义全部留在 Rust。平台日志只允许记录阶段、个人化状态与学习结果枚举，不记录输入码、候选、App ID 或数据库路径。
+产品会话显式启用首屏召回。平台每次事件前传入 secure input、敏感应用、隐私模式、上下文可信度和受控 context kind。禁止学习场景不会写入，secure/敏感/未知场景也不读取个人化信号；隐私模式可继续使用已有的只读重排。刷新上下文时，已发起的选择保留原快照代号，避免把旧 index 用于新列表。分段选择的待确认意图、selection 事务和失败语义全部留在 Rust。平台日志只允许记录阶段、个人化状态与学习结果枚举，不记录输入码、候选、App ID 或数据库路径。[快照选择 ABI](ffi-boundary.md#key-result-与候选选择)
 
 生产分类已抽取为 `RadishLexLearningContext`，正式 controller 使用该实现，分类 contract 也直接编译同一生产源码。TextEdit 映射为已知 `editor`，Codex 映射为已知 `code`；Passwords、Keychain Access、1Password 8 和旧版 1Password 7 的固定 Bundle ID 标记为 P0 敏感应用；其他应用一律为未知 `other`，只使用 engine 顺序。unknown/P0 `ValidationHost` 本体只提供固定 Bundle ID、普通输入框和 `NSSecureTextField`，分类 contract 以这两个身份覆盖生产判断；host 不读取、记录或持久化内容，仓库门禁只构建、不启动 GUI。secure input 只通过公开 `IsSecureEventInputEnabled()` 观察，验证宿主不得调用 enable/disable API。若 macOS 在 secure field 中直接旁路第三方输入法，实机记录必须写“系统 secure 路由旁路，controller secure 分支未由本组实机执行”，不能误记为 `policy_blocked`。
 

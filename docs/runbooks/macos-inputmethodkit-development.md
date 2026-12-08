@@ -165,6 +165,12 @@ R01A 退出验收固定使用短时用户级安装：产物为 `target/macos-imk
 
 InputMethodKit 候选条属于输入法进程的独立浮层。只截取宿主应用窗口的自动化工具可能看不到候选条，即使 marked text 和候选实际可见；候选布局应使用只含合成词的人工全屏观察确认，不能仅凭 app-scoped 截图判定“未显示”。
 
+### REV-03 与 REV-04 实机复验
+
+使用与冻结升级现场分离的受控载体和合成词库。执行前按本手册的授权停止线确定准确提交、签名 bundle、RimeData、输入源及回滚目标。先在有明确普通分类的 TextEdit 中核对输入源，记录同一合成输入分别以数字、Space 和鼠标确认时的候选位置、一次提交与焦点保持。验证满页只使用第五项召回，并检查翻页、分段和同文去重。
+
+在合成词显示后测试删除和隐私模式切换。旧选择应刷新候选、保留预编辑且无文本提交；关闭隐私模式后用新 composition 复验。先证明同库的普通选词会学习，再记录受控写锁竞争下的文本提交和学习失败，分别回读提交次数、selection 增减及有记录时的应用内耗时。真实 secure 路由旁路与已进入 controller 的保护行为各自登记。仓库原生测试与合成计时可作为对照。[REV-03 / REV-04 实现与证据](../remediation/product-review-2026-09.md#2026-12-08-显式用户词召回方案与验证)
+
 ## 已关闭的 R01B 本地个人化回归验收
 
 R01B 已于 2026-07-17 关闭，不重做已退出的完整 R01A 平台矩阵。固定 `r01b-shi-time-v1` case、build 34 身份、非选择 snapshot、TextEdit/重启/delete/restore 增减量、privacy/unknown/P0/secure 证据口径和授权 B 精确清理全部维护在 [R01B 验收 runbook](macos-r01b-personalization-acceptance.md)。该文档继续作为关闭证据和后续回归动作真相源；本节不复制会漂移的 case 细节。

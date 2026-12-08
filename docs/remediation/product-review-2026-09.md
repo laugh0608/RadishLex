@@ -203,13 +203,13 @@ B 段新增旧终态 inventory 的实物核验与持久封存、准备前前驱�
 
 ## REV-04：新词召回与输入收益
 
-[runtime](../../crates/ime-runtime/src/session.rs)先取得 engine candidates，再读取身份匹配的摘要；[ranker](../../crates/ime-ranker/src/ranker.rs)仅遍历该候选集合。向 RadishLex userdb 添加或导入词条，不等于已有独立候选注入能力；也不能把 Rime 自身学习的收益全部归因于 RadishLex ranker。
+首屏基线中的 [runtime](../../crates/ime-runtime/src/session.rs) 先取得 engine candidates，再读取身份匹配的摘要；[ranker](../../crates/ime-ranker/src/ranker.rs) 仅对该集合重排。后续首批显式用户词召回由 runtime 独立完成，效果通过基线与新入口的同库对照衡量。
 
 现有 [ranker 评测](../../crates/ime-ranker/tests/evaluation.rs)固定 5 个合成 case，Top-1 为 0.8、Top-3 为 1.0、MRR 为 0.9，属于规则回归。[runtime 延迟测试](../../crates/ime-runtime/tests/personalized_session.rs)使用合成引擎和内存数据库，不覆盖真实文件、完整平台回调或锁竞争。
 
 建议先定义新增短语的行为：engine 原候选中没有该词时，导入后的预期是什么；跨页、分段、reading 身份、删除和恢复如何表现。再建立公开或合成输入集，覆盖长句、同音词、中英混输、标点、错拼、分段选择、重启与删除后普通选择。
 
-关闭条件：固定输入集及规模，比较基础引擎与个人化后的 Top-1/Top-3/MRR、选词次数、改善和误伤；记录冷启动、持续输入、并发管理下的延迟。新词召回方案须另行批准，不在文档中冒充已实现功能。
+关闭条件：固定输入集及规模，比较基础引擎与个人化后的 Top-1/Top-3/MRR、选词次数、改善和误伤；记录冷启动、持续输入、并发管理下的延迟。下文登记已批准的首批范围与定向证据，实际应用验收仍是独立步骤。
 
 ### 2026-12-08 Rime 首屏输入收益基线
 
@@ -226,11 +226,26 @@ B 段新增旧终态 inventory 的实物核验与持久封存、准备前前驱�
 - 无读音的「世间」与引擎候选身份匹配，导入后从第 4 位升至首位。删除后降至第 5 位，普通再导入被 tombstone 跳过，显式恢复后回到首位。显式 `reading=shi` 的「时」仍为第 2 位，native Rime 候选在当前适配器中用无读音身份。[适配器候选映射](../../crates/ime-engine-rime/src/session.rs) · [删除后再导入回读](/private/tmp/radishlex-rev04.ERu6WG/run.ntzvsb2v/term-reimport.stdout)
 - 三条已落库的合成短语及已知在第二页的「室」均未进入首屏。单独的 CLI 分页对照确认「室」位于 `shi` 的第二页，这一对照与无提交的主样本独立。首屏采样只证明当前 5 个候选的覆盖。[缺词样本](/private/tmp/radishlex-rev04.ERu6WG/run.ntzvsb2v/first-page.csv) · [分页对照](/private/tmp/radishlex-rev04.ERu6WG/pilot-paging-second.stdout)
 
-### 显式用户词召回的首批范围（待评审）
+### 2026-12-08 显式用户词召回方案与验证
 
-建议首批围绕用户明确新增或导入的 active P2 词条，在普通可读写上下文按完整输入码精确匹配。可先评审每个可整体提交的预编辑在首屏末位显示最多一条用户词，沿用五项候选页及其前部引擎候选。候选已经在当前页时沿用既有映射，跨页和分段输入继续使用引擎路径。精确词条身份和 tombstone 决定可召回状态，显式恢复可以重开资格。受保护或未知上下文沿用 engine-only，隐私模式继续限定于既有只读重排。[隐私策略](../../crates/ime-runtime/src/context.rs) · [首屏与平台索引合同](../ffi-boundary.md#snapshot-与-candidate-view)
+在 `d5f9a098` 用同一锁定 `radishlex_pinyin` 和 `librime 1.17.0` 探测页与分段状态。`shi` 的页号随翻页从 0 到 1 再回到 0。`shijian` 左移光标后原始输入仍为 7 字节，原始光标移到 3。`luobo` 选中首段后原始输入与光标仍为 `luobo` 和 5，展示选择范围从 `0..6` 变为 `3..5`，页号仍为 0，且无 commit。缺词夹具 `shiqiqingma` 则满足首屏、光标位于原始输入末端和当前段覆盖整个预编辑。清空后预编辑和候选皆空，无引擎 commit。这些观察支持同时检查原始光标、页号和当前段范围。[探针源码](/private/tmp/radishlex-rev04-origin.mMDDTw/rime_page_probe.c) · [原始记录](/private/tmp/radishlex-rev04-origin.mMDDTw/probe.tsv)
 
-实施前先确定新候选的来源、页信息和确认语义。现有 `engine_index` 定义为引擎原始索引，用户词需要可区分的本地选择目标；由 Rust runtime 负责上屏结果、预编辑清理和学习归属，平台壳继续传 display index。验收复用上述缺词、读音不匹配、下一页、删除再导入和显式恢复用例，还须覆盖普通引擎候选索引、分段确认、保护策略切换及仅一次文本提交。当前诊断提供候选行为和回归基线，真实应用输入耗时、混输及标点留给各自用例。[候选提交入口](../../crates/ime-runtime/src/session.rs) · [CLI 取证口径](../cli-learning-evidence.md)
+用宿主 Python 的 SQLite 3.50.4 对独立合成库执行只读 SQL 探针。完整码得到一条导入词，缩短输入码、排除同文和仅有 engine 学习记录的对照都返回空。查询计划用现有用户词和删除身份索引缩小候选范围；按权重排序仍使用临时 B-tree，同码词条多时的开销留给实现后用 bundled SQLite 测量。[只读查询记录](/private/tmp/radishlex-rev04-origin.mMDDTw/recall-query.log)
+
+| 范围 | 已批准合同 |
+| --- | --- |
+| 触发 | macOS IMK 首批显式启用。仅在有效策略为 `ReadWrite`、锁定产品拼音 schema、首屏整段且原始光标在末尾时查询。用 Rime 同次读取的当前段范围验证其覆盖整个预编辑。分段、后续页、原始输入中间光标、ASCII 模式或无法取得可靠元数据时沿用原候选；P0 与未知上下文沿用 engine-only，隐私模式沿用只读重排。 |
+| 取词和位置 | 用完整原始输入码精确查询 active `manual_add` / `manual_import`，按 `(input_code, text, reading)` 排除 tombstone。当前页已有同文时保留已有展示与索引。其余按词条权重降序、文本和读音升序选一条；页面不足五项时追加，满五项时替换重排后的第五项。被替换项在该快照中不可见，翻页沿用 Rime 原页边界。普通再导入受 tombstone 约束；显式恢复后可在新快照中进入召回。沿用现有库 schema 和完整输入码索引，先验证同码高基数下的开销。 |
+| 来源与 FFI | Rust 区分真实引擎页内索引与带身份的本地词条。新增显式启用的会话入口、快照代号读取和带快照代号的选择入口，沿用现有 C 结构体布局。仅显式启用的会话会为召回项返回 `source=user_dictionary` 和 `engine_index=SIZE_MAX`，真实引擎候选照常返回原始索引。快照代号归属本会话；数字、空格与鼠标都回传选择发生时所见的代号和 display index。旧入口、Linux Fcitx5 和 Manager 沿用现有合同。 |
+| 确认与状态变化 | runtime 在本地提交前复核快照、有效隐私策略以及词条精确身份、active 状态、来源、恢复版本与 tombstone。快照过期、词被删除或无法核验时，消费本次选择并返回无 commit 的刷新结果，保留当前预编辑。通过核验后由 runtime 清空 Rime 预编辑并返回一次所选文本，平台继续使用同一 owned key result 上屏。普通选择学习沿用一次 P1 事务，写锁超时仍上屏且本次 `Failed`，事务继续检查 tombstone 防复活。 |
+
+项目所有者已批准上述范围。实现由 Rust runtime 处理词条目标和一次上屏，清空 Rime 后确认原始码与预编辑均已结束，再返回提交。词条资格以确认时的 SQLite 读取为准，后续学习写入仍按 tombstone 防复活。撤销上下文、过期或跨会话的快照代号、删除与恢复后的旧词条身份都使本次选择失效。用户词复核读失败时保留预编辑并刷新；已确认提交后的写锁超时仍返回文本并标记 `Failed`，本次零写入。[候选提交入口](../../crates/ime-runtime/src/session.rs) · [快照选择 ABI](../ffi-boundary.md#key-result-与候选选择)
+
+在同一 `librime 1.17.0`、锁定拼音数据、构建的 release FFI 和隔离合成词库中，复用上文的 14 个输入，用旧入口和启用召回入口逐例对比。首屏可见从 10/14 到 14/14，MRR@5 从 0.607 到 0.664，Top-1 均为 7/14、Top-3 均为 10/14。三个新短语及原在第二页的「室」进入首屏第五项，分别替换「士气」「兰」「波」「市」。四个变化下首屏前四项逐项一致。[逐例候选与来源](/private/tmp/radishlex-rev04-test.jT8KJJ/compare-5d_madp2/quality.json)
+
+宿主以 `nice +19` 在同一合成输入最后一个键的 FFI `handle_key_event` 上交替测旧入口与召回入口，各预热 10 次、采样 100 次。普通合成库的 P95 从 0.112 ms 到 0.140 ms。另添加 8,000 条同码合成词后，P95 从 6.116 ms 到 10.784 ms。这组分位反映单机上候选生成与查询开销，保留为后续优化的比较基线。[复现脚本](/private/tmp/radishlex-rev04-test.jT8KJJ/compare.py) · [计时明细](/private/tmp/radishlex-rev04-test.jT8KJJ/compare-5d_madp2/timings.json)
+
+定向验证使用真实 Rime、隔离 SQLite 和 AppKit 合同进程，覆盖第一屏／后续页、原始光标、分段与普通引擎映射、权限切换、读写失败、删除再导入和显式恢复，以及数字、空格、鼠标和辅助功能点击。标点与非拼音字符继续交给宿主输入，未触发合成词自动提交。macOS 原生 bundle 构建与签名核对属于 repository-only 验证，完整门禁与已启用输入法在真实应用中的上屏验收留待授权批次。[原生 bundle 与 FFI 日志](/private/tmp/radishlex-rev04-test.jT8KJJ/imk-native-verified.log) · [IMK 合同日志](/private/tmp/radishlex-rev04-test.jT8KJJ/imk.log)
 
 ## REV-05：删除与保留策略
 
@@ -248,7 +263,9 @@ B 段新增旧终态 inventory 的实物核验与持久封存、准备前前驱�
 
 建议形成日常、集成、候选产物三层检查映射，绑定提交、工具链、feature、平台和产物身份；保留本地 `dev` 工作方式，但使阶段证据可独立复验。MSRV 应根据实际依赖与支持范围决策，不直接把 1.85 当作全 workspace 已验证下限。
 
-关闭条件：支持版本声明和实际最低版本构建一致，关键检查在相应层运行，发布候选能追溯实际平台产物及依赖版本。workflow、依赖和全局工具链未在本批修改。
+关闭条件：支持版本声明和实际最低版本构建一致，关键检查在相应层运行，发布候选能追溯实际平台产物及依赖版本。
+
+2026-12-08，PR #15 已验证新的分层工作流。PR 与发布 tag 复用 Ubuntu 24.04 上的日常检查和 macOS Installer payload 作业；适用的本机 macOS 原生与恢复检查另行记录。MSRV 与依赖安全证据继续开放。[门禁分层](../runbooks/repository-validation.md#ci-触发与聚合) · [PR #15 候选记录](../devlogs/2026-W50.md#2026-12-08-pr-15-与分支同步)
 
 ## REV-07 至 REV-10：维护与产品决策
 

@@ -25,7 +25,8 @@
 1. 从 engine 读取 composition、候选和稳定 `input_code`。
 2. 根据平台上下文及本 composition 经历过的最严格策略决定个人化策略。
 3. 对允许读取个人化数据的路径，在同一只读事务中一次取得当前候选身份匹配的 user term、ranker weight 与 tombstone，避免候选级 N+1 查询和跨查询状态漂移。
-4. ranker 输出带 `original_index` 的确定性顺序；runtime 固化 display index 到 engine index 的映射，平台只使用 display index，真正选择时由 Rust 映射回 engine index。
+4. ranker 输出带 `original_index` 的确定性顺序；runtime 固化 display index 到引擎页内索引的映射，选择引擎候选时由 Rust 使用原始索引。
+5. 显式启用召回的会话在可读写且由引擎证实为可整体替换的首屏时，经 userdb 追加最多一条合格词；保持前四项原有顺序。候选目标为词条身份，选择前需要当前显示快照的代号。
 
 隐私策略固定为：
 
@@ -33,7 +34,7 @@
 | --- | --- | --- |
 | secure input、敏感应用或无法安全判断 | 只用 engine 顺序，不读取 userdb 信号 | 禁止 |
 | 用户隐私模式 | 可使用既有本地个人化摘要 | 禁止 |
-| 已知普通上下文 | 允许本地重排 | 允许 P1 selection 与 P2 摘要事务写入 |
+| 已知普通上下文 | 允许本地重排及已启用的用户词召回 | 允许 P1 selection 与 P2 摘要事务写入 |
 
 平台只传递枚举化 `context_kind` 和布尔策略信号，不传、不持久化原始 App ID、窗口标题或文档文本。当前稳定类别为 `general`、`browser`、`chat`、`code`、`editor`、`office`、`terminal`、`other`；未知类别必须拒绝，FFI view 另限制为不超过 32 个 UTF-8 bytes。上下文变化必须显式更新 runtime；切换到禁止学习的上下文时，清除尚未由 commit 确认的选择意图。
 
@@ -45,7 +46,7 @@
 
 userdb/ranker 读取失败时，runtime 必须保留 engine 原始顺序并返回明确的个人化退化状态：`ready` 表示个人化路径可用（当前页可以没有匹配信号），`policy_blocked` 表示策略强制 engine-only，`storage_unavailable` 表示数据库打开或迁移不可用，`read_failed` 与 `rank_failed` 分别表示本次摘要读取或排序失败。engine 已产生的 commit 不得因学习写入失败而丢失；key/select 结果同时携带 commit 和 `recorded`、`deferred`、`skipped_by_policy`、`failed` 等学习结果。错误诊断不得包含输入码、候选文本、数据库路径或原始应用信息。
 
-当前实现只重排 engine 当次提供的候选；添加或导入 userdb 词条不等于已提供独立的新词召回。上述“不学习”是全系统合同，现有 runtime/SQLite 证据仅证明其实际观察范围；底层 Rime 已按 [adapter 合同](engine-rime-adapter.md#单一学习存储与有效配置) 禁止用户词典读取和写入；旧数据保留、真实平台复验与新词行为方案由 [current](status/current.md) 激活的审阅专题跟踪。
+macOS 首批召回仅匹配完整原始输入码。userdb 排除当前页同文项、非 active 项、非显式新增/导入来源和带 tombstone 的身份，按权重和稳定的文字/读音顺序选一项。满五项时本地词占第五项，Rime 分页边界照常适用。确认时先复核当前快照、隐私和引擎状态，再用一次 SQLite 读取核对词条身份、来源、恢复版本和删除状态。有效选择由 runtime 清空并确认整段预编辑已结束，再返回一次文本提交，沿用现有 P1 学习事务；失效选择保留预编辑并刷新快照。ranker 继续处理引擎候选，底层 Rime 沿用独立的学习隔离合同。[FFI 快照选择](ffi-boundary.md#key-result-与候选选择) · [Rime 学习隔离](engine-rime-adapter.md#单一学习存储与有效配置)
 
 ## 目标
 

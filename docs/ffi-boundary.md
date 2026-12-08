@@ -259,7 +259,7 @@ snapshot: *const RadishLexSnapshot
 
 - `consumed = 0` 时平台必须把按键交还宿主应用；不能根据 composition 是否为空猜测。
 - `commit_present = 1` 时 commit 必须在本次事件结果中返回；平台不能依赖下一次 snapshot 推断提交文本。
-- 候选选择索引来自当前 snapshot 的候选页；分段候选可能返回 `consumed = 1`、`commit_present = 0` 和更新后的 composition/candidates，平台不得直接提交展示文本。
+- 候选选择索引来自当前 snapshot 的候选页。分段候选可能返回 `consumed = 1`、`commit_present = 0` 和更新后的 composition/candidates，平台按结果提交。召回会话通过 `radishlex_snapshot_selection_id` 读取非零代号，数字、空格、鼠标和辅助功能选择都将同一快照的代号与 display index 传给 `radishlex_session_select_candidate_from_snapshot`。旧快照、其他会话的代号或失效词条返回 `consumed = 1`、`commit_present = 0` 与刷新后的 snapshot，保留当前预编辑。
 - `learning_disposition` 明确区分 `not_applicable`、`recorded`、`deferred`、`skipped_by_policy` 和 `failed`。engine 已产生的 commit 即使学习失败也必须返回；平台不得因 `failed` 丢弃提交文本。
 - snapshot 与 `consumed`、commit 必须来自同一次按键处理后的状态，不允许跨事件拼装。
 - key result 拥有 commit storage 与 snapshot；其 string/candidate view 只在 result 存活期间有效。
@@ -267,7 +267,7 @@ snapshot: *const RadishLexSnapshot
 - `version` 未知时平台必须明确拒绝，布尔字段只允许 `0` 或 `1`，保留字段必须初始化为零。
 - 失败时 `result_out` 保持空，错误通过 status 与 `RadishLexError*` 返回；不得同时返回部分可用结果。
 
-现有只返回 `RadishLexStatusCode` 的按键函数只作为兼容或测试入口，不能作为 InputMethodKit 等真实平台壳的主契约。输入侧声明由 `crates/ime-ffi/include/radishlex_input.h` 提供，并通过 C11、Objective-C 编译和 Rust function pointer 测试约束；Swift / Objective-C 不手抄 Rust `repr(C)` 布局。
+仅返回 `RadishLexStatusCode` 的按键函数供兼容和测试使用。输入声明由 `crates/ime-ffi/include/radishlex_input.h` 提供，通过 C11、Objective-C 和 Rust 函数指针测试约束。macOS 产品通过 `radishlex_session_new_personalized_rime_with_user_phrase_recall` 显式启用召回，沿用 `RadishLexPersonalizedRimeSessionOptions`、ABI v9 布局与 `RadishLexKeyResult` v2。调用方须先提供有效学习上下文。Linux Fcitx5 沿用旧构造与旧选择入口；旧选择入口对召回会话返回 `InvalidArgument`。旧会话的 snapshot 和空指针返回代号 `0`。
 
 ### Linux Fcitx5 ABI v9 审计
 
@@ -305,7 +305,7 @@ personalized = 3
 system = 4
 ```
 
-`index` 是本次 snapshot 的 display index，`engine_index` 是 runtime 固化的 engine 原始索引；平台选择时只回传 display index，不自行换算或假定两者相等。`reading_present` 和 `annotation_present` 用于区分“字段不存在”和“存在但为空字符串”。candidate view 中所有 string view 都借用自 `RadishLexSnapshot*`。snapshot 个人化状态固定区分 `not_enabled`、`ready`、`policy_blocked`、`storage_unavailable`、`read_failed` 和 `rank_failed`：legacy/demo/Rime session 使用 `not_enabled`，personalized session 使用其余状态；平台只显示受控状态，不记录候选或数据库路径。
+`index` 是本次 snapshot 的 display index。引擎候选的 `engine_index` 是 runtime 固化的页内原始索引。召回候选的 `source` 为 `user_dictionary`，`engine_index` 为 `SIZE_MAX`，表示无引擎索引。平台按会话合同回传 display index，保持索引的 Rust 映射。`reading_present` 和 `annotation_present` 用于区分“字段不存在”和“存在但为空字符串”。candidate view 中所有 string view 都借用自 `RadishLexSnapshot*`。snapshot 个人化状态固定区分 `not_enabled`、`ready`、`policy_blocked`、`storage_unavailable`、`read_failed` 和 `rank_failed`：legacy/demo/Rime session 使用 `not_enabled`，personalized session 使用其余状态；平台只显示受控状态，不记录候选或数据库路径。
 
 ### Learning status summary
 

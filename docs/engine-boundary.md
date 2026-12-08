@@ -44,6 +44,9 @@ pub trait Engine {
     fn composition(&self) -> CoreResult<Composition>;
     fn candidates(&self) -> CoreResult<Vec<Candidate>>;
     fn input_code(&self) -> CoreResult<String>;
+    fn can_replace_preedit_for_code(&self, _input_code: &str) -> CoreResult<bool> {
+        Ok(false)
+    }
     fn select_candidate(&mut self, index: usize) -> CoreResult<KeyOutcome>;
     fn set_schema(&mut self, schema: SchemaId) -> CoreResult<()>;
     fn schema(&self) -> CoreResult<SchemaId>;
@@ -57,6 +60,7 @@ pub trait Engine {
 - `composition` 返回当前预编辑文本。
 - `candidates` 返回当前候选列表，列表顺序是进入 ranker 前的 engine 输出顺序。
 - `input_code` 返回当前 composition 对应的稳定输入码；没有活动输入时返回空字符串。该值用于个人化身份和选择学习，不得是 engine 私有对象 ID、session ID 或不可跨 adapter 复验的内部 token。
+- `can_replace_preedit_for_code` 由 adapter 核验给定完整输入码是否对应首屏未确认的整段预编辑，默认不可替换。runtime 据此决定是否可以展示并确认本地词条。
 - `select_candidate` 按当前页候选列表索引驱动底层引擎选择，并与 `push_key` 一样返回完整 `KeyOutcome`；分段候选可能消费选择并更新 composition，但不立即产生 commit。
 - `set_schema` 切换输入方案，切换失败必须显式报错。
 - `schema` 返回当前输入方案标识。

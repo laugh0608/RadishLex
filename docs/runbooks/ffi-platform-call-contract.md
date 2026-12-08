@@ -243,14 +243,14 @@ radishlex_rime_runtime_shutdown(error_out)  // process teardown only
 
 - 真实平台壳必须使用 `radishlex_session_handle_key_event`；`push_key` 与 `push_key_event` 会丢弃 KeyOutcome，只保留为兼容和测试入口。
 - 产品输入必须创建 personalized Rime session；普通 Rime session 的个人化状态为 `not_enabled`，对其调用 `set_learning_context` 返回 `InvalidState`。
-- 平台在按键、候选选择或 composition commit 前，根据 secure input、敏感应用、隐私模式和上下文可信度更新版本化 learning context。context kind 只能使用受控枚举，不能传 App ID、窗口标题或正文；上下文变化后若已有 composition，先使用刷新后的 snapshot 再允许选择。
+- 平台在按键、候选选择或 composition commit 前，根据 secure input、敏感应用、隐私模式和上下文可信度更新版本化 learning context。context kind 只能使用受控枚举。上下文变化后刷新已有 composition 的 snapshot；显式启用召回时，刷新前发起的选择仍使用它原来显示的代号，由 Rust 拒绝过期选择。
 - secure input、敏感应用或未知上下文必须得到 `policy_blocked` 的 engine-only snapshot；隐私模式可以读既有本地摘要，但 learning disposition 不能为 `recorded`。
 - `consumed = 0` 时平台把按键交还宿主；`commit_present = 1` 时立即复制并提交 commit。
 - key result 中的 snapshot 与 consumed / commit 来自同一次按键处理，不能用下一次独立 snapshot 调用拼接。
 - `radishlex_key_result_snapshot` 返回借用指针，不得调用 `radishlex_snapshot_free`；释放 key result 后该 snapshot 与全部 view 一并失效。
 - 候选选择返回 owned key result；分段候选可能 `commit_present = 0`，此时平台只应用同一结果中的 snapshot，不得把候选展示文本直接提交。
 - 独立 `snapshot_new` 只保留为兼容和调试入口；snapshot 不会跟随 session 后续输入自动更新。
-- `RadishLexCandidateView.index` 是 display index，`engine_index` 只供诊断和映射复验；平台始终把 display index 原样传给 `radishlex_session_select_candidate`，不得自行换算或假定两者相等。提交前如 session 状态已变化，平台层应重新取 snapshot。
+- `RadishLexCandidateView.index` 是 display index，`engine_index` 用于诊断和映射复验，召回项的值为 `SIZE_MAX`。旧会话将 display index 传给 `radishlex_session_select_candidate`。通过 `radishlex_session_new_personalized_rime_with_user_phrase_recall` 创建的会话在复制 snapshot 时保存 `radishlex_snapshot_selection_id`，选择时将所见代号和 display index 传给 `radishlex_session_select_candidate_from_snapshot`。过期结果无 commit，平台应用返回的刷新快照。[快照选择合同](../ffi-boundary.md#key-result-与候选选择)
 - `learning_disposition = failed` 不撤销 engine commit；平台仍须提交文本，只记录不含输入内容、候选和路径的受控状态码。
 - `session_free` 只销毁该 session；不要在应用切换或 client 切换时 shutdown 进程 runtime。最终 shutdown 可重复调用，但活动 session 存在时必须按 `InvalidState` 处理为生命周期错误。
 

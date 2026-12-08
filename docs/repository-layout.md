@@ -167,7 +167,7 @@ Rime 私有概念不得越过该 crate。
 
 - 组合 `ime-core` engine session、`ime-ranker`、`ime-userdb` 与隐私策略
 - 取得稳定 input code，并批量读取当前候选的个人化信号
-- 保存 display index 到 engine index 的当次快照映射
+- 保存 display index 到引擎页内索引或本地召回词条的映射，使用快照代号复核召回会话的选择
 - 决定 selection 的即时或分段学习时机，并返回显式学习结果
 - 在 userdb/ranker 故障时保留 engine 输入与 commit，同时暴露退化状态
 

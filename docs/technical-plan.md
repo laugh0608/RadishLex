@@ -89,10 +89,10 @@ Flutter Manager
 `ime-runtime` 组合单个 engine session、`ime-ranker`、文件型 `ime-userdb` 和隐私策略，是产品输入热路径的 Rust 真相源。
 
 - 每个输入 session 持有独立 engine session 与独立 SQLite connection；多个输入 session、manager 与诊断入口通过同一个 WAL 数据库文件并发，不共享跨线程 `Connection`。
-- runtime 从 engine 取得稳定 `input_code`，一次读取当前候选所需的 user term、ranker weight 和 tombstone，再输出 display index 到 engine index 的显式映射。
-- 平台壳只提交 display index 和受控的隐私上下文；候选选择、分段提交、学习判定与 userdb 写入由 runtime 统一决策。
+- runtime 从 engine 取得稳定 `input_code`，一次读取当前候选所需的 user term、ranker weight 和 tombstone，再把 display index 映射到引擎页内索引。macOS 已启用的显式词条召回另读取一条合格用户词，为该位置保存词条身份。
+- 平台壳回传 display index 和受控的隐私上下文，召回会话同时绑定该次展示的快照代号。候选确认、分段提交、学习判断与 userdb 写入由 runtime 统一决策。
 - secure input、敏感应用或无法安全判断的上下文只使用 engine 顺序且不读取、不写入个人化数据；隐私模式允许使用既有本地摘要，但不产生新学习写入。
-- userdb/ranker 读取失败时保留 engine 候选顺序并暴露退化状态；选择已经产生的 engine commit 不因学习写入失败而丢失，失败必须作为可诊断学习结果返回。
+- userdb/ranker 读取失败时保留 engine 候选顺序并暴露退化状态。已完成的提交随同学习结果返回，学习失败只影响本次写入。
 
 `ime-runtime` 不负责平台生命周期、SQLite 管理 UI、远端同步、Rime 进程初始化或候选窗绘制。
 
@@ -233,21 +233,21 @@ system key event
   -> engine push key
   -> composition / engine candidates / optional commit
   -> ime-runtime privacy decision
-  -> userdb summary + ranker
+  -> userdb summary + ranker / optional explicit user term recall
   -> versioned key result and snapshot
   -> native candidate UI or text commit
-  -> privacy-aware selection / feedback transaction
 ```
+
+候选选择事件按当前快照交给 runtime。runtime 确认引擎或词条目标，在适用时尝试学习事务，再向平台返回选择结果和快照。
 
 关键约束：
 
 - 平台必须能判断按键是否被消费，未消费按键交还宿主应用。
 - engine 产生的即时 commit 不能在 FFI 层丢失。
-- candidate display index、ranked index 和 engine selection index 必须有稳定映射。
+- display index 必须由 runtime 映射到当次快照的选择目标。引擎候选保留页内原始索引，召回项保留词条身份。
 - 候选选择结果必须同时表达 consumed、optional commit 和选择后的 snapshot；分段拼音候选可能只确定当前音节并继续 composition，平台不得假定每次候选选择都会立即提交文本。
 - secure text entry、P0 App 或隐私模式必须在记录学习事件前阻断。
-- display index 必须由 runtime 映射回当次快照中的 engine index，平台端不得假定重排后索引等于 engine 原始索引。
-- 选择先捕获 input code、候选身份、原始 engine index 和候选数；立即 commit 时写入一次 selection，分段选择则只保留待确认意图，并在后续匹配 commit 时写入。reset、schema/client/privacy context 变化、取消或不匹配 commit 必须丢弃待确认意图。
+- 选择捕获 input code、候选身份、选择目标和候选数。普通立即提交可写一次 selection，分段选择只保留待确认意图，并在后续匹配 commit 时写入。reset、schema/client/privacy context 变化、取消或不匹配 commit 必须丢弃待确认意图。
 - manager、后端和网络不可进入每次按键链路。
 
 ## Go Sync Server
@@ -279,7 +279,7 @@ manager 通过受控 bridge 使用 Rust 能力。M2 先交付本地词库、学�
 
 ### macOS
 
-第一真实平台使用 InputMethodKit。Swift / Objective-C 外壳只负责系统输入法生命周期、按键、候选、commit 和 Rust FFI。候选 UI 是输入法进程内唯一的 nonactivating AppKit panel；controller 维护单一 display index，键盘视觉与 Space 选择读取同一 index，鼠标点击也把目标 index 送入同一 controller/Rust selection 路径，不能让平台显示状态与 Rust engine selection 分叉。
+第一真实平台使用 InputMethodKit。Swift / Objective-C 外壳负责系统输入法生命周期、按键、候选、commit 和 Rust FFI。候选 UI 是输入法进程内唯一的 nonactivating AppKit panel；controller 使用同一 display index 表示选择与高亮，数字、Space、鼠标和辅助功能按所见快照的代号将选择交给同一 Rust 入口。
 
 候选锚点必须区分 inline session 内的现存字符索引与文档绝对插入位置：前者用于获取当前全局行矩形，后者只用于公开 fallback。panel 最终限制在目标 `NSScreen.visibleFrame` 内，不以屏幕原点代替无效定位。TIS 状态和测试期间 current source 归属由平台目录中的只读工具记录；输入源选择仍由开发者手动完成，工具不得进入输入热路径或修改系统配置。M2 manager 使用非 App Sandbox 本地分发 profile，与输入法共享已验证的用户 Application Support userdb，并固定文件权限、锁和 schema migration 所有权。M4 首个候选继续使用该 Application Support v1；未来只有 App Sandbox、Mac App Store 或其他明确产品要求成立时才通过 ADR 进入 App Group，并先完成迁移、回滚和双端复验。进程级 runtime、session、按键结果、候选窗、TIS 与验收边界见 [macOS InputMethodKit 平台边界](macos-inputmethodkit-boundary.md)，产品装配与发布边界见 [macOS 产品包边界](macos-product-package-boundary.md)。
 

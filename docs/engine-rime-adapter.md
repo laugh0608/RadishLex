@@ -169,7 +169,7 @@ process teardown
 
 ## 单一学习存储与有效配置
 
-RadishLex 独占学习，Rime 只提供基础候选。产品 schema 明确设置 `translator/enable_user_dict: false`；已有 Rime 用户词典不读取、不写入、不升级、不删除或迁移。这会停用 Rime 历史自学词与新词召回，RadishLex ranker 只重排当前 engine 已返回的候选，不能补出缺失候选。
+RadishLex 独占学习，Rime 提供基础候选。产品 schema 设置 `translator/enable_user_dict: false`；已有 Rime 用户词典不读取、不写入、不升级、不删除或迁移。RadishLex ranker 重排当前引擎候选；macOS 首批显式词条召回由 runtime 经本地 userdb 完成。[本地学习与召回](personalization-learning.md#产品-input-runtime)
 
 此合同统一应用于产品、CLI、legacy FFI 与 personalized FFI 的 `RimeEngine`，没有可选的启学分支。`learning_guard` 通过公开 `config_open` / `schema_open` 检查 **实际部署后的** `default` 与其 `schema_list` 中每个 schema，包括未选中项；不能等到 `create_session` 后才检查，因为 native session 初始化可能先恢复上次 schema。
 
@@ -247,6 +247,8 @@ Rime candidate 转 RadishLex candidate 时只保留稳定字段：
 - Rime 内部评分作为 core 必需字段。
 
 后续 ranker 如果需要 engine score，只能通过 `ime-core` 中明确增加的稳定字段传入，不能读取 Rime 私有结构。
+
+首屏用户词召回使用 `can_replace_preedit_for_code` 核验前门。仅产品 `radishlex_pinyin`、非 ASCII 模式、给定原始码与当前原始码一致且光标位于末尾时继续核验。页号、五项页大小、整段预编辑的选择范围和光标从同一 Rime context 读取。分段确认、后续页、中间光标或原始码包含拼音字母和音节分隔符之外的字符时不授权替换。adapter 提供核验与原有清空操作，本地词条读取和文本提交由 runtime 完成。
 
 ## 错误和安全边界
 
