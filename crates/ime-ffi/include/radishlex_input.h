@@ -597,6 +597,10 @@ RadishLexSession *radishlex_session_new_rime(
 RadishLexSession *radishlex_session_new_personalized_rime(
     const RadishLexPersonalizedRimeSessionOptions *options,
     RadishLexError **error_out);
+/* Recalled user words have source USER_DICTIONARY and engine_index == SIZE_MAX. */
+RadishLexSession *radishlex_session_new_personalized_rime_with_user_phrase_recall(
+    const RadishLexPersonalizedRimeSessionOptions *options,
+    RadishLexError **error_out);
 /* Owner-thread only. A non-owner-thread call is ignored. */
 void radishlex_session_free(RadishLexSession *session);
 
@@ -665,6 +669,17 @@ RadishLexStatusCode radishlex_session_select_candidate(
     size_t index,
     RadishLexKeyResult **result_out,
     RadishLexError **error_out);
+/*
+ * Required for recall sessions. Pass the selection ID and display index from
+ * the same displayed snapshot. A stale ID consumes the choice and refreshes
+ * the snapshot without a commit.
+ */
+RadishLexStatusCode radishlex_session_select_candidate_from_snapshot(
+    RadishLexSession *session,
+    uint64_t selection_id,
+    size_t index,
+    RadishLexKeyResult **result_out,
+    RadishLexError **error_out);
 
 /* Independent snapshot compatibility API. */
 RadishLexSnapshot *radishlex_session_snapshot_new(
@@ -679,6 +694,8 @@ size_t radishlex_snapshot_candidate_count(
     const RadishLexSnapshot *snapshot);
 uint32_t radishlex_snapshot_personalization_status(
     const RadishLexSnapshot *snapshot);
+/* A nonzero, single-session selection ID. Zero for legacy snapshots or NULL. */
+uint64_t radishlex_snapshot_selection_id(const RadishLexSnapshot *snapshot);
 RadishLexStatusCode radishlex_snapshot_candidate(
     const RadishLexSnapshot *snapshot,
     size_t index,

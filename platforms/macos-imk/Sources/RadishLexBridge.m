@@ -20,6 +20,7 @@ NSErrorDomain const RLXBridgeErrorDomain = @"org.radishlex.inputmethod.bridge";
 @property(nonatomic) NSUInteger cursor;
 @property(nonatomic, copy) NSArray<RLXCandidate *> *candidates;
 @property(nonatomic) uint32_t personalizationStatus;
+@property(nonatomic) uint64_t selectionID;
 @end
 @implementation RLXSnapshot
 @end
@@ -37,6 +38,7 @@ NSErrorDomain const RLXBridgeErrorDomain = @"org.radishlex.inputmethod.bridge";
 @property(nonatomic) RadishLexSession *session;
 @property(nonatomic, strong) NSThread *ownerThread;
 @property(nonatomic, getter=isValid) BOOL valid;
+@property(nonatomic) BOOL requiresSnapshotSelection;
 @end
 
 static void RLXAssignError(NSError **error, NSInteger code, NSString *message) {
@@ -124,6 +126,7 @@ static RLXSnapshot *_Nullable RLXCopySnapshot(const RadishLexSnapshot *snapshot,
 
   NSMutableArray<RLXCandidate *> *candidates = [NSMutableArray array];
   size_t count = radishlex_snapshot_candidate_count(snapshot);
+  uint64_t selectionID = radishlex_snapshot_selection_id(snapshot);
   for (size_t index = 0; index < count; ++index) {
     RadishLexCandidateView view = {0};
     RadishLexError *ffiError = NULL;
@@ -136,6 +139,13 @@ static RLXSnapshot *_Nullable RLXCopySnapshot(const RadishLexSnapshot *snapshot,
     if (view.reading_present > 1 || view.annotation_present > 1) {
       RLXAssignError(error, RADISHLEX_STATUS_INTERNAL_ERROR,
                      @"FFI returned an invalid candidate presence flag");
+      return nil;
+    }
+    if (view.index != index ||
+        (view.engine_index == SIZE_MAX &&
+         (selectionID == 0 || view.source != RADISHLEX_CANDIDATE_SOURCE_USER_DICTIONARY))) {
+      RLXAssignError(error, RADISHLEX_STATUS_INTERNAL_ERROR,
+                     @"FFI returned an invalid candidate selection target");
       return nil;
     }
     NSString *text = RLXCopyStringView(view.text, error);
@@ -163,6 +173,7 @@ static RLXSnapshot *_Nullable RLXCopySnapshot(const RadishLexSnapshot *snapshot,
   copied.candidates = candidates;
   copied.personalizationStatus =
       radishlex_snapshot_personalization_status(snapshot);
+  copied.selectionID = selectionID;
   return copied;
 }
 
@@ -266,12 +277,14 @@ static RLXSnapshot *_Nullable RLXCopySnapshot(const RadishLexSnapshot *snapshot,
       .session_id = sessionId.UTF8String,
   };
   RadishLexError *ffiError = NULL;
-  _session = radishlex_session_new_personalized_rime(&options, &ffiError);
+  _session = radishlex_session_new_personalized_rime_with_user_phrase_recall(
+      &options, &ffiError);
   if (_session == NULL) {
     RLXCopyFFIError(error, RADISHLEX_STATUS_INVALID_STATE, ffiError);
     return nil;
   }
   _ownerThread = [NSThread currentThread];
+  _requiresSnapshotSelection = YES;
   _valid = YES;
   return self;
 }
@@ -347,13 +360,21 @@ static RLXSnapshot *_Nullable RLXCopySnapshot(const RadishLexSnapshot *snapshot,
 
 - (nullable RLXKeyHandlingResult *)selectCandidateAtIndex:(NSUInteger)index
                                                       error:(NSError **)error {
+  return [self selectCandidateAtIndex:index selectionID:0 error:error];
+}
+
+- (nullable RLXKeyHandlingResult *)selectCandidateAtIndex:(NSUInteger)index
+                                               selectionID:(uint64_t)selectionID
+                                                     error:(NSError **)error {
   if (![self ensureOwner:error]) {
     return nil;
   }
   RadishLexError *ffiError = NULL;
   RadishLexKeyResult *result = NULL;
-  RadishLexStatusCode status =
-      radishlex_session_select_candidate(self.session, index, &result, &ffiError);
+  RadishLexStatusCode status = self.requiresSnapshotSelection
+      ? radishlex_session_select_candidate_from_snapshot(
+            self.session, selectionID, index, &result, &ffiError)
+      : radishlex_session_select_candidate(self.session, index, &result, &ffiError);
   if (status != RADISHLEX_STATUS_OK || result == NULL) {
     RLXCopyFFIError(error, status, ffiError);
     return nil;

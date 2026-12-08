@@ -7,6 +7,320 @@ use std::ptr;
 use std::slice;
 
 use radishlex_ime_ffi::*;
+use radishlex_ime_userdb::{DictionaryTermRecord, TermSource, TermStatus, UserDb};
+
+struct RecallTestSession(*mut RadishLexSession);
+
+impl Drop for RecallTestSession {
+    fn drop(&mut self) {
+        unsafe { radishlex_session_free(self.0) };
+    }
+}
+
+#[test]
+#[ignore = "requires RADISHLEX_RIME_SHARED_DATA and a fresh RADISHLEX_RIME_USER_DATA"]
+fn rime_user_phrase_recall_is_first_page_and_snapshot_bound() {
+    const CODE: &str = "shiqiqingma";
+    const WORD: &str = "石栖青码";
+    const READING: &str = "shi qi qing ma";
+    let shared_data = CString::new(env::var("RADISHLEX_RIME_SHARED_DATA").unwrap()).unwrap();
+    let user_data = CString::new(env::var("RADISHLEX_RIME_USER_DATA").unwrap()).unwrap();
+    let path = PathBuf::from(user_data.to_str().unwrap()).join("rev04-recall.sqlite3");
+    assert!(!path.exists(), "recall fixture requires a fresh DB");
+    let userdb_path = CString::new(path.to_str().unwrap()).unwrap();
+    let mut manager = UserDb::open(&path).unwrap();
+    let word = DictionaryTermRecord::new(
+        CODE,
+        WORD,
+        Some(READING),
+        TermSource::ManualImport,
+        2.0,
+        TermStatus::Active,
+    );
+    manager
+        .import_dictionary_records(std::slice::from_ref(&word), "rev04-fixture")
+        .unwrap();
+    manager
+        .add_term("shi", "室", Some("shi"), TermSource::ManualAdd)
+        .unwrap();
+    manager
+        .add_term("luobo", "罗栖测试词", None, TermSource::ManualAdd)
+        .unwrap();
+    manager
+        .add_term("shijian", "时栖测试词", None, TermSource::ManualAdd)
+        .unwrap();
+    let mut error = ptr::null_mut();
+    let options = RadishLexPersonalizedRimeSessionOptions {
+        version: RADISHLEX_PERSONALIZED_RIME_SESSION_OPTIONS_VERSION,
+        shared_data_dir: shared_data.as_ptr(),
+        user_data_dir: user_data.as_ptr(),
+        schema: c"radishlex_pinyin".as_ptr(),
+        log_dir: ptr::null(),
+        deploy_on_start: 1,
+        userdb_path: userdb_path.as_ptr(),
+        session_id: c"native-rev04".as_ptr(),
+    };
+    let legacy_owner = RecallTestSession(radishlex_session_new_personalized_rime(
+        &options, &mut error,
+    ));
+    let legacy = legacy_owner.0;
+    assert!(!legacy.is_null(), "{}", unsafe { error_message(error) });
+    push_text(legacy, CODE, &mut error);
+    let baseline = radishlex_session_snapshot_new(legacy, &mut error);
+    let base = unsafe { recall_test_page(baseline, &mut error) };
+    assert_eq!(radishlex_snapshot_selection_id(baseline), 0);
+    assert_eq!(base.len(), 5);
+    assert!(!base.iter().any(|row| row.0 == WORD));
+    unsafe { radishlex_snapshot_free(baseline) };
+    drop(legacy_owner);
+
+    let owner = RecallTestSession(
+        radishlex_session_new_personalized_rime_with_user_phrase_recall(&options, &mut error),
+    );
+    let session = owner.0;
+    assert!(!session.is_null(), "{}", unsafe { error_message(error) });
+    let snapshot = || radishlex_session_snapshot_new(session, ptr::null_mut());
+    let reset = || {
+        assert_eq!(
+            radishlex_session_reset(session, ptr::null_mut()),
+            RadishLexStatusCode::Ok
+        )
+    };
+    let select = |id, index| unsafe {
+        let mut result = ptr::null_mut();
+        assert_eq!(
+            radishlex_session_select_candidate_from_snapshot(
+                session,
+                id,
+                index,
+                &mut result,
+                ptr::null_mut()
+            ),
+            RadishLexStatusCode::Ok
+        );
+        assert!(!result.is_null());
+        result
+    };
+    let current_id = || {
+        let current = snapshot();
+        assert!(!current.is_null());
+        let id = radishlex_snapshot_selection_id(current);
+        unsafe { radishlex_snapshot_free(current) };
+        assert_ne!(id, 0);
+        id
+    };
+
+    push_text(session, CODE, &mut error);
+    let unknown = snapshot();
+    assert_eq!(
+        radishlex_snapshot_personalization_status(unknown),
+        RADISHLEX_PERSONALIZATION_STATUS_POLICY_BLOCKED
+    );
+    assert_eq!(unsafe { recall_test_page(unknown, &mut error) }, base);
+    unsafe { radishlex_snapshot_free(unknown) };
+    reset();
+    set_learning_context(session, false, false, true, &mut error);
+    push_text(session, CODE, &mut error);
+    let shown = snapshot();
+    let shown_id = radishlex_snapshot_selection_id(shown);
+    let page = unsafe { recall_test_page(shown, &mut error) };
+    assert_eq!(&page[..4], &base[..4]);
+    assert_eq!(
+        page[4],
+        (
+            WORD.to_owned(),
+            usize::MAX,
+            RADISHLEX_CANDIDATE_SOURCE_USER_DICTIONARY
+        )
+    );
+    assert_eq!(
+        unsafe { candidate_identity(shown, 4, &mut error) }
+            .1
+            .as_deref(),
+        Some(READING)
+    );
+    unsafe { radishlex_snapshot_free(shown) };
+
+    let mut refused = ptr::null_mut();
+    assert_eq!(
+        unsafe { radishlex_session_select_candidate(session, 4, &mut refused, ptr::null_mut()) },
+        RadishLexStatusCode::InvalidArgument
+    );
+    assert!(refused.is_null());
+    let newer_id = current_id();
+    assert_ne!(shown_id, newer_id);
+    unsafe { assert_recall_rejected(select(shown_id, 4)) };
+
+    let before_delete = current_id();
+    manager.delete_term(CODE, WORD, Some(READING)).unwrap();
+    let import = manager
+        .import_dictionary_records(&[word], "rev04-reimport")
+        .unwrap();
+    assert_eq!(import.skipped_deleted_terms, 1);
+    unsafe { assert_recall_rejected(select(before_delete, 4)) };
+    let deleted = snapshot();
+    assert_eq!(unsafe { recall_test_page(deleted, &mut error) }, base);
+    unsafe { radishlex_snapshot_free(deleted) };
+
+    manager.restore_term(CODE, WORD, Some(READING)).unwrap();
+    let before_restore = current_id();
+    manager.delete_term(CODE, WORD, Some(READING)).unwrap();
+    manager.restore_term(CODE, WORD, Some(READING)).unwrap();
+    unsafe { assert_recall_rejected(select(before_restore, 4)) };
+    let fresh_id = current_id();
+    let committed = select(fresh_id, 4);
+    unsafe {
+        assert_eq!(radishlex_key_result_commit_present(committed), 1);
+        assert_eq!(view_to_string(radishlex_key_result_commit(committed)), WORD);
+        assert_eq!(
+            radishlex_key_result_learning_disposition(committed),
+            RADISHLEX_LEARNING_RECORDED
+        );
+        assert!(result_preedit(committed).is_empty());
+        radishlex_key_result_free(committed);
+        let replay = select(fresh_id, 4);
+        assert_eq!(radishlex_key_result_commit_present(replay), 0);
+        radishlex_key_result_free(replay);
+    }
+    assert_eq!(
+        manager.learning_status_summary().unwrap().selection_events,
+        1
+    );
+
+    for (secure, private, known) in [
+        (true, false, true),
+        (false, true, true),
+        (false, false, false),
+    ] {
+        reset();
+        set_learning_context(session, false, false, true, &mut error);
+        push_text(session, CODE, &mut error);
+        let ordinary = current_id();
+        set_learning_context(session, secure, private, known, &mut error);
+        unsafe { assert_recall_rejected(select(ordinary, 4)) };
+        set_learning_context(session, false, false, true, &mut error);
+        let still_restricted = snapshot();
+        assert_eq!(
+            unsafe { recall_test_page(still_restricted, &mut error) },
+            base
+        );
+        unsafe { radishlex_snapshot_free(still_restricted) };
+    }
+    assert_eq!(
+        manager.learning_status_summary().unwrap().selection_events,
+        1
+    );
+
+    reset();
+    push_text(session, CODE, &mut error);
+    for key in ['é', ','] {
+        let mut result = ptr::null_mut();
+        assert_eq!(
+            unsafe {
+                radishlex_session_handle_key_event(
+                    session,
+                    RadishLexKeyEvent::press_char(key),
+                    &mut result,
+                    &mut error,
+                )
+            },
+            RadishLexStatusCode::Ok
+        );
+        unsafe {
+            assert_eq!(radishlex_key_result_consumed(result), 0);
+            assert_eq!(radishlex_key_result_commit_present(result), 0);
+            assert!(!result_preedit(result).is_empty());
+            radishlex_key_result_free(result);
+        }
+    }
+
+    reset();
+    push_text(session, "shi", &mut error);
+    let first = snapshot();
+    assert_eq!(
+        unsafe { recall_test_page(first, &mut error) }[4].1,
+        usize::MAX
+    );
+    unsafe {
+        let second = handle_named(session, RADISHLEX_NAMED_KEY_PAGE_DOWN, &mut error);
+        let page = recall_test_page(radishlex_key_result_snapshot(second), &mut error);
+        assert!(page.iter().any(|row| row.0 == "室" && row.1 != usize::MAX));
+        assert!(page.iter().all(|row| row.1 != usize::MAX));
+        radishlex_key_result_free(second);
+        let first_again = handle_named(session, RADISHLEX_NAMED_KEY_PAGE_UP, &mut error);
+        assert_eq!(
+            recall_test_page(radishlex_key_result_snapshot(first_again), &mut error)[4].1,
+            usize::MAX
+        );
+        radishlex_key_result_free(first_again);
+        radishlex_snapshot_free(first);
+    }
+
+    reset();
+    push_text(session, "shijian", &mut error);
+    unsafe {
+        let middle = handle_named(session, RADISHLEX_NAMED_KEY_ARROW_LEFT, &mut error);
+        let page = recall_test_page(radishlex_key_result_snapshot(middle), &mut error);
+        assert!(page.iter().all(|row| row.1 != usize::MAX));
+        radishlex_key_result_free(middle);
+    }
+
+    reset();
+    push_text(session, "luobo", &mut error);
+    let partial = select(current_id(), 1);
+    unsafe {
+        assert_eq!(radishlex_key_result_commit_present(partial), 0);
+        assert_eq!(
+            radishlex_key_result_learning_disposition(partial),
+            RADISHLEX_LEARNING_DEFERRED
+        );
+        assert!(result_preedit(partial).starts_with('罗'));
+        assert!(
+            recall_test_page(radishlex_key_result_snapshot(partial), &mut error)
+                .iter()
+                .all(|row| row.1 != usize::MAX)
+        );
+        radishlex_key_result_free(partial);
+        drop(owner);
+        assert_eq!(
+            radishlex_rime_runtime_shutdown(&mut error),
+            RadishLexStatusCode::Ok
+        );
+    }
+}
+
+unsafe fn assert_recall_rejected(result: *mut RadishLexKeyResult) {
+    assert_eq!(radishlex_key_result_consumed(result), 1);
+    assert_eq!(radishlex_key_result_commit_present(result), 0);
+    assert_eq!(
+        radishlex_key_result_learning_disposition(result),
+        RADISHLEX_LEARNING_NOT_APPLICABLE
+    );
+    assert!(!result_preedit(result).is_empty());
+    radishlex_key_result_free(result);
+}
+
+unsafe fn recall_test_page(
+    snapshot: *const RadishLexSnapshot,
+    error: &mut *mut RadishLexError,
+) -> Vec<(String, usize, u32)> {
+    assert!(!snapshot.is_null());
+    (0..radishlex_snapshot_candidate_count(snapshot))
+        .map(|index| {
+            let mut candidate = RadishLexCandidateView::empty();
+            assert_eq!(
+                radishlex_snapshot_candidate(snapshot, index, &mut candidate, error),
+                RadishLexStatusCode::Ok
+            );
+            assert_eq!(candidate.index, index);
+            (
+                view_to_string(candidate.text),
+                candidate.engine_index,
+                candidate.source,
+            )
+        })
+        .collect()
+}
 
 #[test]
 #[ignore = "requires RADISHLEX_RIME_SHARED_DATA and RADISHLEX_RIME_USER_DATA"]

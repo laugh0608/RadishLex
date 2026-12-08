@@ -139,6 +139,7 @@ impl Candidate {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CommitSource {
     Candidate { index: usize },
+    UserDictionary,
     RawText,
     Engine,
 }

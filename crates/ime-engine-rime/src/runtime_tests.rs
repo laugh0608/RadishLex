@@ -558,7 +558,7 @@ fn stub_api() -> RimeApi {
         config_list_size: Some(stub_config_list_size),
         _config_begin_list: None,
         get_input: None,
-        _get_caret_pos: None,
+        get_caret_pos: None,
         select_candidate: None,
         _get_version: None,
         _set_caret_pos: None,

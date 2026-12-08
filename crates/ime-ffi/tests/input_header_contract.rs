@@ -14,15 +14,18 @@ use radishlex_ime_ffi::{
     radishlex_manager_sync_qualification_free, radishlex_manager_sync_qualification_poll,
     radishlex_manager_sync_qualification_start, radishlex_product_install_startup_gate,
     radishlex_rime_runtime_shutdown, radishlex_session_handle_key_event,
+    radishlex_session_new_personalized_rime_with_user_phrase_recall,
+    radishlex_session_select_candidate_from_snapshot, radishlex_snapshot_selection_id,
     RadishLexAppleP256ProductSmokeSummary, RadishLexAppleP256ProductStatus,
     RadishLexAppleSecureEnclaveKeyAgreementProductSmokeSummary,
     RadishLexAppleSecureEnclaveKeyAgreementProductStatus, RadishLexError, RadishLexFfiContract,
     RadishLexKeyEvent, RadishLexKeyResult, RadishLexLinuxProductStartupRequest,
     RadishLexLinuxProductStartupResult, RadishLexManagerSyncProductStatus,
     RadishLexManagerSyncQualificationRequest, RadishLexManagerSyncQualificationRun,
-    RadishLexManagerSyncQualificationSnapshot, RadishLexProductInstallStartupGateRequest,
-    RadishLexProductInstallStartupGateResult, RadishLexSession, RadishLexSessionOptions,
-    RadishLexSnapshot, RadishLexStatusCode, RadishLexStringView, RADISHLEX_ABI_CONTRACT_VERSION,
+    RadishLexManagerSyncQualificationSnapshot, RadishLexPersonalizedRimeSessionOptions,
+    RadishLexProductInstallStartupGateRequest, RadishLexProductInstallStartupGateResult,
+    RadishLexSession, RadishLexSessionOptions, RadishLexSnapshot, RadishLexStatusCode,
+    RadishLexStringView, RADISHLEX_ABI_CONTRACT_VERSION,
     RADISHLEX_INSTALL_RECEIPT_STATE_ABORTED_PRESERVED, RADISHLEX_INSTALL_RECEIPT_STATE_COMPLETED,
     RADISHLEX_INSTALL_RECEIPT_STATE_ROLLED_BACK, RADISHLEX_KEY_RESULT_VERSION,
     RADISHLEX_MANAGER_SYNC_PRODUCT_BLOCKER_NONE, RADISHLEX_STARTUP_GATE_ERROR_NONE,
@@ -107,6 +110,18 @@ fn rust_input_abi_layout_matches_the_checked_header_contract() {
         *mut *mut RadishLexKeyResult,
         *mut *mut RadishLexError,
     ) -> RadishLexStatusCode = radishlex_session_handle_key_event;
+    let _: extern "C" fn(
+        *const RadishLexPersonalizedRimeSessionOptions,
+        *mut *mut RadishLexError,
+    ) -> *mut RadishLexSession = radishlex_session_new_personalized_rime_with_user_phrase_recall;
+    let _: unsafe extern "C" fn(
+        *mut RadishLexSession,
+        u64,
+        usize,
+        *mut *mut RadishLexKeyResult,
+        *mut *mut RadishLexError,
+    ) -> RadishLexStatusCode = radishlex_session_select_candidate_from_snapshot;
+    let _: extern "C" fn(*const RadishLexSnapshot) -> u64 = radishlex_snapshot_selection_id;
     let _: unsafe extern "C" fn(*const RadishLexKeyResult) -> u32 = radishlex_key_result_version;
     let _: unsafe extern "C" fn(*const RadishLexKeyResult) -> u8 = radishlex_key_result_consumed;
     let _: unsafe extern "C" fn(*const RadishLexKeyResult) -> RadishLexStringView =
@@ -317,6 +332,14 @@ RadishLexStatusCode radishlex_compile_input_contract(
       radishlex_manager_sync_qualification_free;
   RadishLexStatusCode (*linux_startup)(const RadishLexLinuxProductStartupRequest *, RadishLexLinuxProductStartupResult *, RadishLexError **) =
       radishlex_linux_product_startup_gate;
+  RadishLexSession *(*recall_start)(const RadishLexPersonalizedRimeSessionOptions *, RadishLexError **) =
+      radishlex_session_new_personalized_rime_with_user_phrase_recall;
+  RadishLexStatusCode (*snapshot_select)(RadishLexSession *, uint64_t, size_t, RadishLexKeyResult **, RadishLexError **) =
+      radishlex_session_select_candidate_from_snapshot;
+  uint64_t (*selection_id)(const RadishLexSnapshot *) = radishlex_snapshot_selection_id;
+  (void)recall_start;
+  (void)snapshot_select;
+  (void)selection_id;
   RadishLexKeyResult *result = NULL;
   RadishLexStatusCode status =
       radishlex_session_handle_key_event(session, event, &result, error_out);

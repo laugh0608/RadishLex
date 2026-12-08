@@ -2,7 +2,8 @@
 #import <InputMethodKit/InputMethodKit.h>
 
 @protocol RLXCandidatePanelOwner <NSObject>
-- (void)candidatePanelDidRequestSelectionAtIndex:(NSUInteger)index;
+- (void)candidatePanelDidRequestSelectionAtIndex:(NSUInteger)index
+                                      selectionID:(uint64_t)selectionID;
 @end
 
 FOUNDATION_EXPORT NSInteger RLXCandidateIndexByMoving(
@@ -19,6 +20,7 @@ FOUNDATION_EXPORT NSRect RLXCandidatePanelFrame(NSSize panelSize,
 
 - (void)showCandidates:(NSArray<NSAttributedString *> *)candidates
          selectedIndex:(NSInteger)selectedIndex
+           selectionID:(uint64_t)selectionID
            cursorIndex:(NSUInteger)cursorIndex
                 client:(id<IMKTextInput>)client
                  owner:(id<RLXCandidatePanelOwner>)owner;

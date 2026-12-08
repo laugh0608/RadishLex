@@ -99,7 +99,7 @@ pub struct RimeApi {
     pub config_list_size: Option<unsafe extern "C" fn(*mut RimeConfig, *const c_char) -> usize>,
     pub _config_begin_list: Option<OpaqueRimeApiFunction>,
     pub get_input: Option<unsafe extern "C" fn(RimeSessionId) -> *const c_char>,
-    pub _get_caret_pos: Option<OpaqueRimeApiFunction>,
+    pub get_caret_pos: Option<unsafe extern "C" fn(RimeSessionId) -> usize>,
     pub select_candidate: Option<unsafe extern "C" fn(RimeSessionId, usize) -> Bool>,
     pub _get_version: Option<OpaqueRimeApiFunction>,
     pub _set_caret_pos: Option<OpaqueRimeApiFunction>,

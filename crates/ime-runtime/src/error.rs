@@ -12,6 +12,7 @@ pub enum RuntimeError {
         message: String,
     },
     ClockFailure,
+    SelectionIdExhausted,
 }
 
 impl RuntimeError {
@@ -31,6 +32,7 @@ impl fmt::Display for RuntimeError {
                 write!(formatter, "invalid {field}: {message}")
             }
             Self::ClockFailure => formatter.write_str("system clock is before the Unix epoch"),
+            Self::SelectionIdExhausted => formatter.write_str("candidate selection IDs exhausted"),
         }
     }
 }

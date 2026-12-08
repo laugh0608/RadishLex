@@ -5,7 +5,9 @@ use radishlex_ime_core::{
 };
 #[cfg(feature = "native-rime")]
 use radishlex_ime_engine_rime::{RimeEngine, RimeEngineConfig};
-use radishlex_ime_runtime::{LearningContext, LearningDisposition, PersonalizedInputSession};
+use radishlex_ime_runtime::{
+    LearningContext, LearningDisposition, PersonalizedInputSession, RuntimeEventResult,
+};
 
 use crate::demo_engine::FfiDemoEngine;
 use crate::engine::RADISHLEX_ENGINE_KIND_DEMO;
@@ -23,6 +25,16 @@ pub(crate) struct SessionEvent {
     pub outcome: KeyOutcome,
     pub snapshot: RadishLexSnapshot,
     pub learning_disposition: LearningDisposition,
+}
+
+impl SessionEvent {
+    fn from_runtime(event: RuntimeEventResult) -> Self {
+        Self {
+            outcome: event.outcome().clone(),
+            snapshot: RadishLexSnapshot::from_runtime(event.snapshot().clone()),
+            learning_disposition: event.learning_disposition(),
+        }
+    }
 }
 
 enum SessionInner {
@@ -62,13 +74,23 @@ impl RadishLexSession {
         userdb_path: &str,
         session_id: &str,
     ) -> Result<Self, FfiError> {
+        Self::new_personalized_rime_with_options(config, userdb_path, session_id, false)
+    }
+
+    #[cfg(feature = "native-rime")]
+    pub(crate) fn new_personalized_rime_with_options(
+        config: RimeEngineConfig,
+        userdb_path: &str,
+        session_id: &str,
+        recall_enabled: bool,
+    ) -> Result<Self, FfiError> {
         let engine = SessionEngine::Rime(RimeEngine::new(config)?);
+        let mut runtime = PersonalizedInputSession::open(engine, userdb_path, session_id)?;
+        if recall_enabled {
+            runtime = runtime.with_user_phrase_recall();
+        }
         Ok(Self {
-            inner: SessionInner::Personalized(Box::new(PersonalizedInputSession::open(
-                engine,
-                userdb_path,
-                session_id,
-            )?)),
+            inner: SessionInner::Personalized(Box::new(runtime)),
             owner_thread: thread::current().id(),
         })
     }
@@ -110,12 +132,7 @@ impl RadishLexSession {
                 })
             }
             SessionInner::Personalized(runtime) => {
-                let event = runtime.handle_key(key)?;
-                Ok(SessionEvent {
-                    outcome: event.outcome().clone(),
-                    snapshot: RadishLexSnapshot::from_runtime(event.snapshot().clone()),
-                    learning_disposition: event.learning_disposition(),
-                })
+                Ok(SessionEvent::from_runtime(runtime.handle_key(key)?))
             }
         }
     }
@@ -123,9 +140,15 @@ impl RadishLexSession {
     pub(crate) fn select_candidate(
         &mut self,
         display_index: usize,
+        selection_id: Option<u64>,
     ) -> Result<SessionEvent, FfiError> {
         match &mut self.inner {
             SessionInner::Legacy(input) => {
+                if selection_id.is_some() {
+                    return Err(FfiError::invalid_argument(
+                        "session does not support snapshot selection",
+                    ));
+                }
                 let outcome = input.select_candidate(display_index)?;
                 let snapshot = RadishLexSnapshot::from_state(input.state()?);
                 Ok(SessionEvent {
@@ -135,12 +158,11 @@ impl RadishLexSession {
                 })
             }
             SessionInner::Personalized(runtime) => {
-                let event = runtime.select_candidate(display_index)?;
-                Ok(SessionEvent {
-                    outcome: event.outcome().clone(),
-                    snapshot: RadishLexSnapshot::from_runtime(event.snapshot().clone()),
-                    learning_disposition: event.learning_disposition(),
-                })
+                let event = match selection_id {
+                    Some(id) => runtime.select_candidate_from_snapshot(id, display_index)?,
+                    None => runtime.select_candidate(display_index)?,
+                };
+                Ok(SessionEvent::from_runtime(event))
             }
         }
     }
@@ -244,6 +266,14 @@ impl Engine for SessionEngine {
             Self::Demo(engine) => engine.input_code(),
             #[cfg(feature = "native-rime")]
             Self::Rime(engine) => engine.input_code(),
+        }
+    }
+
+    fn can_replace_preedit_for_code(&self, input_code: &str) -> CoreResult<bool> {
+        match self {
+            Self::Demo(engine) => engine.can_replace_preedit_for_code(input_code),
+            #[cfg(feature = "native-rime")]
+            Self::Rime(engine) => engine.can_replace_preedit_for_code(input_code),
         }
     }
 

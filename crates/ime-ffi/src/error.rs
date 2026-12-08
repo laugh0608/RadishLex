@@ -120,7 +120,9 @@ impl From<RuntimeError> for FfiError {
         match error {
             RuntimeError::Core(core) => Self::from(core),
             RuntimeError::InvalidInput { .. } => Self::invalid_argument(error.to_string()),
-            RuntimeError::ClockFailure => Self::internal(error.to_string()),
+            RuntimeError::ClockFailure | RuntimeError::SelectionIdExhausted => {
+                Self::internal(error.to_string())
+            }
         }
     }
 }

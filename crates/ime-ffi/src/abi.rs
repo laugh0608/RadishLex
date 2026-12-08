@@ -325,6 +325,11 @@ pub extern "C" fn radishlex_snapshot_personalization_status(
 }
 
 #[no_mangle]
+pub extern "C" fn radishlex_snapshot_selection_id(snapshot: *const RadishLexSnapshot) -> u64 {
+    snapshot_ref(snapshot).map_or(0, RadishLexSnapshot::selection_id)
+}
+
+#[no_mangle]
 /// # Safety
 /// Handles must be live and `candidate_out`/`error_out`, when non-null, must be writable.
 pub unsafe extern "C" fn radishlex_snapshot_candidate(

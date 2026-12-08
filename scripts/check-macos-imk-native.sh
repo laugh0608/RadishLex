@@ -188,8 +188,9 @@ while IFS= read -r -d '' dylib; do
   lipo -archs "${dylib}" | tr ' ' '\n' | grep -qx "${architecture}"
 done < <(find "${contents}/Frameworks" -type f -name '*.dylib' -print0 | sort -z)
 
-for symbol in session_new_personalized_rime session_handle_key_event \
-  session_set_learning_context rime_runtime_shutdown; do
+for symbol in session_new_personalized_rime session_new_personalized_rime_with_user_phrase_recall \
+  session_handle_key_event session_set_learning_context snapshot_selection_id \
+  session_select_candidate_from_snapshot rime_runtime_shutdown; do
   nm -gU "${ffi_dylib}" | grep -q "_radishlex_${symbol}$"
 done
 
@@ -217,7 +218,7 @@ trap 'rm -rf "${native_user_data}"' EXIT
     RADISHLEX_RIME_SCHEMA="${schema}" \
     RADISHLEX_EXPECTED_CANDIDATE_PAGE_SIZE=5 \
     cargo test -p radishlex-ime-ffi --features native-rime \
-      rime_session_native_smoke_uses_ffi_entrypoint -- --ignored
+      --test native_rime_behavior -- --ignored
 )
 
 echo "Native macOS InputMethodKit bundle checks passed without installation."

@@ -13,6 +13,7 @@ static void Require(BOOL condition, NSString *message) {
 @interface RLXContractCandidateOwner : NSObject <RLXCandidatePanelOwner>
 @property(nonatomic) NSInteger requestedIndex;
 @property(nonatomic) NSUInteger requestCount;
+@property(nonatomic) uint64_t requestedSelectionID;
 @end
 
 @implementation RLXContractCandidateOwner
@@ -22,7 +23,9 @@ static void Require(BOOL condition, NSString *message) {
     _requestedIndex = NSNotFound;
   return self;
 }
-- (void)candidatePanelDidRequestSelectionAtIndex:(NSUInteger)index {
+- (void)candidatePanelDidRequestSelectionAtIndex:(NSUInteger)index
+                                      selectionID:(uint64_t)selectionID {
+  self.requestedSelectionID = selectionID;
   self.requestedIndex = (NSInteger)index;
   self.requestCount += 1;
 }
@@ -144,6 +147,7 @@ int main(void) {
 
     [panel showCandidates:Candidates()
              selectedIndex:0
+               selectionID:41
                cursorIndex:5
                     client:(id)client
                      owner:ownerA];
@@ -195,6 +199,7 @@ int main(void) {
     NSButton *staleButton = second;
     [panel showCandidates:Candidates()
              selectedIndex:0
+               selectionID:77
                cursorIndex:3
                     client:(id)client
                      owner:ownerB];
@@ -211,8 +216,9 @@ int main(void) {
             @"a stale candidate control cannot call either owner");
     NSButton *currentSecond = panel.rlx_contractCandidateButtons[1];
     [currentSecond performClick:nil];
-    Require(ownerB.requestCount == 1 && ownerB.requestedIndex == 1,
-            @"the current candidate control reports its display index");
+    Require(ownerB.requestCount == 1 && ownerB.requestedIndex == 1 &&
+                ownerB.requestedSelectionID == 77,
+            @"the current candidate control reports its display index and snapshot ID");
     Require(![panel setSelectedIndex:2 owner:ownerA] &&
                 panel.rlx_contractSelectedIndex == 0,
             @"a stale owner cannot mutate the current selection");
@@ -220,6 +226,7 @@ int main(void) {
     client.contractMarkedRange = NSMakeRange(NSNotFound, 0);
     [panel showCandidates:Candidates()
              selectedIndex:0
+               selectionID:77
                cursorIndex:4
                     client:(id)client
                      owner:ownerB];
@@ -233,6 +240,7 @@ int main(void) {
     client.provideLineRect = NO;
     [panel showCandidates:Candidates()
              selectedIndex:0
+               selectionID:77
                cursorIndex:5
                     client:(id)client
                      owner:ownerB];
@@ -244,6 +252,7 @@ int main(void) {
     client.fallbackRect = NSZeroRect;
     [panel showCandidates:Candidates()
              selectedIndex:0
+               selectionID:77
                cursorIndex:4
                     client:(id)client
                      owner:ownerB];
@@ -254,6 +263,7 @@ int main(void) {
     client.provideLineRect = YES;
     [panel showCandidates:Candidates()
              selectedIndex:99
+               selectionID:77
                cursorIndex:0
                     client:(id)client
                      owner:ownerB];
@@ -261,6 +271,7 @@ int main(void) {
             @"an invalid initial selection cannot leave partial UI visible");
     [panel showCandidates:@[]
              selectedIndex:0
+               selectionID:77
                cursorIndex:0
                     client:(id)client
                      owner:ownerB];
@@ -271,6 +282,7 @@ int main(void) {
         [NSAppearance appearanceNamed:NSAppearanceNameDarkAqua];
     [panel showCandidates:Candidates()
              selectedIndex:1
+               selectionID:77
                cursorIndex:0
                     client:(id)client
                      owner:ownerB];

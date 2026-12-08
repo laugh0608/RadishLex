@@ -233,6 +233,53 @@ impl Engine for RimeEngine {
             .map_err(rime_to_core)
     }
 
+    fn can_replace_preedit_for_code(&self, input_code: &str) -> CoreResult<bool> {
+        if self.config.schema().as_str() != "radishlex_pinyin"
+            || !input_code.split('\'').all(|syllable| {
+                !syllable.is_empty() && syllable.bytes().all(|byte| byte.is_ascii_lowercase())
+            })
+        {
+            return Ok(false);
+        }
+
+        self.runtime
+            .with_api(|api| {
+                let (Some(get_input), Some(get_caret_pos), Some(get_option)) =
+                    (api.get_input, api.get_caret_pos, api.get_option)
+                else {
+                    return Ok(false);
+                };
+                // SAFETY: the runtime holds the lock, the session is live, and
+                // the raw input is borrowed only until the next native call.
+                unsafe {
+                    if get_option(self.session_id, c"ascii_mode".as_ptr()) != 0
+                        || get_caret_pos(self.session_id) != input_code.len()
+                        || c_string_field("input_code", get_input(self.session_id))? != input_code
+                    {
+                        return Ok(false);
+                    }
+                }
+                Self::read_context(api, self.session_id, "get_context", |context| {
+                    let composition = &context.composition;
+                    if context.menu.page_no != 0
+                        || context.menu.page_size != 5
+                        || !(0..=5).contains(&context.menu.num_candidates)
+                        || composition.length <= 0
+                        || composition.sel_start != 0
+                        || composition.sel_end != composition.length
+                        || composition.cursor_pos != composition.length
+                        || composition.preedit.is_null()
+                    {
+                        return Ok(false);
+                    }
+                    // SAFETY: the non-null string is owned by this context.
+                    let preedit = unsafe { CStr::from_ptr(composition.preedit) };
+                    Ok(preedit.to_bytes().len() == composition.length as usize)
+                })
+            })
+            .map_err(rime_to_core)
+    }
+
     fn select_candidate(&mut self, index: usize) -> CoreResult<KeyOutcome> {
         self.runtime
             .with_api(|api| {

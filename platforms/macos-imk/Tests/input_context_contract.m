@@ -16,10 +16,22 @@ static void Require(BOOL condition, NSString *message) {
 // A demo engine keeps these routing tests independent of Rime and user data.
 // The spy records the production controller's calls at the Rust bridge boundary;
 // runtime privacy/learning behavior is covered by the native policy regressions.
+@interface RLXSnapshot (ContractSelection)
+- (void)setSelectionID:(uint64_t)selectionID;
+@end
+
+@interface RLXKeyHandlingResult (ContractSelection)
+- (void)setConsumed:(BOOL)consumed;
+- (void)setSnapshot:(RLXSnapshot *)snapshot;
+@end
+
 @interface RLXContextSession : RLXSessionBridge
 @property(nonatomic, strong) NSMutableArray<NSDictionary *> *contexts;
 @property(nonatomic, strong) NSMutableArray<NSString *> *calls;
 @property(nonatomic) BOOL rejectContext;
+@property(nonatomic) BOOL snapshotSelection;
+@property(nonatomic) uint64_t latestSelectionID;
+@property(nonatomic) uint64_t requestedSelectionID;
 @end
 
 @implementation RLXContextSession
@@ -54,17 +66,43 @@ static void Require(BOOL condition, NSString *message) {
 }
 - (RLXSnapshot *)snapshotWithError:(NSError **)error {
   [self.calls addObject:@"snapshot"];
-  return [super snapshotWithError:error];
+  RLXSnapshot *snapshot = [super snapshotWithError:error];
+  if (self.snapshotSelection)
+    [snapshot setSelectionID:++self.latestSelectionID];
+  return snapshot;
 }
 - (RLXKeyHandlingResult *)handleEvent:(RadishLexKeyEvent)event
                               error:(NSError **)error {
   [self.calls addObject:@"key"];
-  return [super handleEvent:event error:error];
+  RLXKeyHandlingResult *result = [super handleEvent:event error:error];
+  if (self.snapshotSelection)
+    [result.snapshot setSelectionID:++self.latestSelectionID];
+  return result;
 }
 - (RLXKeyHandlingResult *)selectCandidateAtIndex:(NSUInteger)index
                                           error:(NSError **)error {
   [self.calls addObject:@"select"];
   return [super selectCandidateAtIndex:index error:error];
+}
+- (RLXKeyHandlingResult *)selectCandidateAtIndex:(NSUInteger)index
+                                     selectionID:(uint64_t)selectionID
+                                           error:(NSError **)error {
+  if (!self.snapshotSelection)
+    return [super selectCandidateAtIndex:index selectionID:selectionID error:error];
+  self.requestedSelectionID = selectionID;
+  [self.calls addObject:@"snapshot-select"];
+  if (selectionID != self.latestSelectionID) {
+    RLXKeyHandlingResult *rejected = [[RLXKeyHandlingResult alloc] init];
+    [rejected setConsumed:YES];
+    RLXSnapshot *refresh = [super snapshotWithError:error];
+    [refresh setSelectionID:++self.latestSelectionID];
+    [rejected setSnapshot:refresh];
+    return rejected;
+  }
+  RLXKeyHandlingResult *result =
+      [super selectCandidateAtIndex:index selectionID:selectionID error:error];
+  [result.snapshot setSelectionID:++self.latestSelectionID];
+  return result;
 }
 @end
 
@@ -248,6 +286,30 @@ static void CheckSelectionRoutes(void) {
   }
 }
 
+static void CheckSnapshotSelectionRoutes(void) {
+  for (NSUInteger route = 0; route < 4; ++route) {
+    RLXContextClient *client = [[RLXContextClient alloc] init];
+    RLXContextSession *session = nil;
+    RadishLexInputController *controller = Controller(client, &session);
+    session.snapshotSelection = YES;
+    TypeWord(controller, client);
+    uint64_t shownID = session.latestSelectionID;
+    controller.contractPrivacyMode = YES;
+    [session.calls removeAllObjects];
+    Select(controller, client, route);
+    Require([session.calls isEqualToArray:@[@"context", @"snapshot", @"snapshot-select"]] &&
+                session.requestedSelectionID == shownID &&
+                session.latestSelectionID != shownID,
+            @"all panel selection routes send the ID displayed before policy refresh");
+    Require(client.commits.count == 0 && [client.markedText isEqualToString:@"luobo"],
+            @"stale selection preserves marked text and emits no commit");
+    Select(controller, client, route);
+    Require(client.commits.count == 1 && client.markedText.length == 0,
+            @"choosing from the refreshed page commits exactly once");
+    [controller inputControllerWillClose];
+  }
+}
+
 static void CheckPolicyChangesAndFailure(void) {
   RLXContextClient *client = [[RLXContextClient alloc] init];
   RLXContextSession *session = nil;
@@ -315,6 +377,7 @@ int main(void) {
     CheckIdentity(@"com.apple.TextEdit", YES, NO, NO, NO, @"other");
     CheckIdentity(@"com.apple.TextEdit", NO, YES, NO, NO, @"other");
     CheckSelectionRoutes();
+    CheckSnapshotSelectionRoutes();
     CheckPolicyChangesAndFailure();
 
     method_setImplementation(method, original);
