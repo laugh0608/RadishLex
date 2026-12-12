@@ -4,11 +4,11 @@
 
 ## 当前判断
 
-当前优先在 macOS 完善离线输入、个人化及 Manager，按功能选择 IMK、本地组件或共享层测试。既有升级恢复现场继续封存。Linux M5 剩余实机验收与 Windows 兼容开发留到发布准备期。
+先在 macOS 完善离线输入、个人化和 Manager，按需验证 IMK、本地组件或共享层。升级恢复现场封存。Linux M5 在发布准备期接续。
 
 开发只用本机 macOS，优先完成当前可做的功能。本机不再提供 Windows / Linux UTM 虚拟机，待相应机器到位后再做原生兼容验收。特殊验证可用 Docker，移动端可复用本机已有的 Android / iOS 模拟器。每轮先检查可用空间，结束或中止后清理本轮容器、测试卷、绑定挂载目录中的测试数据，以及模拟器里的测试应用、数据和临时文件。保留共享卷、宿主原文件和已有模拟器。
 
-- 11-14 收尾：R `65a4147` 固定受审 `40-2` seed。T `fa3b2c5` 通过完整仓库验证，ARM64 `40-3` 新 pair 已完成独立实物核验及宿主回读。macOS仍为09-09 source39恢复，`rolled_back`/`aborted_preserved`，材料保留、双组件停止。常态分支`dev`，主线`master`。
+- 11-14 固定 `40-2` seed（R `65a4147`）。`40-3`（T `fa3b2c5`）通过全仓验证、ARM64 实物核验和宿主回读。常态分支 `dev`，主线 `master`。
 - `40-2 → 40-3` 已完成连续 L6 与 `upgrade_quiesced` 恢复。`40-3` 普通用户启动遇 `PermissionDenied`。`40-4` 已完成 P05C 桌面与冷启动实测，退出评审的证据已核对，剩余实机项目留待发布准备期。
 - 已退出 M0-M3、M4 macOS build 38 单版本产品验收、M5-P01-P05A。Linux P05B 已有确定性 `.deb`、实际载体流式关系校验、恢复型事务核心、固定系统 observer/executor、concrete mutable port、受控维护 CLI 与 Manager/Fcitx 共用只读 startup gate。
 - 精确 T `1773cae` 的常规日志覆盖八个自动中断合同。三个代表恢复边界仍须核对修复版本的实机证据。
@@ -32,15 +32,15 @@
 - [2026-09 产品审阅](../remediation/product-review-2026-09.md)继续开放。REV-01 独占学习/隐私修复与 REV-02 SQLite 升级已有源码和限定产物证据，Linux `40-4` 已实测受保护输入、双端重开与冷启动持久化；输入质量、工具链及其余未覆盖项不由历史通过自动关闭。
 - macOS build 39 曾完成安装、普通选词和学习；后续发现上下文归类问题并修复。build 40 升级中止后，同一 operation 已恢复 source 39，外层 `rolled_back`、数据 `aborted_preserved`；双端停止，原数据与恢复材料保留。当前不重试 40，精确停止线见下文。[联合验收](../runbooks/macos-rev01-rev02-acceptance.md)与[WAL 方案](../remediation/macos-wal-upgrade-recovery-2026-09.md)继续承载剩余任务。
 - macOS action `10–13`、WAL 准备/恢复编排已有合成证据，最终取消、source 正常资格及内部故障仍开放；这些支线不作为 Linux M5 前置。当前 Rime 锁不能配给冻结 Linux 旧 pair，新候选按 source-first 合同验收。
-- [客户端连接规划](../client-server-connection-plan.md)保持同包官方/自部署方向，真实用户同步仍关闭。性能由新热点触发，输入质量、Manager 易用性和早期反馈按原审阅跟踪。
+- 性能由新热点触发，输入质量、Manager 易用性和早期反馈按原审阅跟踪。
 
 整理前逐批摘要原样保存在[本周入口归档](../devlogs/2026-W46.md#整理前综合审阅跟踪)，仅保留历史语境，不恢复当时授权或顺位。
 
 ## 接下来的事项
 
-1. 先准备 macOS REV-03 / REV-04 实机复验。绑定精确提交与原生 bundle，用独立合成词库核对首屏、过期选择、隐私切换和上屏延迟。[复验口径](../runbooks/macos-inputmethodkit-development.md#rev-03-与-rev-04-实机复验)
+1. 准备 macOS REV-03 / REV-04 [实机复验](../runbooks/macos-inputmethodkit-development.md#rev-03-与-rev-04-实机复验)。绑定精确提交与原生 bundle，对照召回词和原第五候选的翻页、选词与上屏延迟。
 2. 晋级前为同一候选补常规质量与适用的 macOS 恢复专项，每轮独立授权。
-3. 输入主路径稳定后接续 REV-09 的 Manager 导入、预览与错误提示。
+3. 过期选择被拒、有效提交不重复、隐私切换不学习且无持续卡顿时，记录收益与误伤，转 REV-09 的 Manager 导入、预览与错误提示。仅凭压力样本不启动排序器重写。
 
 ## 冻结基线与固定边界
 
@@ -84,6 +84,8 @@
 <a id="下一阶段linux-m5-交付收口"></a>
 
 ## 发布准备期的 Linux M5 交付收口
+
+本轮 macOS 输入与 Manager 达标，新 Debian 13 ARM64 环境与候选包对就绪后，按下表复验。遵守下文系统操作停止线，无需等[后续平台](../roadmap.md#后续平台与统一发布评审)完成。
 
 11-28 `40-3 → 40-4` 真实输入准入通过。S `fa3b2c5`、R `1ac7e84`、T `1773cae`。精确 T 的可靠性专项 22/22 通过。[T 准入](../devlogs/2026-W48.md#2026-11-28-40-4-目标提交与包对准入) · [可靠性专项记录](../devlogs/2026-W48.md#2026-11-28-日终回顾与目标提交验证)
 
