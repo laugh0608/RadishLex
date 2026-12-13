@@ -32,6 +32,8 @@ PYTHONDONTWRITEBYTECODE=1 python3 \
   "${repo_root}/scripts/macos-imk/test_native_manifest.py"
 PYTHONDONTWRITEBYTECODE=1 python3 \
   "${repo_root}/scripts/macos-imk/test_bundle_dylibs.py"
+bash -n "${repo_root}/scripts/verify-macos-imk-origin.sh"
+python3 -I -B "${repo_root}/scripts/macos-imk/test_verify_origin.py"
 "${platform_dir}/build-bundle.sh" contract
 
 smoke_dir="${repo_root}/target/macos-imk/contract-smoke"
