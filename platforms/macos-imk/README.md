@@ -90,13 +90,15 @@ M2 入口同样不接受调用方路径或额外参数：
 
 ## 不安装验证
 
-单独验证来源工具可运行 `python3 -I -B scripts/macos-imk/test_verify_origin.py`。它使用合成文件树、模拟来源和两份内容相同的命令行子进程，不构建输入法包。完整专项会生成同 ID 的合同包，可能进入 LaunchServices [查询结果](../../docs/runbooks/macos-inputmethodkit-development.md#不安装输入法的合同验证)。
+`python3 -I -B scripts/macos-imk/test_contract_metadata.py` 验证合同身份、双语资源、输出保护和命令行入口。`python3 -I -B scripts/macos-imk/test_verify_origin.py` 验证来源判断。两者都使用合成样本，不构建输入法包。完整专项须逐轮授权，涉及登记冲突时按[手册](../../docs/runbooks/macos-inputmethodkit-development.md#不安装输入法的合同验证)核对前后结果。
 
 ```bash
-./scripts/check-macos-imk.sh
+./scripts/run-low-impact.sh ./scripts/check-macos-imk.sh
 ```
 
-该入口会构建 `target/macos-imk/contract/RadishLexInputMethod.app`、unknown/P0 双验证 host 和 bundle 内 upgrade validation helper，执行 Objective-C wrapper、真实 AppKit candidate panel、controller-to-commit、分类、privacy 与安全清理 contract，并检查 bundle、动态库加载路径、startup/validation symbol、完整 ad-hoc 开发签名和关键 FFI symbol。它不启动产品 executable 或 upgrade validation helper；contract-only initializer/inspection API 不进入 native 产品。contract bundle 只用于编译与契约复验，不能安装或作为真实输入证据。
+该入口构建 `target/macos-imk/contract/RadishLexIMKContract.app`、包内升级验证助手和 unknown/P0 双验证 host。合同包只接受 ad-hoc 签名，使用独立 ID `org.radishlex.contract.imk` 与 `contract.demo`。主程序和助手均链接对应产品代码，实际入口直接返回 `EX_UNAVAILABLE`（69）。构建保留旧路径的产物。禁止安装合同包或用它证明真实输入。
+
+专项运行 Objective-C wrapper、AppKit candidate panel、controller-to-commit、分类、privacy 与安全清理合同，检查独立身份、入口符号、动态库路径、签名和关键 FFI 符号。它不启动输入法或升级验证助手。contract-only initializer/inspection API 不进入 native 产品。
 
 候选事件与单 mode metadata 的隔离 probe 使用独立入口：
 
@@ -120,7 +122,7 @@ RADISHLEX_RIME_SCHEMA=radishlex_pinyin \
 
 `RADISHLEX_RIME_DEPLOY_ON_START` 可显式设为 `0` 或 `1`，默认 `1`。构建产物位于 `target/macos-imk/native/RadishLexInputMethod.app`；bundle 保存 locked data、`SourceManifest.json`、`Licenses/` 与 RimeData manifest v2，并拒绝额外文件、hash 漂移和 symlink。native 门禁用隔离数据核对五项引擎页，再用 bundle 内 FFI 与合成 client 验证满页首屏的显式用户词追加为第六项。原五项的数字键与分页保持不变。native build 从显式 `RIME_LIB_DIR` 解析依赖，但运行产物会递归复制全部非系统 dylib 到 `Contents/Frameworks`、重写为 bundle 内 `@rpath`，并保存逐库许可证和签名后哈希清单；门禁拒绝残留外部绝对依赖。脚本对每个 dylib、主程序和完整 bundle 依次签名与严格复验，可通过 `RADISHLEX_CODESIGN_IDENTITY` 显式提供 Apple Development identity。
 
-bundle metadata 固定正式 Bundle ID `org.radishlex.inputmethod.macos` 与单一 `org.radishlex.inputmethod.macos.Pinyin` 模式，包含简体中文 script/repertoire、图标、本地化标签和 `LSUIElement`。正式 bundle 文件名固定为 `RadishLexInputMethod.app`；开发期不再复用已被 macOS 26 TIS 负缓存的旧 ID 或 `RadishLex.app` 路径。contract/native 门禁会验证 mode id 的 reverse-DNS 字符范围，避免把允许下划线的 `pinyin_simp` schema id 直接用作 TIS mode id。开发构建脚本不启动或安装 bundle；普通用户分发由 M4 社区 ad-hoc Installer/DMG 承担，未来 Developer ID/公证必须使用新的 distribution identity 独立治理。
+native bundle 固定正式 Bundle ID `org.radishlex.inputmethod.macos` 与单一 `org.radishlex.inputmethod.macos.Pinyin` 模式，包含简体中文 script/repertoire、图标、本地化标签和 `LSUIElement`。正式 bundle 文件名固定为 `RadishLexInputMethod.app`；开发期不再复用已被 macOS 26 TIS 负缓存的旧 ID 或 `RadishLex.app` 路径。两类门禁各自核对 mode ID，不能把带下划线的 `radishlex_pinyin` schema ID 用作 TIS mode ID。native 门禁还核对正式连接名，并拒绝两个程序含有合同包专用的 `RLXContractLinkedMain` 符号。开发构建脚本不启动或安装 bundle；普通用户分发由 M4 社区 ad-hoc Installer/DMG 承担，未来 Developer ID/公证必须使用新的 distribution identity 独立治理。
 
 双 bundle 离线产品装配与 manifest 复验见 [macOS 产品装配 Runbook](../../docs/runbooks/macos-product-assembly.md)。安装、启用、真实应用输入和移除会修改本机状态，必须另行取得授权后按独立 runbook 执行。
 

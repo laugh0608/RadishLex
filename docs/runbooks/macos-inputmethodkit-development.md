@@ -4,13 +4,21 @@
 
 ## 不安装输入法的合同验证
 
+单独核对合同身份可运行 `python3 -I -B scripts/macos-imk/test_contract_metadata.py`。完整专项须逐轮说明范围、命令、耗时和资源影响并获准，合同构建不接受具名签名身份。
+
 ```bash
-./scripts/check-macos-imk.sh
+./scripts/run-low-impact.sh ./scripts/check-macos-imk.sh
 ```
 
 该命令只在 `target/` 下构建 contract bundle、smoke executable、只读 TIS 状态工具、隐私/清理合同和 unknown/P0 双验证 host，不写用户级或系统级 `Input Methods` 目录，不注册输入源，也不启动两个 host 或输入法服务。contract bundle 使用合成 demo engine，只证明 wrapper、bundle 和 FFI 调用链，不证明真实 Rime 或 InputMethodKit 可用。
 
-合同包与产品使用同一 Bundle ID。即使在私有源码副本构建，LaunchServices 也可能[列出临时包](../devlogs/2026-W50.md#2026-12-13-输入法来源只读验收工具)。涉及重复登记的实机现场，按本轮授权分别核对构建前后两组有序路径和默认项。遇到变化即保留目录与日志，停止清理。同样的返回条数不能证明路径集合不变。
+合同产物固定为 `target/macos-imk/contract/RadishLexIMKContract.app`，只用 ad-hoc 签名。核对 `org.radishlex.contract.imk`、独立连接名和 `.Pinyin` 模式、双语标签及 `contract.demo`。主程序和升级验证助手均链接生产代码，实际入口直接返回 `EX_UNAVAILABLE`。只做静态核验，不启动、安装或注册合同包。遇到输出路径符号链接或无法识别的已有包时停止，保留旧 `RadishLexInputMethod.app` 和 `RadishLex.app`。
+
+[旧合同包](../devlogs/2026-W50.md#2026-12-13-输入法来源只读验收工具)曾与产品共用 ID，在私有副本中构建也改变了 LaunchServices 可见列表。遇到重复登记时，单独取得前后只读核对授权，使用全新私有副本，按以下步骤复核。
+
+1. 构建前核对当前控制台账号和系统应用查询阳性对照。用[两种公开查询](#单路径登记与回退判断)分别保存正式输入法、Manager 和合同 ID 的有序 URL 与单项结果。归档只比对 URL。
+2. 构建后重复采样并独立回读。逐项比较两个产品的路径、顺序和默认项。合同 ID 单独记录，不混入产品清单。对照不可用、有未知路径或产品结果变化时立即停止，保留目录和日志，不自行注销、补登或清理。
+3. [样本一致](../devlogs/2026-W50.md#2026-12-13-imk-合同包身份隔离)只能说明采样时未观察到变化。不能推断登记总数、保证系统以后不发现新包，或跳过[复制前检查](#集中验收冻结点)及[实际启动来源核对](#核对实际启动的输入法)。
 
 ## 只读 TIS 诊断
 

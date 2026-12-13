@@ -173,7 +173,7 @@ M1 开发版必须明确并隔离：
 
 开发 smoke 不得读取用户现有 Rime 配置或词库目录，也不得把本机绝对路径写入 committed 文档或 fixture。M1 已使用固定上游 commit、保留 Apache-2.0 许可证和来源记录的 `rime-pinyin-simp` 临时隔离数据复验 native bundle 与真实 FFI 输入链。native bundle 必须递归封装全部非系统 dylib、把加载路径改写到 bundle 内、保存逐库许可证与签名后哈希清单，并拒绝任何外部绝对依赖。该开发期封装不替代 M4 的版本化 distribution identity、升级/移除、DMG evidence 和发布级供应链门禁。
 
-TIS input source/mode id 与 bundle 文件名属于平台稳定身份，不等同于允许下划线的 Rime schema id。当前正式 Bundle ID 为 `org.radishlex.inputmethod.macos`，单一全拼 mode 为 `org.radishlex.inputmethod.macos.Pinyin`，bundle 文件名为 `RadishLexInputMethod.app`，Rime schema 仍为 `pinyin_simp`；mode metadata 必须同时固定 `LSUIElement`、简体中文 language、script、repertoire、图标、本地化标签和可见顺序。输入法列表 TIFF 使用 16pt 逻辑尺寸，当前 Retina 资产固定为 `32×32 @144dpi` 并保留安全边距，避免系统设置按 64pt 放大后覆盖名称。macOS 26.5.1 已观察到失败身份与安装路径的 TIS 负缓存，开发过程不得复用旧 `org.radishlex.inputmethod` 或 `RadishLex.app`，也不得通过修改 TIS 私有数据库清缓存。
+TIS input source/mode id 与 bundle 文件名属于平台稳定身份，不等同于允许下划线的 Rime schema id。当前正式 Bundle ID 为 `org.radishlex.inputmethod.macos`，单一全拼 mode 为 `org.radishlex.inputmethod.macos.Pinyin`，bundle 文件名为 `RadishLexInputMethod.app`，产品 Rime schema 由 `packaging/rime/product-rime-data.json` 固定为 `radishlex_pinyin`。mode metadata 必须同时固定 `LSUIElement`、简体中文 language、script、repertoire、图标、本地化标签和可见顺序。输入法列表 TIFF 使用 16pt 逻辑尺寸，当前 Retina 资产固定为 `32×32 @144dpi` 并保留安全边距，避免系统设置按 64pt 放大后覆盖名称。macOS 26.5.1 已观察到失败身份与安装路径的 TIS 负缓存，开发过程不得复用旧 `org.radishlex.inputmethod` 或 `RadishLex.app`，也不得通过修改 TIS 私有数据库清缓存。
 
 ## TIS 只读状态与来源监视
 
@@ -184,7 +184,7 @@ TIS input source/mode id 与 bundle 文件名属于平台稳定身份，不等�
 
 一次系统切换可能产生多条相同 source 的通知，记录方按事件顺序和精确 ID 判断来源，不把通知条数当作切换次数。工具不得选择、启用、停用、注册或反注册 source，不得写 `CFPreferences`、`NSUserDefaults`、`com.apple.HIToolbox` 或 TIS 私有数据，也不读取输入正文。来源监视只服务授权实机归属，不能成为输入热路径或产品运行依赖。
 
-[来源验收工具](runbooks/macos-inputmethodkit-development.md#核对实际启动的输入法)独立核对冻结清单、开发签名、实际进程路径与精确拼音模式。前后采样结果仅用于 TextEdit 合成输入验收，不改变 TIS 工具输出、清理条件或产品启动检查。合同包与产品同 ID，构建期间系统可能将它列入 LaunchServices 查询结果。
+[来源验收工具](runbooks/macos-inputmethodkit-development.md#核对实际启动的输入法)独立核对冻结清单、开发签名、实际进程路径与精确拼音模式。前后采样结果仅用于 TextEdit 合成输入验收，不改变 TIS 工具输出、清理条件或产品启动检查。产品装配与来源检查均拒绝合同包身份。
 
 清理必须先在系统设置中真实移除，必要时对重启后回流项再次移除；删除后打开现有列表与可添加目录触发公开扫描，再复核精确零残留，不能用 `TISDisableInputSource` 或私有配置替代。
 
@@ -199,6 +199,10 @@ TIS input source/mode id 与 bundle 文件名属于平台稳定身份，不等�
 ## 开发安装边界
 
 新增、启用或移除系统输入法会修改本机状态，必须在独立 runbook 中说明影响、路径、回滚和合成 smoke 数据要求，并在执行前获得对应授权。自动测试默认只构建 bundle、验证宿主和 contract，不自动安装、启动 GUI host、启用或重启系统输入法服务。授权实机采用固定人机分工：执行者负责部署、系统设置添加、只读 TIS 监视和最终移除清理；开发者负责目标文稿聚焦、当前 source 手动切换及实体键盘、鼠标和辅助功能交互。自动化不得调用 `TISSelectInputSource` 或注入按键代替验收；菜单栏名称仅作辅助观察，来源归属以输入期间只读精确 source 记录为准。用户主动关闭的“自动切换到文稿的输入法”保持关闭，执行者不得修改。注销或重启登录会话必须由开发者另行安排，不能作为自动刷新步骤。
+
+合同包固定为 `RadishLexIMKContract.app`，主程序为 `RadishLexIMKContract`，只接受 ad-hoc 签名。生成器先核对产品模板，在内存中替换 Bundle ID、连接名、可见模式、输入源和双语名称，再写入合同包。ID 为 `org.radishlex.contract.imk`，连接名为 `org.radishlex.contract.imk_Connection`，唯一模式为 `org.radishlex.contract.imk.Pinyin`。`contract.demo` 与正式产品共用版本号，不共用启动入口。
+
+合同构建把输入法和升级验证助手各自的生产入口改名为 `RLXContractLinkedMain`，保留编译和链接检查。两个程序的 `main` 均直接返回 `EX_UNAVAILABLE`，不进入生产启动流程。native 保留正式入口，门禁拒绝合同入口标记。身份隔离仅约束新合同产物，旧包和其他正式载体的登记仍须按[开发手册](runbooks/macos-inputmethodkit-development.md#安装准备与会话刷新)独立核对。
 
 当前开发实现位于 `platforms/macos-imk/`。`./scripts/check-macos-imk.sh` 构建 contract bundle、unknown/P0 ValidationHost 和 upgrade validation helper，运行 wrapper、生产分类、AppKit panel、controller、CFPreferences receipt、精确 stop 与 R01B userdb receipt 清理 contract，并检查 ABI v9 startup/validation symbol，但不启动产品 executable 或 GUI/helper host。`./scripts/check-macos-imk-native.sh` 必须由调用方显式提供 `RIME_INCLUDE_DIR`、`RIME_LIB_DIR`、隔离 shared data、schema id 和许可证文件，并检查 mode metadata、架构、递归 dependency closure、symbol、逐库许可证、完整 bundle 签名、数据哈希清单与 contract-only API 缺失。默认 ad-hoc 签名只服务无安装门禁；真实安装 smoke 还必须显式提供当前用户有效的 Apple Development identity。两条入口都不查找用户已有 Rime 目录，不执行安装、注册、bundle 启动或服务重启。通用安装与移除见 `docs/runbooks/macos-inputmethodkit-development.md`，R01B 固定 case、授权 A/B、关闭证据和回归规则见 `docs/runbooks/macos-r01b-personalization-acceptance.md`。`build 33` 因生产分类与验证工具变更只保留历史意义；同一 `build 34` 已完成 clean-HEAD 冻结、Apple Development 实机退出与最终零残留。
 
