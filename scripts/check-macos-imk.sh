@@ -36,6 +36,7 @@ bash -n "${repo_root}/scripts/verify-macos-imk-origin.sh"
 python3 -I -B "${repo_root}/scripts/macos-imk/test_verify_origin.py"
 python3 -I -B "${repo_root}/scripts/macos-imk/test_contract_metadata.py"
 python3 -I -B "${repo_root}/scripts/macos-imk/test_registration_isolation.py"
+python3 -I -B "${repo_root}/scripts/macos-imk/test_fresh_userdb.py"
 "${platform_dir}/build-bundle.sh" contract
 
 smoke_dir="${repo_root}/target/macos-imk/contract-smoke"
