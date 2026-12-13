@@ -111,6 +111,16 @@ LaunchServices 的[列表查询](https://developer.apple.com/documentation/appki
 
 [Manager Debug 单路径实测](../devlogs/2026-W50.md#2026-12-13-manager-debug-单路径注销与回登)只覆盖一个非默认副本。它不能证明注销当前默认项后的选择顺序，也不能据此判断输入法实际启动了哪一份程序。
 
+### 核对实际启动的输入法
+
+[三份程序的来源复核](../devlogs/2026-W50.md#2026-12-13-输入法启动来源复核)验证了区分方法。现有 `--status` 的 `running_verified` 只检查同名进程的命令行与固定路径是否相符。[安装启动检查](../../crates/ime-product-install/src/filesystem.rs)在首次启动、无安装状态或无 receipt 时允许继续，只有适用的终态 receipt 才核对运行身份。两者均不能独立证明运行的是指定签名包。
+
+下列方法用于已获授权的验收，不改变[复制前检查](#集中验收冻结点)，也不能在启动前保证系统会选中哪个副本。
+
+1. **安装副本。** 从冻结候选取得完整文件清单、主程序 SHA-256 和对应架构的 CDHash。对固定用户级安装目录检查真实路径、owner、权限、链接、目录及文件身份，逐项比对清单并做递归严格验签。不得从待验证的安装副本反推预期值。
+2. **实际进程。** 在合成输入前确认目标账号只有一个匹配进程。用 `proc_pidinfo` 和 `proc_pidpath` 核对 PID、用户、启动时间及实际执行路径，必须是 `~/Library/Input Methods/RadishLexInputMethod.app/Contents/MacOS/RadishLex`。用 `SecCodeCopyGuestWithAttributes` 取得运行代码，按冻结的 identifier 和 [CDHash 要求](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements)做[动态签名验证](https://developer.apple.com/documentation/security/seccodecheckvalidity%28_%3A_%3A_%3A%29)，交叉核对[签名主程序 URL](https://developer.apple.com/documentation/security/kseccodeinfomainexecutable)。相同签名可以出现在不同目录，动态验证也不覆盖全部资源。
+3. **输入来源。** 保持 TextEdit 在前台，核对 TIS 的 Bundle ID 和精确拼音 source ID。每组输入前后复核进程实例、路径、文件身份和签名，结合 `--monitor` 记录判断是否切源。无进程、多进程、无法读取、执行文件变化、进程重启或切源时停止该组，不能计入正式通过。只记录脱敏结果，不记录输入正文。
+
 ## 人工 smoke
 
 集中 smoke 使用同一安装产物，按以下顺序推进。前一阶段的硬性条件失败后不继续扩大矩阵，不修改现场 build；只记录脱敏错误类别并进入完整回滚。
@@ -183,7 +193,7 @@ InputMethodKit 候选条属于输入法进程的独立浮层。只截取宿主�
 
 本轮使用原账户空出的固定路径，旧程序与数据已[整体归档](macos-rev01-rev02-acceptance.md#2026-12-13-当前账户整体归档)。签名与复制按[集中验收冻结点](#集中验收冻结点)分开执行。复制前重新核实当前登录用户、两个原程序路径、数据根和旧事务目录无占用，系统设置现有列表无 RadishLex，TIS 归零，产品进程停止。核对隐私设置基线与本轮回滚目标，只允许使用新建的合成数据。若出现旧数据、链接、身份漂移或未知状态，保留原状并停止。归档不参与启动、恢复或清理。移除输入源、程序和本轮学习库的授权分别记录，不能沿用历史清理授权。
 
-固定准确提交、签名 bundle 和 RimeData。仅使用合成词库。在明确归类为普通编辑器的 TextEdit 中核对输入源，按下表逐组复验。每次从等价词库起点开始，避免前一次选择的学习改变排序。
+固定准确提交、签名 bundle 和 RimeData。仅使用合成词库。在明确归类为普通编辑器的 TextEdit 中[核对实际启动的输入法](#核对实际启动的输入法)，按下表逐组复验。每次从等价词库起点开始，避免前一次选择的学习改变排序。
 
 | 场景 | 操作与判据 |
 | --- | --- |
