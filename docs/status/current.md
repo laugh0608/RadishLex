@@ -4,7 +4,7 @@
 
 ## 当前判断
 
-先在 macOS 完善离线输入、个人化和 Manager，按需验证 IMK、本地组件或共享层。39/40 升级材料已归档封存。Linux M5 在发布准备期接续。
+先在 macOS 完善离线输入、个人化和 Manager，按需验证 IMK、本地组件或共享层。39/40 用户现场已归档，旧构建已退役。Linux M5 在发布准备期接续。
 
 开发只用本机 macOS，优先完成当前可做的功能。本机不再提供 Windows / Linux UTM 虚拟机，待相应机器到位后再做原生兼容验收。特殊验证可用 Docker，移动端可复用本机已有的 Android / iOS 模拟器。每轮先检查可用空间，结束或中止后清理本轮容器、测试卷、绑定挂载目录中的测试数据，以及模拟器里的测试应用、数据和临时文件。保留共享卷、宿主原文件和已有模拟器。
 
@@ -38,7 +38,7 @@
 
 ## 接下来的事项
 
-1. macOS REV-03 / REV-04 build 41 已签名，原生专项通过。输入法 32 条，默认 15，开发签名 41 未列出。**停在复制前。** [同账号隔离受阻](../devlogs/2026-W50.md#2026-12-13-受限路径仍可见)，保留身份和原件，不逐项注销。验收环境另议。安装、回滚分别授权。冲突解除后用全新数据根[实测](../runbooks/macos-inputmethodkit-development.md#rev-03-与-rev-04-实机复验)第 5、6 项、翻页、分段及争锁上屏延迟。
+1. macOS REV-03 / REV-04 build 41 已签名，原生专项通过。[旧构建退役](../devlogs/2026-W50.md#2026-12-13-macos-旧构建退役)后输入法列表为空，无默认项。**停在复制前。** 本机原账号先明确新数据根回滚，重核登记与安装基线。安装、回滚分别授权。[实测](../runbooks/macos-inputmethodkit-development.md#rev-03-与-rev-04-实机复验)第 5、6 项、翻页、分段及争锁上屏延迟。
 2. 晋级前为同一候选补常规质量与适用的 macOS 恢复专项，每轮独立授权。
 3. 过期选择被拒、有效提交不重复、隐私切换不学习且无持续卡顿时，记录收益与误伤，转 REV-09 的 Manager 导入、预览与错误提示。仅凭压力样本不启动排序器重写。
 
@@ -60,10 +60,10 @@
 
 ## 停止线
 
-- `target/imk-verify.LSMIT0/src/` 已清理，保留父目录四份记录及撤出证据。
-- 保留 `target/imk-identity.bxm2u_nx/` 与 `target/imk-visibility.coc0snq_/`。测试包已清理，授权已用完。
+- `target/imk-verify.LSMIT0/src/` 已清理，保留父目录记录及撤出证据。
+- 保留 `target/` 下 `imk-identity.bxm2u_nx/`、`imk-visibility.coc0snq_/`、`imk-retire.z90eso9w/`。清理授权已用完。
 - [R 记录](../devlogs/2026-W46.md#2026-11-13-source-seed-所有者审阅与-r-锚点)固定 S `c038602`。原连续 L6 和 `upgrade_quiesced` 专机均已退役，旧终态及 S0/S1/S2 磁盘已清理，包对和取证记录保留。
-- macOS `aad9cf8ac2dae71b2b659e96a91ea706` 外层 `rolled_back`，数据 `aborted_preserved`。12-13 归档前主库摘要及设备号已变，WAL/SHM 已不在原路径。同盘归档 7 项，原路径空，TIS 归零，产品进程停止，privacy false。归档、原 39/40 及恢复载体禁用作测试或升级源，不回填、清理或重试。新系统动作另行授权。
+- macOS `aad9cf8ac2dae71b2b659e96a91ea706` 外层 `rolled_back`，数据 `aborted_preserved`。12-13 归档前主库摘要及设备号已变，WAL/SHM 已不在原路径。归档 7 项后原路径空，TIS 归零，进程停止，privacy false。39/40 构建和恢复安装器已退役。归档禁用作测试或升级源，不回填、清理或重试。新系统动作另行授权。
 - 五批均闭合`deleted`，第五批manifest为`a65abab2…1b106`；授权均已消费，不得复跑。
 - 第五批证据、projection 与 S2 的留存证据冻结，三台 bundle 已 absent；不得恢复、重建、注册或复用。
 - 未获后续单步授权不得在真实 guest 再运行产品 `dpkg`、写 `/usr`/`/var` 或用户 XDG、修改 Fcitx profile/autostart/systemd、启停 Manager/Fcitx/桌面会话，或执行 upgrade/repair/remove/rollback/reinstall。

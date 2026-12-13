@@ -113,6 +113,8 @@ R01B 固定使用授权 A（平台、合成数据操作与普通清理）和授�
 
 ### 单路径登记与回退判断
 
+先区分退役与临时撤出。已确认不再使用的构建可按[本机退役记录](../devlogs/2026-W50.md#2026-12-13-macos-旧构建退役)另行授权清理。按实际文件盘点独立包、产品树、安装负载和安装器内嵌副本，保留当前签名候选、用户归档和事务记录。删除前核对完整路径清单、文件身份与占用，删除后复查原路径、保留项和公开查询。不要按列表数量推断磁盘范围，也不要回登已退役的副本。下文的原顺序与默认项恢复判据用于临时撤出。
+
 LaunchServices 的[列表查询](https://developer.apple.com/documentation/appkit/nsworkspace/urlsforapplications%28withbundleidentifier%3A%29)将最适合启动的副本排在前面，[单项查询](https://developer.apple.com/documentation/appkit/nsworkspace/urlforapplication%28withbundleidentifier%3A%29)在同 ID 的多个副本中选取默认项。[LSRegisterURL](https://developer.apple.com/documentation/coreservices/1446350-lsregisterurl)用于注册或更新，`inUpdate=false` 也不会注销登记。用系统工具 `lsregister` 注销单个路径，再用 `LSRegisterURL` 登记原路径，涉及两次独立写入，不能保证恢复原有排序、默认项或内部状态。[合成试验](../devlogs/2026-W50.md#2026-12-13-launchservices-单路径合成试验)仅覆盖一次短时观察。
 
 1. 先只读固定控制台用户、工具版本、目标绝对路径、目录身份、包签名与清单。对照两个产品 ID 的有序 URL 列表、单项结果及 TIS、进程、安装路径和隐私基线。内容相同的不同目录逐一计数。只凭哈希、build 号或排序位置不能选定注销对象。
