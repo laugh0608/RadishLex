@@ -73,7 +73,8 @@ runtime 初始化失败必须返回结构化错误。平台不得静默切换 de
 ## Composition、候选与提交
 
 - composition 为空时清除 marked text；非空时更新 marked text 与 cursor。
-- 候选展示使用 macOS 原生 AppKit 机制或 InputMethodKit 兼容机制，不自造跨平台统一浮窗协议。正式实现使用进程级、非激活的 AppKit candidate panel，并以五候选页形成 5×1 横排；它只属于 macOS 平台壳，不进入 Rust core，也不形成其他平台必须复用的窗口协议。五项页大小必须在 engine 配置层成立，不能在 panel 截断 snapshot，否则方向选择、Space commit 与翻页会出现不可见 index。macOS bundle 因此从仓库内产品模板生成 `default.yaml` 并固定 `menu.page_size: 5`，不继承 shared-data 输入或用户 Rime 的默认配置；native 门禁以真实 FFI snapshot 精确复验五项候选页。
+- 候选展示使用 macOS 原生 AppKit 机制或 InputMethodKit 兼容机制，不自造跨平台统一浮窗协议。进程级、非激活的 AppKit candidate panel 只属于 macOS 平台壳。它以单行横排展示完整 snapshot，按实际项数处理数字键、方向键、Space、按钮和辅助功能选择。
+- bundle 从仓库模板生成 `default.yaml`，固定 Rime 的 `menu.page_size: 5`。满页时保留重排后的五项及数字键 1–5，符合条件的首屏显式用户词排在第六项，用数字键 6 可直接选择。未满页时紧接末项，后续页保持原分页。面板不得截断、补位或自行重排。六项场景也须保持编号可见、长词可辨、定位正确且不抢焦点。
 - 平台回传所见 display index 与该次快照代号。Rust 选择目标可以是原引擎页内索引，也可以是本地召回词条；文本提交来自 Rust 返回的同次 key result。
 - selection result 必须携带 consumed、optional commit 与选择后的 snapshot。分段拼音候选可能只确定当前音节并继续 composition；只有 commit 存在时平台才向宿主插入文本，否则更新 marked text 与候选。
 - engine 即时 commit 与候选选择产生的 commit 使用同一文本提交边界，并清理相应 marked text。
@@ -114,7 +115,7 @@ Apple 的公开 [InputMethodKit 概览](https://developer.apple.com/documentatio
 
 SDK `IMKInputSession.h` 明确给自建候选窗提供 `windowLevel`，并说明使用 client level 加一；同一协议还区分用于 inline 字符属性/全局行矩形的 character index，以及接收文档绝对 range 的 `firstRectForCharacterRange:actualRange:`。AppKit 的 [`NSWindowStyleMaskNonactivatingPanel`](https://developer.apple.com/documentation/appkit/nswindow/stylemask-swift.struct/nonactivatingpanel?language=objc)、[`NSWindowCollectionBehavior`](https://developer.apple.com/documentation/appkit/nswindow/collectionbehavior-swift.struct?language=objc) 与 [Accessibility for AppKit](https://developer.apple.com/documentation/appkit/accessibility-for-appkit) 构成自建 panel 的公开平台依据。这里的“自建”只表示不使用 `IMKCandidates` 的不透明选择状态，仍必须使用原生 AppKit 窗口、控件、外观和辅助功能接口。
 
-不安装动态 contract 必须创建真实 `NSApplication`、`NSPanel`、`NSButton` 和正式 controller，不只验证 helper 或源码字符串。组件 contract 覆盖非激活窗口、level、Spaces behavior、五候选、视觉/accessibility selection、appearance 重解析、长候选压缩、character index 与 insertion range 分离、anchor fallback、owner 接管、旧 control 拒绝和完整隐藏；fake client 必须记录收到的 character index，并在越界时返回有限高度的 `(0,0)` 矩形，使末尾 cursor、中间 cursor、无 inline session 与最终有效行锚点成为可判伪动态证据。controller contract 覆盖 composition、方向 keyDown 后 keyUp/modifier 保持、候选变化重置、Space、鼠标、accessibility press、Enter、Escape、宿主快捷键与双 client 生命周期。contract-only initializer 和 inspection API 只在 `RADISHLEX_CONTRACT_SMOKE=1` 编译，native 产品门禁必须证明这些 selector 不存在。
+不安装动态 contract 必须创建真实 `NSApplication`、`NSPanel`、`NSButton` 和正式 controller，不只验证 helper 或源码字符串。组件 contract 覆盖非激活窗口、level、Spaces behavior、五候选、视觉/accessibility selection、appearance 重解析、长候选压缩、character index 与 insertion range 分离、anchor fallback、owner 接管、旧 control 拒绝和完整隐藏；fake client 必须记录收到的 character index，并在越界时返回有限高度的 `(0,0)` 矩形，使末尾 cursor、中间 cursor、无 inline session 与最终有效行锚点成为可判伪动态证据。controller contract 覆盖 composition、方向 keyDown 后 keyUp/modifier 保持、候选变化重置、Space、鼠标、accessibility press、Enter、Escape、宿主快捷键与双 client 生命周期。原生复验还需通过合成 client 和 bundle 内 FFI 对照第 5、6 项、前后翻页及隐私刷新后的失效选择。contract-only initializer 和 inspection API 只在 `RADISHLEX_CONTRACT_SMOKE=1` 编译，native 产品门禁必须证明这些 selector 不存在。
 
 正式 `build 30` 的一次实体键盘观察发生在系统开启“自动切换到文稿的输入法”的环境中；事后 TIS 显示 TextEdit 已切回系统拼音，所以候选高亮迁移与 Space 提交不能归属为 RadishLex 通过证据。该轮同时观察到候选窗固定在屏幕左下角，仓库审计确认末尾插入 cursor 被错误当成 inline character index。修正后的产品构建号为 `31`；2026-07-14 已使用 Apple Development identity 重建、通过严格签名和安装副本哈希复核，并在不注销的当前会话完成正式人工复验。
 

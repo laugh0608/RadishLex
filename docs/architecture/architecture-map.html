@@ -165,7 +165,7 @@ noscript { display: block; margin-block: 12px }
 </footer>
 <script type="application/json" id="map-data">
 {
-  "reviewed": "2026-12-08",
+  "reviewed": "2026-12-13",
   "focus": "mac-recall",
   "states": {
     "推进中": "正在推进该阶段或审阅。",
@@ -188,7 +188,7 @@ noscript { display: block; margin-block: 12px }
     "native": {"title": "Rime native smoke", "href": "../runbooks/rime-native-smoke.md"},
     "rev": {"title": "产品审阅 REV-01–10", "href": "../remediation/product-review-2026-09.md"},
     "rev03": {"title": "REV-03 锁等待方案与验证", "href": "../remediation/product-review-2026-09.md#2026-12-08-ime-热连接等待方案与验证"},
-    "rev04": {"title": "REV-04 用户词召回方案与验证", "href": "../remediation/product-review-2026-09.md#2026-12-08-显式用户词召回方案与验证"},
+    "rev04": {"title": "REV-04 首屏追加与分页对照", "href": "../remediation/product-review-2026-09.md#2026-12-13-首屏追加与分页对照"},
     "mac-recall-smoke": {"title": "REV-03 / REV-04 实机复验", "href": "../runbooks/macos-inputmethodkit-development.md#rev-03-与-rev-04-实机复验"},
     "w50-pr15": {"title": "PR #15 与候选验证记录", "href": "../devlogs/2026-W50.md#2026-12-08-pr-15-与分支同步"},
     "learning": {"title": "个人化学习", "href": "../personalization-learning.md"},
@@ -298,7 +298,7 @@ noscript { display: block; margin-block: 12px }
     {"id":"rime-life","parent":"rime","title":"进程与会话生命周期","status":"已实现","stage":"M1 · 多会话","summary":"同一进程内共享 librime 初始化；各输入上下文分别持有 session，按顺序释放与关闭。","upstream":["core"],"sources":["rime","native"]},
     {"id":"rime-learn","parent":"rime","title":"引擎学习隔离","status":"阶段已验","stage":"REV-01 · Linux 40-4","summary":"普通输入和隐私开关往返期间，六次采样均确认 Rime schema 禁用自有学习，合成账号目录未发现 .userdb 标记。允许的学习由产品 userdb 记录。","upstream":["rime","rime-data"],"sources":["rime","rev","w49-privacy-toggle"]},
     {"id":"runtime","parent":"input","title":"本地编排 · ime-runtime","status":"已实现","stage":"M2 · 产品会话","summary":"组合 engine session、候选信号与隐私策略。每个会话持有本地数据库连接，错误可见，输入热路径离线运行。","upstream":["core","ranker","userdb","privacy"],"sources":["tech","learning"],"path":"crates/ime-runtime"},
-    {"id":"selection","parent":"runtime","title":"显示索引与选词提交","status":"已实现","stage":"M2 / REV-04 · 候选选择","summary":"引擎候选使用页内原始索引。macOS 普通输入首屏可召回一条显式用户词；运行时核验快照代号和当前词条状态后完成本地提交。","upstream":["outcome","ranker","userdb"],"sources":["learning","ffi","rev04"]},
+    {"id":"selection","parent":"runtime","title":"显示索引与选词提交","status":"已实现","stage":"M2 / REV-04 · 候选选择","summary":"保留重排后的引擎候选和页内索引。macOS 普通输入首屏可在末尾追加一条显式用户词，满页时用数字 6 选择。运行时核验快照和词条状态后提交。","upstream":["outcome","ranker","userdb"],"sources":["learning","ffi","rev04"]},
     {"id":"learn-timing","parent":"runtime","title":"即时与分段学习","status":"已实现","stage":"M2 / REV-03 · 选词学习","summary":"IME 热连接的 SQLite 等待为 10 ms。写锁超时仍返回已确认文本，本次学习失败且无补写。分段归因继续等待最终匹配的提交。","upstream":["privacy","userdb","selection"],"sources":["learning","rev03"]},
     {"id":"cli","parent":"input","title":"验证工具 · ime-cli","status":"已实现","stage":"开发与领域验证","summary":"提供 real/demo 输入、词库检查、rank explain 和受控同步诊断。开发者可借此核对候选与学习记录。","upstream":["rime","ranker","userdb","sync"],"sources":["cli","cli-proof"],"path":"crates/ime-cli"},
     {"id":"data","parent":"radishlex","title":"个人化与隐私","status":"分阶段交付","stage":"M2 / REV-01–05","summary":"以本机 SQLite 为学习和删除的依据。运行时按上下文决定能否读取个人化信号或写入学习，排序器据此解释候选顺序。","upstream":[],"sources":["learning","privacy","rev"]},
@@ -318,7 +318,7 @@ noscript { display: block; margin-block: 12px }
     {"id":"imk","parent":"platform","title":"macOS · InputMethodKit","status":"阶段已验","stage":"M1 / M2 · build 38","summary":"InputController 处理会话生命周期、按键转发、候选面板与文本提交。build 39 曾验证普通选词和学习；现有恢复现场的双组件已停止。","upstream":["ffi-key"],"sources":["imk","current"],"path":"platforms/macos-imk"},
     {"id":"mac-panel","parent":"imk","title":"候选面板与宿主回传","status":"已实现","stage":"M1 · macOS","summary":"面板使用当前快照展示候选，处理导航、选择、取消与焦点切换。VoiceOver 完整导航仍有独立验收条件。","upstream":["ffi-key"],"sources":["imk","roadmap"]},
     {"id":"mac-context","parent":"imk","title":"上下文与隐私偏好","status":"分阶段交付","stage":"macOS · REV-01","summary":"将 secure text 与程序上下文归类，读取产品隐私偏好。build 39 普通学习已有记录，上下文修复后的完整联合验收仍开放。","upstream":["privacy"],"sources":["imk","rev","current"]},
-    {"id":"mac-recall","parent":"imk","title":"macOS 首屏召回复验","status":"待实机","stage":"REV-03 / REV-04 · 独立应用验收","summary":"首批召回已通过 native Rime、IMK 合同与合成对照。待用合成词库在真实应用对照新增命中和原第五候选的翻页、选词代价，复核隐私切换与上屏耗时。","upstream":["mac-panel","mac-context","selection","learn-timing"],"sources":["rev04","mac-recall-smoke","current"]},
+    {"id":"mac-recall","parent":"imk","title":"macOS 首屏召回复验","status":"待实机","stage":"REV-03 / REV-04 · 独立应用验收","summary":"原生 Rime 对照和合成客户端验证了原第五项与追加的第六项可分别选择。待在独立用户域核对六项布局、分段、隐私切换和应用内上屏耗时。","upstream":["mac-panel","mac-context","selection","learn-timing"],"sources":["rev04","mac-recall-smoke","current"]},
     {"id":"fcitx","parent":"platform","title":"Linux · Fcitx5 addon","status":"阶段已验","stage":"P03 / P04 · Linux 40-4 复验","summary":"C++ addon 为活动输入上下文建立独立 Rust 会话。40-4 的 Wayland 主路径和 X11 对照已覆盖 GTK、Qt、Electron、Firefox 及终端。","upstream":["ffi-key","xdg"],"sources":["fcitx-src","current","w49-x11-apps","w49-ime-repair"],"path":"platforms/linux-fcitx5"},
     {"id":"panel","parent":"fcitx","title":"Wayland / X11 input panel","status":"阶段已验","stage":"Linux 40-4 · 实机","summary":"使用 Fcitx5 input panel 显示预编辑和候选。Wayland 与 X11 已验跨窗和选词。冷启动后，Firefox 普通框的同一合成短码显示相同的首屏候选。","upstream":["ffi-key"],"sources":["fcitx","fcitx-src","current","w49-d-cold","w49-x11-apps"]},
     {"id":"xdg","parent":"fcitx","title":"共享 XDG 与隐私配置","status":"已实现","stage":"M5-P04 · Linux","summary":"addon 和 Manager 共用路径解析器及 userdb；独立隐私配置原子更新，输入热路径只读取适用策略。","upstream":["privacy"],"sources":["fcitx","linux-manager"]},

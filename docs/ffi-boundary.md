@@ -305,7 +305,7 @@ personalized = 3
 system = 4
 ```
 
-`index` 是本次 snapshot 的 display index。引擎候选的 `engine_index` 是 runtime 固化的页内原始索引。召回候选的 `source` 为 `user_dictionary`，`engine_index` 为 `SIZE_MAX`，表示无引擎索引。平台按会话合同回传 display index，保持索引的 Rust 映射。`reading_present` 和 `annotation_present` 用于区分“字段不存在”和“存在但为空字符串”。candidate view 中所有 string view 都借用自 `RadishLexSnapshot*`。snapshot 个人化状态固定区分 `not_enabled`、`ready`、`policy_blocked`、`storage_unavailable`、`read_failed` 和 `rank_failed`：legacy/demo/Rime session 使用 `not_enabled`，personalized session 使用其余状态；平台只显示受控状态，不记录候选或数据库路径。
+`index` 是本次 snapshot 的 display index。引擎候选的 `engine_index` 是 runtime 固化的页内原始索引。显式启用召回的会话保留所有引擎候选，在合格首屏末尾追加至多一项。平台从 `radishlex_snapshot_candidate_count` 读取实际展示数，五项引擎页可返回六项。此时第六项的 `index` 为 `5`。召回候选的 `source` 为 `user_dictionary`，`engine_index` 为 `SIZE_MAX`，表示无引擎索引。平台按会话合同回传 display index，保持索引的 Rust 映射。`reading_present` 和 `annotation_present` 用于区分“字段不存在”和“存在但为空字符串”。candidate view 中所有 string view 都借用自 `RadishLexSnapshot*`。snapshot 个人化状态固定区分 `not_enabled`、`ready`、`policy_blocked`、`storage_unavailable`、`read_failed` 和 `rank_failed`：legacy/demo/Rime session 使用 `not_enabled`，personalized session 使用其余状态；平台只显示受控状态，不记录候选或数据库路径。
 
 ### Learning status summary
 

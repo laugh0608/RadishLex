@@ -105,7 +105,7 @@ M2 入口同样不接受调用方路径或额外参数：
 
 ## native-rime 开发 bundle
 
-native build 不查找用户已有输入法目录，也不下载 schema。仓库的 `packaging/rime/product-rime-data.json` 固定 Apache-2.0 词典来源 commit、hash、产品 schema、`default.yaml` 与逐资产许可证；`./scripts/prepare-rime-product-data.sh assemble` 只从这些 committed 输入离线装配。native 入口只接受与该锁完全一致的隔离 RimeData，避免调用方替换 schema、遗漏许可证或让 engine 页大小与 5×1 平台展示契约分叉：
+native build 不查找用户已有输入法目录，也不下载 schema。仓库的 `packaging/rime/product-rime-data.json` 固定 Apache-2.0 词典来源 commit、hash、产品 schema、`default.yaml` 与逐资产许可证；`./scripts/prepare-rime-product-data.sh assemble` 只从这些 committed 输入离线装配。native 入口只接受与该锁完全一致的隔离 RimeData，确保 schema、许可证与 Rime 五项分页配置一致。
 
 ```bash
 RIME_INCLUDE_DIR=<include> \
@@ -115,7 +115,7 @@ RADISHLEX_RIME_SCHEMA=radishlex_pinyin \
 ./scripts/check-macos-imk-native.sh
 ```
 
-`RADISHLEX_RIME_DEPLOY_ON_START` 可显式设为 `0` 或 `1`，默认 `1`。构建产物位于 `target/macos-imk/native/RadishLexInputMethod.app`；bundle 保存 locked data、`SourceManifest.json`、`Licenses/` 与 RimeData manifest v2，并拒绝额外文件、hash 漂移和 symlink。native 门禁以临时隔离 user data 运行真实 FFI smoke，要求 snapshot 候选页恰好为 5 项。native build 从显式 `RIME_LIB_DIR` 解析依赖，但运行产物会递归复制全部非系统 dylib 到 `Contents/Frameworks`、重写为 bundle 内 `@rpath`，并保存逐库许可证和签名后哈希清单；门禁拒绝残留外部绝对依赖。脚本对每个 dylib、主程序和完整 bundle 依次签名与严格复验，可通过 `RADISHLEX_CODESIGN_IDENTITY` 显式提供 Apple Development identity。
+`RADISHLEX_RIME_DEPLOY_ON_START` 可显式设为 `0` 或 `1`，默认 `1`。构建产物位于 `target/macos-imk/native/RadishLexInputMethod.app`；bundle 保存 locked data、`SourceManifest.json`、`Licenses/` 与 RimeData manifest v2，并拒绝额外文件、hash 漂移和 symlink。native 门禁用隔离数据核对五项引擎页，再用 bundle 内 FFI 与合成 client 验证满页首屏的显式用户词追加为第六项。原五项的数字键与分页保持不变。native build 从显式 `RIME_LIB_DIR` 解析依赖，但运行产物会递归复制全部非系统 dylib 到 `Contents/Frameworks`、重写为 bundle 内 `@rpath`，并保存逐库许可证和签名后哈希清单；门禁拒绝残留外部绝对依赖。脚本对每个 dylib、主程序和完整 bundle 依次签名与严格复验，可通过 `RADISHLEX_CODESIGN_IDENTITY` 显式提供 Apple Development identity。
 
 bundle metadata 固定正式 Bundle ID `org.radishlex.inputmethod.macos` 与单一 `org.radishlex.inputmethod.macos.Pinyin` 模式，包含简体中文 script/repertoire、图标、本地化标签和 `LSUIElement`。正式 bundle 文件名固定为 `RadishLexInputMethod.app`；开发期不再复用已被 macOS 26 TIS 负缓存的旧 ID 或 `RadishLex.app` 路径。contract/native 门禁会验证 mode id 的 reverse-DNS 字符范围，避免把允许下划线的 `pinyin_simp` schema id 直接用作 TIS mode id。开发构建脚本不启动或安装 bundle；普通用户分发由 M4 社区 ad-hoc Installer/DMG 承担，未来 Developer ID/公证必须使用新的 distribution identity 独立治理。
 

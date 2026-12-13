@@ -39,7 +39,9 @@ RADISHLEX_RIME_SCHEMA=radishlex_pinyin \
 ./scripts/check-macos-imk-native.sh
 ```
 
-`RADISHLEX_RIME_DEPLOY_ON_START` 默认 `1`，只接受 `0` 或 `1`。产物为 `target/macos-imk/native/RadishLexInputMethod.app`。检查入口会验证 plist、单一全拼 mode metadata、固定 5 项候选页、RimeData `SourceManifest.json`、逐资产许可证、manifest v2、当前架构、关键 FFI symbol 和完整 bundle 签名；随后以临时隔离 user data 运行真实 FFI smoke。构建会递归收集 `librime` 的全部非系统 dylib，重写为 bundle 内 `@rpath`，复制逐库许可证并生成签名后哈希清单；任何残留外部绝对依赖都会使门禁失败。默认使用 ad-hoc 开发签名；真实安装 smoke 需要调用方通过 `RADISHLEX_CODESIGN_IDENTITY` 提供当前用户可用的 Apple Development identity。检查不会启动或安装 bundle。
+`RADISHLEX_RIME_DEPLOY_ON_START` 默认 `1`，只接受 `0` 或 `1`。产物为 `target/macos-imk/native/RadishLexInputMethod.app`。检查入口会验证 plist、单一全拼 mode metadata、固定五项的 Rime 分页、RimeData `SourceManifest.json`、逐资产许可证、manifest v2、当前架构、关键 FFI symbol 和完整 bundle 签名。构建会递归收集 `librime` 的全部非系统 dylib，重写为 bundle 内 `@rpath`，复制逐库许可证并生成签名后哈希清单。任何残留外部绝对依赖都会使门禁失败。默认使用 ad-hoc 开发签名，真实安装 smoke 需要通过 `RADISHLEX_CODESIGN_IDENTITY` 提供 Apple Development identity。
+
+检查使用临时隔离数据执行[首屏与分页对照](../../crates/ime-ffi/tests/native_rime_behavior/recall_quality.rs)。随后由 CLI 写入一条合成词，独立的 AppKit 合同进程通过 bundle 内的 FFI 核对第 5、6 项的选择和学习次数。合成事件仅在进程内传给控制器，不安装或启动输入法，不操作系统输入源。面板在该进程内透明且忽略外部鼠标事件，实际布局和焦点仍需人工复验。
 
 ## 授权停止线
 
@@ -75,7 +77,7 @@ R01B 固定使用授权 A（平台、合成数据操作与普通清理）和授�
 进入真实动作前必须冻结源码与产物，至少记录：
 
 1. Git 工作区干净，当前提交、分支和相对 `origin/dev` 的领先状态明确；验收过程中不修改源码或重建另一个 build。
-2. `CFBundleVersion`、Bundle ID、mode ID、schema id 与安装文件名符合当前文档。R01A 最终证据固定为 `build 32`；R01B 的 build 33 冻结因新增生产上下文分类与受控 host 而失效，当前候选必须使用 `build 34` 重新冻结。历史 build 不得与当前实机证据混用。
+2. `CFBundleVersion`、Bundle ID、mode ID、schema id 与安装文件名符合本轮验收范围。R01A 的 `build 32` 和 R01B 重新冻结的 `build 34` 仅适用于各自的历史记录。新验收单独确定构建身份。
 3. 申请第一阶段授权前，以默认 ad-hoc 签名完成 native 门禁、完整递归签名复验和 `codesign --verify --deep --strict`，记录生成 bundle 的 `Info.plist`、主程序、FFI dylib、Rime data manifest 与 native libraries manifest 的 SHA-256，冻结源码、构建输入与候选；`Info.plist` 哈希用于把证据绑定到具体 `CFBundleVersion`，此时不得提供 Apple Development identity。
 4. 取得第一阶段授权后，只用同一源码和构建输入完成 Apple Development 重建/签名与全部门禁，重新记录上述五项 SHA-256；此时仍不复制安装副本。
 5. 复制前最后一个检查点必须重新执行一次完整 `--status`。R01B 还必须由专用入口捕获 privacy 与空父目录 receipts，固定要求与命令见 [R01B 验收 runbook](macos-r01b-personalization-acceptance.md)。检查与复制之间不得插入系统状态变更，任一字段漂移即取消本轮，不覆盖、迁移、复用或删除现场。
@@ -159,7 +161,7 @@ R01A 退出验收固定使用短时用户级安装：产物为 `target/macos-imk
 | 鼠标、焦点 | 同一 selection/commit 路径，宿主焦点不被 panel 抢走 |
 | 多屏、全屏、Space | panel 跟随当前 client 与目标屏幕，不跨屏残留 |
 | 输入菜单 | 只有系统 parent/mode；无产品重复标题、placeholder 或生命周期回归 |
-| 5×1 横排候选 | 由执行者人工全屏观察确认，不以 app-scoped 抓图缺失判失败 |
+| 单行候选 | 人工全屏观察五项引擎页及追加第六项的首屏，核对编号、长词截断、边缘定位和焦点 |
 
 只记录通过/失败、错误类别和脱敏环境信息，不记录输入正文或截图中的敏感内容。
 
@@ -167,11 +169,19 @@ InputMethodKit 候选条属于输入法进程的独立浮层。只截取宿主�
 
 ### REV-03 与 REV-04 实机复验
 
-使用与冻结升级现场分离的受控载体和合成词库。执行前按本手册的授权停止线确定准确提交、签名 bundle、RimeData、输入源及回滚目标。先在有明确普通分类的 TextEdit 中核对输入源，记录同一合成输入分别以数字、Space 和鼠标确认时的候选位置、一次提交与焦点保持。验证满页只使用第五项召回，并检查翻页、分段和同文去重。
+先核对[现场停止线](../status/current.md#停止线)。[启动入口](../../platforms/macos-imk/Sources/main.m)与[输入会话](../../platforms/macos-imk/Sources/RadishLexRuntime.m)均从当前用户域解析 `Application Support/RadishLex`。仅更换 bundle 路径或构建目录仍会触及同一数据根。封存期间先确定独立测试用户域和登录会话，分别核对安装路径、输入源、数据根、设置、启动许可和回滚目标。任何一项与封存现场重叠或无法确认时停止。创建用户、切换会话、签名、安装与清理均按授权停止线执行。
+
+固定准确提交、签名 bundle 和 RimeData。仅使用合成词库。在明确归类为普通编辑器的 TextEdit 中核对输入源，按下表逐组复验。每次从等价词库起点开始，避免前一次选择的学习改变排序。
+
+| 场景 | 操作与判据 |
+| --- | --- |
+| 首屏满页 | 对照五个引擎候选的文字、顺序和数字键。召回词仅追加为第 6 项。分别用数字键、方向键移动后按 Space、鼠标确认，检查标号、长词、屏幕边缘、焦点和单次提交。 |
+| 同码和分段 | `shi` 的第 5、6 项分别选「市」「室」。另三组第 5 项只确认当前分段，检查剩余预编辑，不计作整词上屏。当前页已有同文时不追加。 |
+| 翻页 | 从首屏翻到下一页并返回，确认后续页沿用五项分页，返回后恢复合格的追加项。旧按钮不得提交。 |
 
 在合成词显示后测试删除和隐私模式切换。旧选择应刷新候选、保留预编辑且无文本提交；关闭隐私模式后用新 composition 复验。先证明同库的普通选词会学习，再记录受控写锁竞争下的文本提交和学习失败，分别回读提交次数、selection 增减及有记录时的应用内耗时。真实 secure 路由旁路与已进入 controller 的保护行为各自登记。仓库原生测试与合成计时可作为对照。[REV-03 / REV-04 实现与证据](../remediation/product-review-2026-09.md#2026-12-08-显式用户词召回方案与验证)
 
-首屏收益按同码的两类目标分别核对。沿用[固定样本与原始对照](../remediation/product-review-2026-09.md#2026-12-08-显式用户词召回方案与验证)，将四个新增命中和原第五项「士气」「兰」「波」「市」都作为目标。固定拼音数据、词库起点和输入方式，区分旧入口与启用召回后的候选。逐组记录能否选到、翻页与选词次数，分别汇总节省和新增操作。找不到的词单列，不按零次计入。若缺少等价的实机对照，只报告实际可测部分。
+按[四组同码目标](../remediation/product-review-2026-09.md#2026-12-13-首屏追加与分页对照)分别记录旧入口和启用召回后的可选性、翻页与选词次数。区分前五命中和包含第六项的首屏可见，分别汇总节省和新增操作。找不到的词单列，不按零次计入。若缺少等价的实机对照，只报告实际可测部分。
 
 记录普通输入和争锁时的提交次数、学习结果和应用上屏延迟，注明样本量与计时起止。隐私切换后确认学习零增量。首屏命中改善不推导首选提升，SQLite 等待设置和 FFI 用时均不可替代真实应用延迟。收益与误伤分列，保留无收益、难以选回及持续卡顿的复现条件。
 
