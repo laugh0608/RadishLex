@@ -2,13 +2,15 @@
 
 本文档供执行 RadishLex M1 macOS 开发 bundle 构建、授权后安装、真实应用输入和通用回滚的维护者使用。R01B 的固定 case、状态增减量和双授权清理见 [本地个人化验收](macos-r01b-personalization-acceptance.md)。本文不包含发布签名、公证、普通用户分发、Rime schema 下载、真实用户词库迁移或远端同步；稳定边界见 `docs/macos-inputmethodkit-boundary.md`。
 
-## 无系统改动的默认验证
+## 不安装输入法的合同验证
 
 ```bash
 ./scripts/check-macos-imk.sh
 ```
 
 该命令只在 `target/` 下构建 contract bundle、smoke executable、只读 TIS 状态工具、隐私/清理合同和 unknown/P0 双验证 host，不写用户级或系统级 `Input Methods` 目录，不注册输入源，也不启动两个 host 或输入法服务。contract bundle 使用合成 demo engine，只证明 wrapper、bundle 和 FFI 调用链，不证明真实 Rime 或 InputMethodKit 可用。
+
+合同包与产品使用同一 Bundle ID。即使在私有源码副本构建，LaunchServices 也可能[列出临时包](../devlogs/2026-W50.md#2026-12-13-输入法来源只读验收工具)。涉及重复登记的实机现场，按本轮授权分别核对构建前后两组有序路径和默认项。遇到变化即保留目录与日志，停止清理。同样的返回条数不能证明路径集合不变。
 
 ## 只读 TIS 诊断
 
@@ -120,6 +122,25 @@ LaunchServices 的[列表查询](https://developer.apple.com/documentation/appki
 1. **安装副本。** 从冻结候选取得完整文件清单、主程序 SHA-256 和对应架构的 CDHash。对固定用户级安装目录检查真实路径、owner、权限、链接、目录及文件身份，逐项比对清单并做递归严格验签。不得从待验证的安装副本反推预期值。
 2. **实际进程。** 在合成输入前确认目标账号只有一个匹配进程。用 `proc_pidinfo` 和 `proc_pidpath` 核对 PID、用户、启动时间及实际执行路径，必须是 `~/Library/Input Methods/RadishLexInputMethod.app/Contents/MacOS/RadishLex`。用 `SecCodeCopyGuestWithAttributes` 取得运行代码，按冻结的 identifier 和 [CDHash 要求](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements)做[动态签名验证](https://developer.apple.com/documentation/security/seccodecheckvalidity%28_%3A_%3A_%3A%29)，交叉核对[签名主程序 URL](https://developer.apple.com/documentation/security/kseccodeinfomainexecutable)。相同签名可以出现在不同目录，动态验证也不覆盖全部资源。
 3. **输入来源。** 保持 TextEdit 在前台，核对 TIS 的 Bundle ID 和精确拼音 source ID。每组输入前后复核进程实例、路径、文件身份和签名，结合 `--monitor` 记录判断是否切源。无进程、多进程、无法读取、执行文件变化、进程重启或切源时停止该组，不能计入正式通过。只记录脱敏结果，不记录输入正文。
+
+使用 [verify-macos-imk-origin.sh](../../scripts/verify-macos-imk-origin.sh) 执行上述核对。它用本机 SDK 在仓库 `target/` 临时编译只读工具，不启动输入法，不修改登记或输入源，不读取用户库。仅支持当前产品版本和构建号的 Apple Development 原生包。
+
+先从[冻结记录](../devlogs/2026-W50.md#2026-12-13-输入法来源只读验收工具)取得候选路径、清单路径、清单摘要和本机架构的 CDHash。路径从仓库根起写，均须位于 `target/` 下。完整 `.sha256` 清单使用 UTF-8 与 LF，每行依次写文件 SHA-256、两个空格和相对 `Contents/` 的路径，末行也换行。摘要和 CDHash 分别用 64 位与 40 位小写十六进制。缺项、额外文件或目录、链接、属主或权限不符均停止。
+
+```bash
+# 在仓库根目录使用 Bash，从冻结记录提供这四个变量。
+origin=(./scripts/verify-macos-imk-origin.sh --manifest "$manifest" \
+  --manifest-sha256 "$manifest_sha256" --cdhash "$cdhash")
+"${origin[@]}" --candidate "$candidate"
+```
+
+| 阶段 | 调用 | 成功判据 |
+| --- | --- | --- |
+| 静态复核 | 如上使用 `--candidate` | `candidate=verified live=not_checked`，只核对指定包，不能据此放行安装 |
+| 获准的 TextEdit 合成输入前 | `"${origin[@]}" --before` | `origin=matched phase=before session=…`，本组保存 64 位会话摘要 |
+| 本组结束且焦点未变 | `"${origin[@]}" --after "$session"` | 传入上一步 `session=` 后的值，要求 `origin=matched phase=after same_session=1` |
+
+实机两次调用均由执行者在后台完成。固定检查控制台用户的安装路径，不接受自选 PID、主目录或安装目录。会话摘要绑定清单、CDHash、文件身份、输入法 PID 和启动时间及前台 TextEdit PID。两端匹配只能证明采样时状态一致，期间仍须用 `--monitor` 和人工观察确认。非零退出或 `origin=unverified` 均停止，保留失败类别。不得用静态结果或 `running_verified` 补齐实机证据。
 
 ## 人工 smoke
 

@@ -19,6 +19,7 @@
 - `Tests/cleanup_user_install_contract.sh`：在隔离仓库、`HOME` 和工作目录中，以参数级命令 stub、双槽假 TIS 与假进程状态动态复验路径状态、清理前后 TIS 迁移和数据保留边界，不查询真实 TIS、不终止真实进程。
 - `Tests/privacy_mode_contract.sh`、`Tests/r01b_test_userdb_cleanup_*_contract.sh` 与 `Tests/m2_manager_test_data_cleanup_*_contract.sh`：复验 privacy absent/false 精确恢复，以及 R01B/M2 两个固定数据 profile 的 receipt、文件白名单、关闭证明和失败恢复边界。
 - `Tools/tis_source_status.m`：使用公开 TIS API 按精确 Bundle ID 查询 parent/mode 状态，或以通知和 CFRunLoop 实时输出精确 current source；不启用、停用或选择输入源。
+- `Tools/imk_origin.m` 与 `Tools/imk_origin_main.m` 在独立进程核对静态签名、运行路径、进程实例、前台 TextEdit 和精确拼音模式，不链接进输入法。
 - `ValidationHost/`：构建固定 unknown/P0 两个普通/secure 文本宿主；默认门禁只构建和检查，不启动 GUI。
 - `cleanup-user-install.sh`：在系统设置已人工移除且取得授权后，清理正式开发 bundle、`Rime` 运行目录和精确进程，并要求 TIS 零残留；默认保留 `userdb.sqlite3`。
 - `privacy-mode.sh`、`cleanup-r01b-test-userdb.sh` 与 `cleanup-m2-manager-test-data.sh`：前者精确保存/恢复产品布尔键；后两者按独立 receipt 删除各验收批次的固定白名单数据，不提供通用数据删除。
@@ -89,6 +90,8 @@ M2 入口同样不接受调用方路径或额外参数：
 
 ## 不安装验证
 
+单独验证来源工具可运行 `python3 -I -B scripts/macos-imk/test_verify_origin.py`。它使用合成文件树、模拟来源和两份内容相同的命令行子进程，不构建输入法包。完整专项会生成同 ID 的合同包，可能进入 LaunchServices [查询结果](../../docs/runbooks/macos-inputmethodkit-development.md#不安装输入法的合同验证)。
+
 ```bash
 ./scripts/check-macos-imk.sh
 ```
@@ -122,6 +125,8 @@ bundle metadata 固定正式 Bundle ID `org.radishlex.inputmethod.macos` 与单�
 双 bundle 离线产品装配与 manifest 复验见 [macOS 产品装配 Runbook](../../docs/runbooks/macos-product-assembly.md)。安装、启用、真实应用输入和移除会修改本机状态，必须另行取得授权后按独立 runbook 执行。
 
 ## 只读状态、实时来源与清理
+
+用 [verify-macos-imk-origin.sh](../../scripts/verify-macos-imk-origin.sh) 的 `--candidate` 核对冻结清单和开发签名包。实机获准后配合 `--monitor`，用 `--before` 和 `--after` 对照同一组合成输入两端的运行来源。参数和失败处理见[核对实际启动的输入法](../../docs/runbooks/macos-inputmethodkit-development.md#核对实际启动的输入法)。
 
 正式开发输入源的入口为：
 

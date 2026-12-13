@@ -184,6 +184,8 @@ TIS input source/mode id 与 bundle 文件名属于平台稳定身份，不等�
 
 一次系统切换可能产生多条相同 source 的通知，记录方按事件顺序和精确 ID 判断来源，不把通知条数当作切换次数。工具不得选择、启用、停用、注册或反注册 source，不得写 `CFPreferences`、`NSUserDefaults`、`com.apple.HIToolbox` 或 TIS 私有数据，也不读取输入正文。来源监视只服务授权实机归属，不能成为输入热路径或产品运行依赖。
 
+[来源验收工具](runbooks/macos-inputmethodkit-development.md#核对实际启动的输入法)独立核对冻结清单、开发签名、实际进程路径与精确拼音模式。前后采样结果仅用于 TextEdit 合成输入验收，不改变 TIS 工具输出、清理条件或产品启动检查。合同包与产品同 ID，构建期间系统可能将它列入 LaunchServices 查询结果。
+
 清理必须先在系统设置中真实移除，必要时对重启后回流项再次移除；删除后打开现有列表与可添加目录触发公开扫描，再复核精确零残留，不能用 `TISDisableInputSource` 或私有配置替代。
 
 ## Header、线程与错误
