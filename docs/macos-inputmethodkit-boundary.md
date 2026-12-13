@@ -198,13 +198,17 @@ TIS input source/mode id 与 bundle 文件名属于平台稳定身份，不等�
 
 ## 开发安装边界
 
-新增、启用或移除系统输入法会修改本机状态，必须在独立 runbook 中说明影响、路径、回滚和合成 smoke 数据要求，并在执行前获得对应授权。自动测试默认只构建 bundle、验证宿主和 contract，不自动安装、启动 GUI host、启用或重启系统输入法服务。授权实机采用固定人机分工：执行者负责部署、系统设置添加、只读 TIS 监视和最终移除清理；开发者负责目标文稿聚焦、当前 source 手动切换及实体键盘、鼠标和辅助功能交互。自动化不得调用 `TISSelectInputSource` 或注入按键代替验收；菜单栏名称仅作辅助观察，来源归属以输入期间只读精确 source 记录为准。用户主动关闭的“自动切换到文稿的输入法”保持关闭，执行者不得修改。注销或重启登录会话必须由开发者另行安排，不能作为自动刷新步骤。
+新增、启用或移除系统输入法会修改本机状态，必须在独立 runbook 中说明影响、路径、回滚和合成 smoke 数据要求，并在执行前获得对应授权。自动测试默认只构建 bundle、验证宿主和 contract，不自动安装、启动 GUI host、启用或重启系统输入法服务。授权实机采用固定分工。执行者负责部署、系统设置添加、只读 TIS 监视和最终移除清理。开发者负责聚焦目标文稿、手动切换输入源及实体键盘、鼠标和辅助功能交互。自动化不得调用 `TISSelectInputSource` 或注入按键代替验收。菜单栏名称仅作辅助观察。用只读 TIS 记录确认实际输入源，指定构建的 TextEdit 验收还须核对[运行来源](runbooks/macos-inputmethodkit-development.md#核对实际启动的输入法)。用户主动关闭的“自动切换到文稿的输入法”保持关闭，执行者不得修改。注销或重启登录会话必须由开发者另行安排，不能作为自动刷新步骤。
 
 合同包固定为 `RadishLexIMKContract.app`，主程序为 `RadishLexIMKContract`，只接受 ad-hoc 签名。生成器先核对产品模板，在内存中替换 Bundle ID、连接名、可见模式、输入源和双语名称，再写入合同包。ID 为 `org.radishlex.contract.imk`，连接名为 `org.radishlex.contract.imk_Connection`，唯一模式为 `org.radishlex.contract.imk.Pinyin`。`contract.demo` 与正式产品共用版本号，不共用启动入口。
 
 合同构建把输入法和升级验证助手各自的生产入口改名为 `RLXContractLinkedMain`，保留编译和链接检查。两个程序的 `main` 均直接返回 `EX_UNAVAILABLE`，不进入生产启动流程。native 保留正式入口，门禁拒绝合同入口标记。身份隔离仅约束新合同产物，旧包和其他正式载体的登记仍须按[开发手册](runbooks/macos-inputmethodkit-development.md#安装准备与会话刷新)独立核对。
 
-当前开发实现位于 `platforms/macos-imk/`。`./scripts/check-macos-imk.sh` 构建 contract bundle、unknown/P0 ValidationHost 和 upgrade validation helper，运行 wrapper、生产分类、AppKit panel、controller、CFPreferences receipt、精确 stop 与 R01B userdb receipt 清理 contract，并检查 ABI v9 startup/validation symbol，但不启动产品 executable 或 GUI/helper host。`./scripts/check-macos-imk-native.sh` 必须由调用方显式提供 `RIME_INCLUDE_DIR`、`RIME_LIB_DIR`、隔离 shared data、schema id 和许可证文件，并检查 mode metadata、架构、递归 dependency closure、symbol、逐库许可证、完整 bundle 签名、数据哈希清单与 contract-only API 缺失。默认 ad-hoc 签名只服务无安装门禁；真实安装 smoke 还必须显式提供当前用户有效的 Apple Development identity。两条入口都不查找用户已有 Rime 目录，不执行安装、注册、bundle 启动或服务重启。通用安装与移除见 `docs/runbooks/macos-inputmethodkit-development.md`，R01B 固定 case、授权 A/B、关闭证据和回归规则见 `docs/runbooks/macos-r01b-personalization-acceptance.md`。`build 33` 因生产分类与验证工具变更只保留历史意义；同一 `build 34` 已完成 clean-HEAD 冻结、Apple Development 实机退出与最终零残留。
+[合同专项](../scripts/check-macos-imk.sh)构建合同包、unknown/P0 验证宿主和升级验证助手。它检查 ABI v9 启动与验证符号，运行 wrapper、生产分类、AppKit 面板与控制器、CFPreferences、精确停止及 R01B 清理合同，并用合成样本检验[来源核对、登记比对和新数据根回滚](repository-layout.md#平台目录)。不启动包内程序或验证宿主。
+
+[原生专项](../scripts/check-macos-imk-native.sh)需要 `RIME_INCLUDE_DIR`、`RIME_LIB_DIR` 和隔离的 `RADISHLEX_RIME_SHARED_DATA`。schema 默认取产品锁，显式传入时必须相同。[动态库装配工具](../scripts/macos-imk/bundle_dylibs.py)从依赖库附近收集许可证，找不到时失败。专项检查模式与连接名、架构、依赖闭包、符号、逐库许可、完整签名、数据哈希和合同专用 API 缺失，再核对真实 Rime 分页和包内 FFI 的合成客户端选词。默认 ad-hoc 签名仅供不安装验证，真实安装需当前用户有效的 Apple Development 身份。
+
+两条入口都不查找用户已有 Rime 目录，不安装、主动注册、启动输入法包或重启服务。系统仍可能自动发现构建目录中的应用。[开发手册](runbooks/macos-inputmethodkit-development.md)规定登记冲突处理与实机授权。历史 [R01B](runbooks/macos-r01b-personalization-acceptance.md) 的 `build 33` 因生产分类与工具变化仅保留历史意义，`build 34` 完成 clean-HEAD 冻结、Apple Development 实机退出与零残留。
 
 `platforms/macos-imk/ReferenceProbe/` 是 R01A 的隔离诊断资产，不是第二套产品输入法。它只使用合成候选和独立身份，证明静态事件路由、metadata 与清理停止线；probe 的 TIS 枚举、安装或失败不能单独修改正式输入源身份、Rust/Rime 边界或 M1 退出结论。
 

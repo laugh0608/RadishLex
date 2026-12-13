@@ -203,13 +203,13 @@ B 段新增旧终态 inventory 的实物核验与持久封存、准备前前驱�
 
 ## REV-04：新词召回与输入收益
 
-首屏基线中的 [runtime](../../crates/ime-runtime/src/session.rs) 先取得 engine candidates，再读取身份匹配的摘要；[ranker](../../crates/ime-ranker/src/ranker.rs) 仅对该集合重排。后续首批显式用户词召回由 runtime 独立完成，效果通过基线与新入口的同库对照衡量。
+[runtime](../../crates/ime-runtime/src/session.rs) 先取得引擎候选，再读取身份匹配的摘要。[ranker](../../crates/ime-ranker/src/ranker.rs) 只重排这组候选。macOS 召回会话在符合条件的首屏末尾追加一条显式用户词，保留原页全部候选。当前对照见[首屏追加与分页](#2026-12-13-首屏追加与分页对照)。
 
 现有 [ranker 评测](../../crates/ime-ranker/tests/evaluation.rs)固定 5 个合成 case，Top-1 为 0.8、Top-3 为 1.0、MRR 为 0.9，属于规则回归。[runtime 延迟测试](../../crates/ime-runtime/tests/personalized_session.rs)使用合成引擎和内存数据库，不覆盖真实文件、完整平台回调或锁竞争。
 
-建议先定义新增短语的行为：engine 原候选中没有该词时，导入后的预期是什么；跨页、分段、reading 身份、删除和恢复如何表现。再建立公开或合成输入集，覆盖长句、同音词、中英混输、标点、错拼、分段选择、重启与删除后普通选择。
+已有 14 个固定样本和四组同码对照。分别记录前五命中、首屏可见、原候选能否选回，以及整词提交或分段确认的结果。扩展样本仍需覆盖长句、同音词、中英混输、标点、错拼、重启与删除后普通选择。
 
-关闭条件：固定输入集及规模，比较基础引擎与个人化后的 Top-1/Top-3/MRR、选词次数、改善和误伤；记录冷启动、持续输入、并发管理下的延迟。下文登记已批准的首批范围与定向证据，实际应用验收仍是独立步骤。
+关闭前须固定输入集及规模，比较基础引擎与个人化后的 Top-1/Top-3/MRR、选词次数、改善和误伤，并记录冷启动、持续输入、并发管理下的延迟。[实机验收](../runbooks/macos-inputmethodkit-development.md#rev-03-与-rev-04-实机复验)独立记录真实应用行为。
 
 ### 2026-12-08 Rime 首屏输入收益基线
 
@@ -227,6 +227,8 @@ B 段新增旧终态 inventory 的实物核验与持久封存、准备前前驱�
 - 三条已落库的合成短语及已知在第二页的「室」均未进入首屏。单独的 CLI 分页对照确认「室」位于 `shi` 的第二页，这一对照与无提交的主样本独立。首屏采样只证明当前 5 个候选的覆盖。[缺词样本](/private/tmp/radishlex-rev04.ERu6WG/run.ntzvsb2v/first-page.csv) · [分页对照](/private/tmp/radishlex-rev04.ERu6WG/pilot-paging-second.stdout)
 
 ### 2026-12-08 显式用户词召回方案与验证
+
+本节保留首批方案与当时的指标。满页替换第五项的规则已于 12 月 13 日撤销。复验使用[仓库固定用例](../../crates/ime-ffi/tests/native_rime_behavior/recall_quality.rs)和[追加方案](#2026-12-13-首屏追加与分页对照)，旧临时路径只作历史记录。
 
 在 `d5f9a098` 用同一锁定 `radishlex_pinyin` 和 `librime 1.17.0` 探测页与分段状态。`shi` 的页号随翻页从 0 到 1 再回到 0。`shijian` 左移光标后原始输入仍为 7 字节，原始光标移到 3。`luobo` 选中首段后原始输入与光标仍为 `luobo` 和 5，展示选择范围从 `0..6` 变为 `3..5`，页号仍为 0，且无 commit。缺词夹具 `shiqiqingma` 则满足首屏、光标位于原始输入末端和当前段覆盖整个预编辑。清空后预编辑和候选皆空，无引擎 commit。这些观察支持同时检查原始光标、页号和当前段范围。[探针源码](/private/tmp/radishlex-rev04-origin.mMDDTw/rime_page_probe.c) · [原始记录](/private/tmp/radishlex-rev04-origin.mMDDTw/probe.tsv)
 

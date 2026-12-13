@@ -98,14 +98,14 @@ python3 scripts/macos-product/product_manifest.py verify \
   --manifest "${radish_product_dir}/ProductManifest.json"
 ```
 
-再执行两个组件门禁：
+两个组件门禁分别获准后执行。IMK 原生专项会调用 `build-bundle.sh native` 重建 `target/macos-imk/native/RadishLexInputMethod.app`。先核对输出位置，不能覆盖冻结候选。专项验证新生成的组件，装配目录中的组件仍按上面的产品清单独立核对。
 
 ```bash
-./scripts/check-manager-product.sh
+./scripts/run-low-impact.sh ./scripts/check-manager-product.sh
 RIME_INCLUDE_DIR=<librime-include-dir> \
 RIME_LIB_DIR=<librime-library-dir> \
 RADISHLEX_RIME_SHARED_DATA="${radish_rime_dir}/RimeData" \
-./scripts/check-macos-imk-native.sh
+./scripts/run-low-impact.sh ./scripts/check-macos-imk-native.sh
 ```
 
 `RADISHLEX_RIME_SHARED_DATA` 必须来自 `prepare-rime-product-data.sh assemble` 生成的隔离目录，不得指向用户或运行时数据目录。

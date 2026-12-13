@@ -90,7 +90,16 @@ M2 入口同样不接受调用方路径或额外参数：
 
 ## 不安装验证
 
-`python3 -I -B scripts/macos-imk/test_contract_metadata.py` 验证合同身份、双语资源、输出保护和命令行入口。`python3 -I -B scripts/macos-imk/test_verify_origin.py` 验证来源判断。两者都使用合成样本，不构建输入法包。完整专项须逐轮授权，涉及登记冲突时按[手册](../../docs/runbooks/macos-inputmethodkit-development.md#不安装输入法的合同验证)核对前后结果。
+下列定向测试从仓库根运行，使用合成样本，不构建或启动输入法包。
+
+| 验证目标 | 定向命令 |
+| --- | --- |
+| 合同身份、双语资源与已有输出保护 | `python3 -I -B scripts/macos-imk/test_contract_metadata.py` |
+| 冻结清单、程序来源与会话核对 | `python3 -I -B scripts/macos-imk/test_verify_origin.py` |
+| 登记顺序、磁盘覆盖与恢复样本的离线比较 | `python3 -I -B scripts/macos-imk/test_registration_isolation.py` |
+| 临时目录中新数据根的独占创建、归属和回滚 | `python3 -I -B scripts/macos-imk/test_fresh_userdb.py` |
+
+完整专项包含上述测试，须逐轮授权。涉及登记冲突时按[手册](../../docs/runbooks/macos-inputmethodkit-development.md#不安装输入法的合同验证)核对前后结果。
 
 ```bash
 ./scripts/run-low-impact.sh ./scripts/check-macos-imk.sh
@@ -117,7 +126,7 @@ RIME_INCLUDE_DIR=<include> \
 RIME_LIB_DIR=<lib> \
 RADISHLEX_RIME_SHARED_DATA=<isolated-shared-data> \
 RADISHLEX_RIME_SCHEMA=radishlex_pinyin \
-./scripts/check-macos-imk-native.sh
+./scripts/run-low-impact.sh ./scripts/check-macos-imk-native.sh
 ```
 
 `RADISHLEX_RIME_DEPLOY_ON_START` 可显式设为 `0` 或 `1`，默认 `1`。构建产物位于 `target/macos-imk/native/RadishLexInputMethod.app`；bundle 保存 locked data、`SourceManifest.json`、`Licenses/` 与 RimeData manifest v2，并拒绝额外文件、hash 漂移和 symlink。native 门禁用隔离数据核对五项引擎页，再用 bundle 内 FFI 与合成 client 验证满页首屏的显式用户词追加为第六项。原五项的数字键与分页保持不变。native build 从显式 `RIME_LIB_DIR` 解析依赖，但运行产物会递归复制全部非系统 dylib 到 `Contents/Frameworks`、重写为 bundle 内 `@rpath`，并保存逐库许可证和签名后哈希清单；门禁拒绝残留外部绝对依赖。脚本对每个 dylib、主程序和完整 bundle 依次签名与严格复验，可通过 `RADISHLEX_CODESIGN_IDENTITY` 显式提供 Apple Development identity。

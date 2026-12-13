@@ -38,6 +38,15 @@
 
 五个 macOS/core 独立专项仍保留各自 static/default-tests/extra-tests/native，以及适用的 reliability 阶段。无参数为完整专项；`--phase` 结果只是对应阶段，不声明完整专项通过。
 
+IMK 的两个专项有独立入口。`hygiene` 检查必需文件是否存在，`contracts` 不调用下面两条命令。按改动范围分别记录提交、产物和结果，完整专项逐轮授权。
+
+| 入口 | 可验证范围 |
+| --- | --- |
+| [check-macos-imk.sh](../../scripts/check-macos-imk.sh) | 独立身份的合同包、双入口链接与签名、AppKit 交互、来源核验的合成样本、登记离线比对和新数据根回滚演练。 |
+| [check-macos-imk-native.sh](../../scripts/check-macos-imk-native.sh) | 使用[隔离 RimeData](macos-inputmethodkit-development.md#native-bundle-前提)构建正式身份的包，运行显式启用的原生 FFI 测试和使用包内动态库的合成客户端验证。 |
+
+两个专项都不安装输入法。真实输入源、运行来源、应用上屏与学习回读按[实机手册](macos-inputmethodkit-development.md#rev-03-与-rev-04-实机复验)单独验收。
+
 ## 安全和恢复覆盖
 
 两个包新增的 `reliability-matrix` 只选择测试，不改变生产逻辑或默认 feature。常规父测试继续验证真实私有文件、SQLite、SHA-256、inode/权限/guard、学习与 tombstone、成功/中止/回滚、授权撤销及严格拒绝未知材料。

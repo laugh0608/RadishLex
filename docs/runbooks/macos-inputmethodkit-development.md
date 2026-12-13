@@ -1,6 +1,6 @@
 # macOS InputMethodKit 开发构建与人工 smoke
 
-本文档供执行 RadishLex M1 macOS 开发 bundle 构建、授权后安装、真实应用输入和通用回滚的维护者使用。R01B 的固定 case、状态增减量和双授权清理见 [本地个人化验收](macos-r01b-personalization-acceptance.md)。本文不包含发布签名、公证、普通用户分发、Rime schema 下载、真实用户词库迁移或远端同步；稳定边界见 `docs/macos-inputmethodkit-boundary.md`。
+本文供维护者构建 macOS 开发包、按授权安装、验证真实应用输入和执行回滚。首屏召回与学习延迟见 [REV-03 与 REV-04 实机复验](#rev-03-与-rev-04-实机复验)。R01B 固定用例、状态增减量和双授权清理见[本地个人化验收](macos-r01b-personalization-acceptance.md)。发布签名、公证、普通用户分发、Rime schema 下载、真实词库迁移和远端同步不在本手册范围内。稳定合同见[平台边界](../macos-inputmethodkit-boundary.md)。
 
 ## 不安装输入法的合同验证
 
@@ -41,12 +41,14 @@
 4. 首个候选不包含 upstream `stroke`、`prelude`、笔画反查或扩展符号表。
 5. smoke 只使用合成词，不记录窗口正文、输入历史、联系人或其他敏感信息。
 
+原生专项会重建正式身份的包，系统可能自动发现新副本。获准运行前先确认输出路径没有冻结包。只核验已冻结的开发签名候选时，使用[来源工具的静态模式](#核对实际启动的输入法)。
+
 ```bash
 RIME_INCLUDE_DIR=<include> \
 RIME_LIB_DIR=<lib> \
 RADISHLEX_RIME_SHARED_DATA=<isolated-shared-data> \
 RADISHLEX_RIME_SCHEMA=radishlex_pinyin \
-./scripts/check-macos-imk-native.sh
+./scripts/run-low-impact.sh ./scripts/check-macos-imk-native.sh
 ```
 
 `RADISHLEX_RIME_DEPLOY_ON_START` 默认 `1`，只接受 `0` 或 `1`。产物为 `target/macos-imk/native/RadishLexInputMethod.app`。检查入口会验证 plist、单一全拼 mode metadata、固定五项的 Rime 分页、RimeData `SourceManifest.json`、逐资产许可证、manifest v2、当前架构、关键 FFI symbol 和完整 bundle 签名。构建会递归收集 `librime` 的全部非系统 dylib，重写为 bundle 内 `@rpath`，复制逐库许可证并生成签名后哈希清单。任何残留外部绝对依赖都会使门禁失败。默认使用 ad-hoc 开发签名，真实安装 smoke 需要通过 `RADISHLEX_CODESIGN_IDENTITY` 提供 Apple Development identity。
@@ -251,14 +253,16 @@ InputMethodKit 候选条属于输入法进程的独立浮层。只截取宿主�
 | 场景 | 操作与判据 |
 | --- | --- |
 | 首屏满页 | 对照五个引擎候选的文字、顺序和数字键。召回词仅追加为第 6 项。分别用数字键、方向键移动后按 Space、鼠标确认，检查标号、长词、屏幕边缘、焦点和单次提交。 |
-| 同码和分段 | `shi` 的第 5、6 项分别选「市」「室」。另三组第 5 项只确认当前分段，检查剩余预编辑，不计作整词上屏。当前页已有同文时不追加。 |
+| 同码和分段 | `shi` 的第 5、6 项分别选「市」「室」。另三组第 5 项只确认当前分段，第 6 项选整词。分组记录结果。当前页已有同文时不追加。 |
 | 翻页 | 从首屏翻到下一页并返回，确认后续页沿用五项分页，返回后恢复合格的追加项。旧按钮不得提交。 |
+
+**分段与取消。** 以 `lanlvzhou` 为例，先核对首屏共六项，第 5 项「兰」、第 6 项「兰铝轴」。位置符合才按一次 5。观察「兰」是否成为预编辑中的已确认部分，余下音节是否仍可编辑，文稿中应无已提交文字。按 Esc 取消后，预编辑与候选消失，文稿为空，选择和学习计数不增加。若按 5 后已上屏或整段消失，立即停止并记录当时结果。单看取消后的空文稿无法证明分段成功。[原生用例](../../crates/ime-ffi/tests/native_rime_behavior/recall_quality.rs)另查 `commit_present = 0` 与 `deferred`，实机观察不能推定内部返回值。
 
 选词前后只对已核实归属的合成库做获准的只读回验。用 SQLite `mode=ro`、`query_only=ON` 在每个采样点的同一事务中核对选择总数、权重条数及固定目标的 `editor` 频次，不读取原始选择行。把 WAL 中的已提交变化计入结果，主库摘要不变不能证明零学习。将开发者观察的上屏文字和次数与学习增量分别记录。
 
 保留上组学习时，先复核交接时的库身份与聚合，结合当前版本的排序和召回逻辑，确认新增信号不会改变待测位置。再由开发者核对首屏项数和目标位置。无法证明等价或位置不符就停下，不按数字试探。[数字选词实测](../devlogs/2026-W50.md#2026-12-13-build-41-数字选词与学习回读)只证明了该次先选第 6 项再选第 5 项的条件，不能据此假定后续顺序不变。
 
-在合成词显示后测试删除和隐私模式切换。旧选择应刷新候选、保留预编辑且无文本提交；关闭隐私模式后用新 composition 复验。先证明同库的普通选词会学习，再记录受控写锁竞争下的文本提交和学习失败，分别回读提交次数、selection 增减及有记录时的应用内耗时。真实 secure 路由旁路与已进入 controller 的保护行为各自登记。仓库原生测试与合成计时可作为对照。[REV-03 / REV-04 实现与证据](../remediation/product-review-2026-09.md#2026-12-08-显式用户词召回方案与验证)
+在合成词显示后测试删除和隐私模式切换。旧选择应刷新候选、保留预编辑且无文本提交。关闭隐私模式后用新 composition 复验。先证明同库的普通选词会学习，再记录受控写锁竞争下的文本提交和学习失败，分别回读提交次数、selection 增减及有记录时的应用内耗时。真实 secure 路由旁路与已进入 controller 的保护行为各自登记。可对照 [REV-03 锁等待验证](../remediation/product-review-2026-09.md#2026-12-08-ime-热连接等待方案与验证)和 [REV-04 首屏追加与分页](../remediation/product-review-2026-09.md#2026-12-13-首屏追加与分页对照)。
 
 按[四组同码目标](../remediation/product-review-2026-09.md#2026-12-13-首屏追加与分页对照)分别记录旧入口和启用召回后的可选性、翻页与选词次数。区分前五命中和包含第六项的首屏可见，分别汇总节省和新增操作。找不到的词单列，不按零次计入。若缺少等价的实机对照，只报告实际可测部分。
 
@@ -292,7 +296,7 @@ R01A/R01B 每轮真实 smoke 无论通过还是失败都必须完整回滚，不
 ./scripts/cleanup-macos-imk.sh --monitor
 ```
 
-两者都只使用公开 TIS API，不选择、启用或停用 source，不修改系统配置，也不记录输入正文；监视器在测试组和清理开始前用 `Ctrl-C` 终止。状态入口报告正式 Bundle ID、固定路径祖先安全性、用户级 bundle、父目录 kind/mode、Rime、userdb/sidecar 和四态进程。R01B 隐私值的 absent/false 精确恢复和授权 B 条件见专用 runbook；恢复失败不阻止继续移除输入源和 bundle，但授权 A 不得标记完成、不得申请授权 B。回滚顺序固定为：
+两者都只使用公开 TIS API，不选择、启用或停用 source，不修改系统配置，也不记录输入正文。监视覆盖本组自检、选源、输入和来源回验。开发者切回系统源后，用 `Ctrl-C` 结束本组监视，再核对 `--status`。清理前确认监视已结束。状态入口报告正式 Bundle ID、固定路径祖先安全性、用户级 bundle、父目录 kind/mode、Rime、userdb/sidecar 和四态进程。R01B 隐私值的 absent/false 精确恢复和授权 B 条件见专用 runbook；恢复失败不阻止继续移除输入源和 bundle，但授权 A 不得标记完成、不得申请授权 B。回滚顺序固定为：
 
 1. 开发者先让所有参加测试且可能记住文稿级 source 的目标文稿手动切回系统输入法；执行者再在系统设置“键盘 -> 文字输入 -> 编辑”中选中 RadishLex 并点击“移除”。不能用公开 TIS API 停用代替该动作；若自动化无法精确识别设置行，应停下请求人工协助，不能猜测点击。
 2. 只读确认当前 source 已不是 RadishLex，再处理其残余 TIS source；不得修改 `com.apple.HIToolbox` 或 TIS 私有数据库。

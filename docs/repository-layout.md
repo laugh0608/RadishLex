@@ -398,7 +398,14 @@ startup observer 只读 `/var/lib/dpkg/status`、guard/tmp/receipt、terminal ac
 
 当前 `platforms/macos-imk/` 已包含 Objective-C InputMethodKit 薄壳、bundle build、不安装系统输入法的 wrapper contract、公开 TIS 只读状态/监视工具、生产 `LearningContext`、privacy CFPreferences receipt、精确进程 stop、R01B userdb 与 M2 manager 固定测试数据 receipt 清理入口，以及合成 reference probe 和 unknown/P0 `ValidationHost`。两个数据 profile 复用同一 hardened helper：R01B 只允许四个 SQLite 名称，M2 另允许 manager settings 与原子写临时文件；二者都不接受调用方路径。分类 contract 直接编译 controller 使用的生产源码，并以两个 host 的固定 Bundle ID 覆盖 unknown/P0；host 本体只构建不启动，也不读取或保存输入框内容。正式薄壳已在 Apple Development build 32 完成 R01A；R01B 以同一 Apple Development build 34 完成真实重排、重启、删除/恢复、隐私/unknown/P0/secure 系统路由与零残留退出。曾冻结的 build 33 只保留历史意义。
 
-[来源验收入口](../scripts/verify-macos-imk-origin.sh)由 `scripts/macos-imk/verify_origin.py` 核对清单和文件身份，调用 `platforms/macos-imk/Tools/imk_origin.m` 与 `imk_origin_main.m` 查询签名、进程及输入源。该工具独立于产品和清理入口，使用限制见[实机手册](runbooks/macos-inputmethodkit-development.md#核对实际启动的输入法)。
+IMK 构建与验收工具按职责分开，均在产品按键路径之外。
+
+| 入口 | 职责与边界 |
+| --- | --- |
+| [合同包元数据](../scripts/macos-imk/contract_metadata.py) · [合同入口](../platforms/macos-imk/Tests/contract_entry.c) | 仅供 `build-bundle.sh contract` 构建独立身份的 ad-hoc 包。主程序与助手保留产品入口的链接检查，实际入口直接退出。 |
+| [来源核验](../scripts/verify-macos-imk-origin.sh) | [verify_origin.py](../scripts/macos-imk/verify_origin.py) 核对冻结清单与文件身份，调用 `Tools/imk_origin.m` 和 `imk_origin_main.m` 核验签名。[实机模式](runbooks/macos-inputmethodkit-development.md#核对实际启动的输入法)另查运行进程、输入源和前台客户端。 |
+| [登记隔离回放](../scripts/macos-imk/registration_isolation.py) | 仅在内存中比较给定清单、登记顺序和恢复样本，不查询系统或打开 URL 指向的文件。 |
+| [新数据根归属](../scripts/macos-imk/fresh_userdb.py) | 仅处理[初始缺失的合成库](runbooks/macos-inputmethodkit-development.md#新数据根的归属与回滚)。通过目录描述符和分阶段凭据创建与复核，删除前重验静止条件和清单。无独立实机命令行入口。 |
 
 `platforms/macos-product/UpgradePreflightHost/` 是 M4-P02 双 bundle 之外的只读升级平台端口。生产 executable 只接受无参数普通模式或唯一 `--cancellation-release` 模式，不接受路径，只解析用户域固定 `Application Support/RadishLex`；Manager/InputMethod bundle ID 从 `packaging/macos/product.json` 编译进入二进制。host 验证私有数据根和受控普通文件，查询卷级可用容量，并以 `NSRunningApplication` 与固定 `lsof` 检查双端进程和 SQLite/settings 打开句柄；只输出固定 JSON 状态，不创建目录、不停止进程、不修改文件。contract 使用合成目录验证容量、打开/关闭句柄、symlink 拒绝、两种严格响应及非法参数边界，生产 host 不在仓库门禁中对真实数据根执行。
 
