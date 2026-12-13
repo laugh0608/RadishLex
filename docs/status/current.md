@@ -4,7 +4,7 @@
 
 ## 当前判断
 
-先在 macOS 完善离线输入、个人化和 Manager，按需验证 IMK、本地组件或共享层。升级恢复现场封存。Linux M5 在发布准备期接续。
+先在 macOS 完善离线输入、个人化和 Manager，按需验证 IMK、本地组件或共享层。39/40 升级材料已归档封存。Linux M5 在发布准备期接续。
 
 开发只用本机 macOS，优先完成当前可做的功能。本机不再提供 Windows / Linux UTM 虚拟机，待相应机器到位后再做原生兼容验收。特殊验证可用 Docker，移动端可复用本机已有的 Android / iOS 模拟器。每轮先检查可用空间，结束或中止后清理本轮容器、测试卷、绑定挂载目录中的测试数据，以及模拟器里的测试应用、数据和临时文件。保留共享卷、宿主原文件和已有模拟器。
 
@@ -30,7 +30,7 @@
 ## 综合审阅跟踪
 
 - [2026-09 产品审阅](../remediation/product-review-2026-09.md)继续开放。REV-01 独占学习/隐私修复与 REV-02 SQLite 升级已有源码和限定产物证据，Linux `40-4` 已实测受保护输入、双端重开与冷启动持久化；输入质量、工具链及其余未覆盖项不由历史通过自动关闭。
-- macOS build 39 曾完成安装、普通选词和学习；后续发现上下文归类问题并修复。build 40 升级中止后，同一 operation 已恢复 source 39，外层 `rolled_back`、数据 `aborted_preserved`；双端停止，原数据与恢复材料保留。当前不重试 40，精确停止线见下文。[联合验收](../runbooks/macos-rev01-rev02-acceptance.md)与[WAL 方案](../remediation/macos-wal-upgrade-recovery-2026-09.md)继续承载剩余任务。
+- macOS build 39 曾验证普通选词和学习，后续修复了上下文归类问题。39→40 升级中止后恢复了源程序，12-13 已将当前账户的程序和数据[整体归档](../runbooks/macos-rev01-rev02-acceptance.md#2026-12-13-当前账户整体归档)。[WAL 方案](../remediation/macos-wal-upgrade-recovery-2026-09.md)仍有未决项。
 - macOS action `10–13`、WAL 准备/恢复编排已有合成证据，最终取消、source 正常资格及内部故障仍开放；这些支线不作为 Linux M5 前置。当前 Rime 锁不能配给冻结 Linux 旧 pair，新候选按 source-first 合同验收。
 - 性能由新热点触发，输入质量、Manager 易用性和早期反馈按原审阅跟踪。
 
@@ -38,7 +38,7 @@
 
 ## 接下来的事项
 
-1. macOS REV-03 / REV-04 [实机复验](../runbooks/macos-inputmethodkit-development.md#rev-03-与-rev-04-实机复验)先确认独立用户域、会话及回滚范围。获授权后绑定精确提交与签名 bundle，在 TextEdit 核对第 5、6 项、翻页、分段和争锁时的上屏延迟。
+1. macOS REV-03 / REV-04 [实机复验](../runbooks/macos-inputmethodkit-development.md#rev-03-与-rev-04-实机复验)使用当前账户的全新数据根。[build 41](../devlogs/2026-W50.md#2026-12-13-build-41-签名前核验) 已通过 ad-hoc 原生专项。分步授权开发签名、安装和回滚，在 TextEdit 核对第 5、6 项、翻页、分段及争锁时的上屏延迟。
 2. 晋级前为同一候选补常规质量与适用的 macOS 恢复专项，每轮独立授权。
 3. 过期选择被拒、有效提交不重复、隐私切换不学习且无持续卡顿时，记录收益与误伤，转 REV-09 的 Manager 导入、预览与错误提示。仅凭压力样本不启动排序器重写。
 
@@ -61,7 +61,7 @@
 ## 停止线
 
 - [R 记录](../devlogs/2026-W46.md#2026-11-13-source-seed-所有者审阅与-r-锚点)固定 S `c038602`。原连续 L6 和 `upgrade_quiesced` 专机均已退役，旧终态及 S0/S1/S2 磁盘已清理，包对和取证记录保留。
-- macOS `aad9cf8ac2dae71b2b659e96a91ea706` 已为外层 `rolled_back` / 数据 `aborted_preserved`。源 39 双程序已恢复，target 40 保留在同 operation 的两个 `staged.app`；原 DB/WAL/SHM、snapshot/candidate/settings backup、独立恢复证据、原 39/40 与恢复 Installer 全部保留。输入源未选中、Manager/InputMethod 停止、privacy false，恢复 Installer 保持终态窗口。实际恢复授权已完成，不点“重新执行”/移除，不手动 checkpoint/删除 sidecar，不清理或启动双组件/输入测试；后续 WAL 新升级合同及系统动作另行确定范围。
+- macOS `aad9cf8ac2dae71b2b659e96a91ea706` 外层 `rolled_back`，数据 `aborted_preserved`。12-13 归档前主库摘要及设备号已变，WAL/SHM 已不在原路径。同盘归档 7 项，原路径空，TIS 归零，产品进程停止，privacy false。归档、原 39/40 及恢复载体禁用作测试或升级源，不回填、清理或重试。新系统动作另行授权。
 - 五批均闭合`deleted`，第五批manifest为`a65abab2…1b106`；授权均已消费，不得复跑。
 - 第五批证据、projection 与 S2 的留存证据冻结，三台 bundle 已 absent；不得恢复、重建、注册或复用。
 - 未获后续单步授权不得在真实 guest 再运行产品 `dpkg`、写 `/usr`/`/var` 或用户 XDG、修改 Fcitx profile/autostart/systemd、启停 Manager/Fcitx/桌面会话，或执行 upgrade/repair/remove/rollback/reinstall。
@@ -78,7 +78,7 @@
 - registration shell v1-v3 control根与manifest `3e21aa02…e3c34`/`3c9c7ee8…3f604`/`ae3fb81b…4a511`冻结；不得覆盖、复用或解释为已创建。
 - clone v1/v2 根与 `Evidence-v5` 冻结。曾位于默认 Documents 的 partial 已退役，不得重建或冒充 S2。
 - P04 载体已退役，不恢复或复跑旧现场。不自动清理当前 operation、receipt、失败材料或 staging。
-- 不发布 macOS build 38/39/40 或 Linux package，不推送、创建 tag/Release、修改远端设置；不并行推进 Android、Windows 或 iOS。
+- 不发布 macOS build 38–41 或 Linux package，不推送、创建 tag/Release、修改远端设置，不并行推进 Android、Windows 或 iOS。
 - 输入热路径保持本地；P0 永不学习/同步，P1 原始事件只本地，P2 只允许端到端加密对象。
 
 <a id="下一阶段linux-m5-交付收口"></a>

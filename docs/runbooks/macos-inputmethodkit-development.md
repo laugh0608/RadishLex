@@ -169,7 +169,9 @@ InputMethodKit 候选条属于输入法进程的独立浮层。只截取宿主�
 
 ### REV-03 与 REV-04 实机复验
 
-先核对[现场停止线](../status/current.md#停止线)。[启动入口](../../platforms/macos-imk/Sources/main.m)与[输入会话](../../platforms/macos-imk/Sources/RadishLexRuntime.m)均从当前用户域解析 `Application Support/RadishLex`。仅更换 bundle 路径或构建目录仍会触及同一数据根。封存期间先确定独立测试用户域和登录会话，分别核对安装路径、输入源、数据根、设置、启动许可和回滚目标。任何一项与封存现场重叠或无法确认时停止。创建用户、切换会话、签名、安装与清理均按授权停止线执行。
+先核对[现场停止线](../status/current.md#停止线)。[启动入口](../../platforms/macos-imk/Sources/main.m)与[输入会话](../../platforms/macos-imk/Sources/RadishLexRuntime.m)均从当前用户域解析 `Application Support/RadishLex`。仅更换 bundle 路径或构建目录仍会触及同一数据根。
+
+本轮使用原账户空出的固定路径，旧程序与数据已[整体归档](macos-rev01-rev02-acceptance.md#2026-12-13-当前账户整体归档)。签名与复制按[集中验收冻结点](#集中验收冻结点)分开执行。复制前重新核实当前登录用户、两个原程序路径、数据根和旧事务目录无占用，系统设置现有列表无 RadishLex，TIS 归零，产品进程停止。核对隐私设置基线与本轮回滚目标，只允许使用新建的合成数据。若出现旧数据、链接、身份漂移或未知状态，保留原状并停止。归档不参与启动、恢复或清理。移除输入源、程序和本轮学习库的授权分别记录，不能沿用历史清理授权。
 
 固定准确提交、签名 bundle 和 RimeData。仅使用合成词库。在明确归类为普通编辑器的 TextEdit 中核对输入源，按下表逐组复验。每次从等价词库起点开始，避免前一次选择的学习改变排序。
 

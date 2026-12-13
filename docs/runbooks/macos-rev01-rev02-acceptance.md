@@ -239,9 +239,40 @@ python3 scripts/macos-imk/check_bundled_privacy.py \
 - 独立临时观察器调用现有 Rust 只读 startup API，真实 receipt 下 source 两端允许、target 两端因 ProgramIdentityChanged 拒绝，data gate 允许。程序身份另由完整 tree/signature/inode 核验；不是启动真实组件。初版临时观察器编译误用不存在的 enum 方法，改为枚举比较后才构建执行，未影响生产代码或现场。
 - 后置 TIS `selected=0`、InputMethod stopped、privacy false；精确进程查询仅见新恢复 Installer（观察 PID 44506）。Manager/InputMethod 未启动，无输入复验、retry 40、cleanup 或发布。旧证据、原载体、恢复载体与新 evidence/staging 全部保留；本次恢复授权已经完成。
 
+## 2026-12-13 当前账户整体归档
+
+项目所有者选择在本机原账户继续后续输入复验，分别批准只读盘点、通过系统设置复核输入源、按当日清单整体归档及回验。以下是当日保管记录。9 月的升级与中止恢复仍按各自执行时的证据判断。
+
+### 归档前的差异
+
+- operation `aad9cf8ac2dae71b2b659e96a91ea706` 的两份 receipt 仍为 `rolled_back` 和 `aborted_preserved`，与 `.radishlex-pre-switch-recovery-v1` 下保留的恢复前记录相比，只有状态及两个失败字段变化。实际设备号与 receipt 不同，原数据根 inode 相同。
+- 逐项对照[恢复时固定的 18 个文件槽](../../platforms/macos-product/InstallAdapter/src/recovery_evidence.rs)。主库仍在原 inode，长度不变，SHA-256 已变化。WAL、SHM 以及下节 09-09 升级、中止恢复的两个临时证据目录在本轮盘点时已不在原路径。快照、迁移候选、设置及设置备份的文件摘要仍匹配。原因未定，未用 SQLite 打开原库、执行 checkpoint、补建 sidecar 或改写 receipt。
+- 两个已装 39 程序和两个暂存 40 程序的 inode、完整文件树及签名身份分别与原制品清单和 receipt 匹配。恢复 Installer 的主程序摘要与严格签名通过。观察时三个产品进程均未运行。
+- 系统设置摘要和现有列表在完整退出重开前后均只有简体拼音和美国，没有执行添加、移除或切换。TIS 父项禁用，拼音模式可发现，两者均未选中。按[现有移除规则](macos-inputmethodkit-development.md#回滚)和本轮补充确认执行归档。
+
+### 清单和读回
+
+归档根为 `~/Library/Application Support/RadishLex-Archives/20261213-before-rev03-rev04/`，权限 `0700`。`original-home/` 保留以下 7 项的原相对路径。
+
+| 原位置 | 归档内容 |
+| --- | --- |
+| `Library/Application Support/RadishLex` | 整个数据根，含当日主库、Rime、设置、双层 receipt、恢复记录与候选材料 |
+| `Applications` 和 `Library/Input Methods` | `RadishLex Manager.app` 与 `RadishLexInputMethod.app` |
+| 上述两个程序目录各两项 | `.radishlex-install-514bd2af74b57ee131b66104b1333962` 及 `.radishlex-install-aad9cf8ac2dae71b2b659e96a91ea706`，后者各含一个 `staged.app` |
+
+执行前及逐项移动时复查静止状态、守卫、身份和目标。使用同盘排他改名，逐项持久记录。独立回读确认原 7 条路径均已腾空，228 个节点的身份、权限、时间、内容摘要与链接匹配当日清单，4 份程序签名复验通过。共 137 个普通文件、123896626 字节、12 个内部链接，永久删除数为 0。旧归档、原始发布与恢复载体未移动。
+
+| 归档内证据 | SHA-256 |
+| --- | --- |
+| `inventory.json` | `aa6d5dea214807ebc0a36e3f6b7ea663b8c94a0e1427c017547fd1b7d322b9c8` |
+| `moves.jsonl` | `b8add6a98a306a6ef9345c0f54d380fbf4cde14c3d4651fa3ef7a839d6221ab9` |
+| `completed.json` | `0a794c43bef7381d5bbf25866423135c387ec5a5d1bc92b0db5da00b47cf5129` |
+
+重新打开设置，现有列表与简体中文可添加目录均无 RadishLex。退出设置后连续两次 TIS 查询为 `matches=0 enabled=0 selected=0`，隐私模式仍为 false，无产品进程、可见打开句柄或对应守卫。归档只证明当日所见材料保管完整，无法据此证明数据库逻辑完整或还原 9 月状态。归档封存，禁止直接覆盖新目录、启动归档程序或作为新升级源使用。
+
 ## 证据位置
 
-- 09-09 实机中止恢复：`/private/tmp/radishlex-real-pre-switch-recovery-20260909-uar7b722/`，保存前后文件摘要/metadata、双 receipt、程序身份、保留证据、startup gate 正反例、TIS/进程/隐私观察和 `recovery-completed.json`。当前终态与所有新旧资产保留，不复跑恢复或清理。
+- 09-09 实机中止恢复曾在 `/private/tmp/radishlex-real-pre-switch-recovery-20260909-uar7b722/` 保存前后文件摘要/metadata、双 receipt、程序身份、保留证据、startup gate 正反例、TIS/进程/隐私观察和 `recovery-completed.json`。该临时路径与下一项均为历史记录，12-13 盘点结果见上节。
 
 - 09-09 build 39→40 升级：`/private/tmp/radishlex-build40-upgrade-20260909-a7j14g5b/`，保存 preflight、原/准备/协调/暂停 receipt、`paused-filesystem.json`、`paused-installed-programs.json`、`paused-program-backups.json` 与 `observations-and-pause.json`。UI 操作顺序、直接观察与代码推断分别标明；本目录及真实现场保留，不用于补跑或覆盖。
 - 09-09 build 40 Installer：构建日志 `/private/tmp/radishlex-build40-installer-20260909.log`；最终身份与不变性记录 `/private/tmp/radishlex-build40-installer-20260909-wduesl7i/verification.json`、`preserved-after.json`。最终七场景日志 `/private/tmp/radishlex-build40-bundled-privacy-final-20260909.log`，系统临时新根 `radishlex-bundled-privacy-l99upr6_`。
