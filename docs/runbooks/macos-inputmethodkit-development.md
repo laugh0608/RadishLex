@@ -109,6 +109,8 @@ R01B 固定使用授权 A（平台、合成数据操作与普通清理）和授�
 
 登录后先用 TIS 查询或系统设置确认目标 source 确实存在。若第一阶段授权已明确覆盖添加、用户手动选择和 smoke，可在只读复核通过后继续；否则停在动作前重新取得授权。不要直接修改 `com.apple.HIToolbox` defaults，不把自注册逻辑放进输入法进程。
 
+**区分安装前归零、安装后可发现和实际选择。** 复制前及完整回滚后仍要求 TIS 三项归零。安装后查看“添加 → 简体中文”时，可能出现[父项未启用、拼音模式已可选](../devlogs/2026-W50.md#2026-12-13-build-41-用户级安装与输入源发现)的组合。分别核对两条精确 ID、类型、语言、`enabled`、`selected` 和 `select_capable`。可选模式单独报 `enabled=1` 不能证明已添加，需对照现有列表与可添加目录。父项已启用、任何项已选择、意外进程、来源不明或列表有冲突时停止。LaunchServices 未返回路径也不能否定可添加目录中的观察，实际输入仍按[来源核验](#核对实际启动的输入法)判定。
+
 候选事件或 metadata 的 reference probe 使用独立说明与精确清理入口，见 `platforms/macos-imk/ReferenceProbe/README.md`；probe 证据不能替代正式 native bundle smoke。
 
 ### 单路径登记与回退判断
