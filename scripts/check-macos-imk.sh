@@ -34,6 +34,7 @@ PYTHONDONTWRITEBYTECODE=1 python3 \
   "${repo_root}/scripts/macos-imk/test_bundle_dylibs.py"
 bash -n "${repo_root}/scripts/verify-macos-imk-origin.sh"
 python3 -I -B "${repo_root}/scripts/macos-imk/test_verify_origin.py"
+python3 -I -B "${repo_root}/scripts/macos-imk/test_contract_metadata.py"
 "${platform_dir}/build-bundle.sh" contract
 
 smoke_dir="${repo_root}/target/macos-imk/contract-smoke"
@@ -340,11 +341,23 @@ clang -fobjc-arc -fmodules -Wall -Wextra -Werror \
 "${platform_dir}/ValidationHost/check.sh"
 "${repo_root}/platforms/macos-product/UpgradeValidationHosts/check.sh"
 
-bundle="${repo_root}/target/macos-imk/contract/RadishLexInputMethod.app"
-test -x "${bundle}/Contents/MacOS/RadishLex"
-test -x "${bundle}/Contents/Helpers/RadishLexUpgradeValidationHost"
+bundle="${repo_root}/target/macos-imk/contract/RadishLexIMKContract.app"
+executable="${bundle}/Contents/MacOS/RadishLexIMKContract"
+helper="${bundle}/Contents/Helpers/RadishLexUpgradeValidationHost"
+for binary in "${executable}" "${helper}"; do
+  test -x "${binary}"
+  symbols="$(nm -gU "${binary}")"
+  grep -Eq ' T _main$' <<<"${symbols}"
+  grep -Eq ' T _RLXContractLinkedMain$' <<<"${symbols}"
+done
 test -f "${bundle}/Contents/Frameworks/libradishlex_ime_ffi.dylib"
-nm -u "${bundle}/Contents/Helpers/RadishLexUpgradeValidationHost" | \
+for signed in "${bundle}" "${executable}" "${helper}" "${bundle}/Contents/Frameworks/libradishlex_ime_ffi.dylib"; do
+  signature="$(codesign -d --verbose=4 "${signed}" 2>&1)"
+  grep -Fxq 'Signature=adhoc' <<<"${signature}"
+done
+signature="$(codesign -d --verbose=4 "${bundle}" 2>&1)"
+grep -Fxq 'Identifier=org.radishlex.contract.imk' <<<"${signature}"
+nm -u "${helper}" | \
   rg -q '_radishlex_input_method_upgrade_validate_candidate'
 test -s "${bundle}/Contents/Resources/RadishLexInputIcon.tiff"
 test "$(sips -g pixelWidth "${bundle}/Contents/Resources/RadishLexInputIcon.tiff" 2>/dev/null | awk '/pixelWidth:/ { print $2 }')" = "32"
@@ -358,6 +371,11 @@ test -s "${bundle}/Contents/Resources/en.lproj/Localizable.strings"
 grep -Fqx '  page_size: 5' \
   "${repo_root}/packaging/rime/data/default.yaml"
 plutil -lint "${bundle}/Contents/Info.plist" >/dev/null
+test "$(plutil -extract CFBundleIdentifier raw "${bundle}/Contents/Info.plist")" = "org.radishlex.contract.imk"
+test "$(plutil -extract CFBundleExecutable raw "${bundle}/Contents/Info.plist")" = "RadishLexIMKContract"
+test "$(plutil -extract InputMethodConnectionName raw "${bundle}/Contents/Info.plist")" = \
+  "org.radishlex.contract.imk_Connection"
+test "$(plutil -extract RadishLexRimeSchema raw "${bundle}/Contents/Info.plist")" = "contract.demo"
 test "$(plutil -extract CFBundleShortVersionString raw \
   "${bundle}/Contents/Info.plist")" = "${product_version}"
 test "$(plutil -extract CFBundleVersion raw \
@@ -372,10 +390,10 @@ test "$(plutil -extract tsInputMethodCharacterRepertoireKey.0 raw \
   "${bundle}/Contents/Info.plist")" = "Hans"
 test "$(plutil -extract TISIntendedLanguage raw \
   "${bundle}/Contents/Info.plist")" = "zh-Hans"
-mode_path=":ComponentInputModeDict:tsInputModeListKey:org.radishlex.inputmethod.macos.Pinyin"
+mode_path=":ComponentInputModeDict:tsInputModeListKey:org.radishlex.contract.imk.Pinyin"
 mode_id="$(/usr/libexec/PlistBuddy -c "Print ${mode_path}:TISInputSourceID" \
   "${bundle}/Contents/Info.plist")"
-test "${mode_id}" = "org.radishlex.inputmethod.macos.Pinyin"
+test "${mode_id}" = "org.radishlex.contract.imk.Pinyin"
 [[ "${mode_id}" =~ ^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$ ]]
 test "$(/usr/libexec/PlistBuddy -c "Print ${mode_path}:TISIntendedLanguage" \
   "${bundle}/Contents/Info.plist")" = "zh-Hans"
@@ -392,7 +410,7 @@ test "$(/usr/libexec/PlistBuddy -c "Print ${mode_path}:tsInputModePaletteIconFil
 test "$(/usr/libexec/PlistBuddy -c "Print ${mode_path}:TISIconLabels:Primary" \
   "${bundle}/Contents/Info.plist")" = "萝"
 test "$(plutil -extract ComponentInputModeDict.tsVisibleInputModeOrderedArrayKey.0 raw \
-  "${bundle}/Contents/Info.plist")" = "org.radishlex.inputmethod.macos.Pinyin"
+  "${bundle}/Contents/Info.plist")" = "org.radishlex.contract.imk.Pinyin"
 if plutil -extract InputMethodServerDelegateClass raw \
   "${bundle}/Contents/Info.plist" >/dev/null 2>&1; then
   echo "macOS IMK bundle must not treat the input controller as a server delegate." >&2
@@ -403,13 +421,15 @@ if plutil -extract LSBackgroundOnly raw "${bundle}/Contents/Info.plist" >/dev/nu
   echo "macOS IMK bundle must use LSUIElement without LSBackgroundOnly." >&2
   exit 1
 fi
-test "$(/usr/libexec/PlistBuddy -c 'Print :org.radishlex.inputmethod.macos.Pinyin' \
-  "${bundle}/Contents/Resources/zh-Hans.lproj/InfoPlist.strings")" = "萝卜词核拼音"
+test "$(/usr/libexec/PlistBuddy -c 'Print :org.radishlex.contract.imk.Pinyin' \
+  "${bundle}/Contents/Resources/zh-Hans.lproj/InfoPlist.strings")" = "萝卜词核拼音合同验证"
+test "$(/usr/libexec/PlistBuddy -c 'Print :org.radishlex.contract.imk.Pinyin' \
+  "${bundle}/Contents/Resources/en.lproj/InfoPlist.strings")" = "RadishLex Pinyin Contract"
 test "$(/usr/libexec/PlistBuddy -c 'Print :candidate_list' \
   "${bundle}/Contents/Resources/zh-Hans.lproj/Localizable.strings")" = "候选列表"
 test "$(/usr/libexec/PlistBuddy -c 'Print :candidate_selected' \
   "${bundle}/Contents/Resources/en.lproj/Localizable.strings")" = "Selected"
-otool -L "${bundle}/Contents/MacOS/RadishLex" | grep -q \
+otool -L "${executable}" | grep -q \
   "@rpath/libradishlex_ime_ffi.dylib"
 nm -gU "${bundle}/Contents/Frameworks/libradishlex_ime_ffi.dylib" | grep -q \
   "_radishlex_session_handle_key_event"

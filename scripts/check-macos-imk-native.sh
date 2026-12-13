@@ -94,6 +94,13 @@ check_dependencies() {
 }
 
 test -x "${executable}"
+for binary in "${executable}" "${contents}/Helpers/RadishLexUpgradeValidationHost"; do
+  symbols="$(nm -gU "${binary}")"
+  if grep -Fq '_RLXContractLinkedMain' <<<"${symbols}"; then
+    echo "native macOS product contains a contract launch guard." >&2
+    exit 1
+  fi
+done
 test -f "${ffi_dylib}"
 test -s "${icon}"
 test "$(sips -g pixelWidth "${icon}" 2>/dev/null | awk '/pixelWidth:/ { print $2 }')" = "32"
@@ -119,6 +126,10 @@ fi
 plutil -lint "${contents}/Info.plist" "${manifest}" "${native_manifest}" \
   "${resources}/zh-Hans.lproj/InfoPlist.strings" \
   "${resources}/en.lproj/InfoPlist.strings" >/dev/null
+test "$(plutil -extract CFBundleIdentifier raw "${contents}/Info.plist")" = "org.radishlex.inputmethod.macos"
+test "$(plutil -extract CFBundleExecutable raw "${contents}/Info.plist")" = "RadishLex"
+test "$(plutil -extract InputMethodConnectionName raw "${contents}/Info.plist")" = \
+  "org.radishlex.inputmethod.macos_Connection"
 test "$(plutil -extract CFBundleShortVersionString raw \
   "${contents}/Info.plist")" = "${product_version}"
 test "$(plutil -extract CFBundleVersion raw \
