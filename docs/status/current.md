@@ -38,7 +38,7 @@
 
 ## 接下来的事项
 
-1. macOS REV-03 / REV-04 build 41 已签名，原生专项通过。输入法 32 条，默认 15，开发签名 41 未列出。**停在复制前。** [合成试验](../devlogs/2026-W50.md#2026-12-13-合成应用可见性试验)验签中止，续做及收尾另行确认。保留正式身份及旧载体，不逐项注销。安装、回滚分别授权。冲突解除后用全新数据根[实测](../runbooks/macos-inputmethodkit-development.md#rev-03-与-rev-04-实机复验)第 5、6 项、翻页、分段及争锁上屏延迟。
+1. macOS REV-03 / REV-04 build 41 已签名，原生专项通过。输入法 32 条，默认 15，开发签名 41 未列出。**停在复制前。** [同账号隔离受阻](../devlogs/2026-W50.md#2026-12-13-受限路径仍可见)，保留身份和原件，不逐项注销。验收环境另议。安装、回滚分别授权。冲突解除后用全新数据根[实测](../runbooks/macos-inputmethodkit-development.md#rev-03-与-rev-04-实机复验)第 5、6 项、翻页、分段及争锁上屏延迟。
 2. 晋级前为同一候选补常规质量与适用的 macOS 恢复专项，每轮独立授权。
 3. 过期选择被拒、有效提交不重复、隐私切换不学习且无持续卡顿时，记录收益与误伤，转 REV-09 的 Manager 导入、预览与错误提示。仅凭压力样本不启动排序器重写。
 
@@ -61,7 +61,7 @@
 ## 停止线
 
 - `target/imk-verify.LSMIT0/src/` 已清理，保留父目录四份记录及撤出证据。
-- 保留 `target/imk-identity.bxm2u_nx/` 和 `target/imk-visibility.coc0snq_/`。测试包已列出。
+- 保留 `target/imk-identity.bxm2u_nx/` 与 `target/imk-visibility.coc0snq_/`。测试包已清理，授权已用完。
 - [R 记录](../devlogs/2026-W46.md#2026-11-13-source-seed-所有者审阅与-r-锚点)固定 S `c038602`。原连续 L6 和 `upgrade_quiesced` 专机均已退役，旧终态及 S0/S1/S2 磁盘已清理，包对和取证记录保留。
 - macOS `aad9cf8ac2dae71b2b659e96a91ea706` 外层 `rolled_back`，数据 `aborted_preserved`。12-13 归档前主库摘要及设备号已变，WAL/SHM 已不在原路径。同盘归档 7 项，原路径空，TIS 归零，产品进程停止，privacy false。归档、原 39/40 及恢复载体禁用作测试或升级源，不回填、清理或重试。新系统动作另行授权。
 - 五批均闭合`deleted`，第五批manifest为`a65abab2…1b106`；授权均已消费，不得复跑。
