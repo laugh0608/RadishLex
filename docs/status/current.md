@@ -38,7 +38,7 @@
 
 ## 接下来的事项
 
-1. macOS REV-03 / REV-04 build 41 已完成开发签名，通过原生专项。[LaunchServices 分类](../devlogs/2026-W50.md#2026-12-13-launchservices-登记分类)确认 63 个仓库副本，单项查询指向输入法 15 和 Manager 40，列出的 41 为 ad-hoc 对照。停在复制前。下一步评估保留原件、按 URL 处理重复登记的可行性与回退方式，系统动作另行授权。冲突解除后再分步授权安装与回滚，用全新数据根[实测](../runbooks/macos-inputmethodkit-development.md#rev-03-与-rev-04-实机复验)第 5、6 项、翻页、分段及争锁时的上屏延迟。
+1. macOS REV-03 / REV-04 build 41 已完成开发签名，通过原生专项。LaunchServices 仍有重复登记，列表中的 41 为 ad-hoc 对照。[单路径合成试验](../devlogs/2026-W50.md#2026-12-13-launchservices-单路径合成试验)恢复了可见列表和默认项，未处理产品登记。停在复制前。下一步只读复核非默认的 Manager Debug build 1 及两组登记，注销与回登另行授权。冲突解除后再分步授权安装与回滚，用全新数据根[实测](../runbooks/macos-inputmethodkit-development.md#rev-03-与-rev-04-实机复验)第 5、6 项、翻页、分段及争锁时的上屏延迟。
 2. 晋级前为同一候选补常规质量与适用的 macOS 恢复专项，每轮独立授权。
 3. 过期选择被拒、有效提交不重复、隐私切换不学习且无持续卡顿时，记录收益与误伤，转 REV-09 的 Manager 导入、预览与错误提示。仅凭压力样本不启动排序器重写。
 
