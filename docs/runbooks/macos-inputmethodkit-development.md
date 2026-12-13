@@ -169,6 +169,8 @@ origin=(./scripts/verify-macos-imk-origin.sh --manifest "$manifest" \
 
 实机两次调用均由执行者在后台完成。固定检查控制台用户的安装路径，不接受自选 PID、主目录或安装目录。会话摘要绑定清单、CDHash、文件身份、输入法 PID 和启动时间及前台 TextEdit PID。两端匹配只能证明采样时状态一致，期间仍须用 `--monitor` 和人工观察确认。非零退出或 `origin=unverified` 均停止，保留失败类别。不得用静态结果或 `running_verified` 补齐实机证据。
 
+开发者聚焦空白 TextEdit 并手动选中“萝卜词核拼音”后，先单独读回 `--monitor` 的最新通知，核实精确的 source ID、Bundle ID 和 `is_radishlex_pinyin=1`。确认[切源记录](../devlogs/2026-W50.md#2026-12-13-build-41-四词建库与输入源添加)已单独返回，再运行 `--before`。只有取得会话摘要并确认期间未切源，才提示开发者输入。组末在 TextEdit 仍处于前台时运行 `--after`，核对完毕再提示返回。调用被拦截、通知中断或来源不符时停止该组，区分命令未启动和核验失败。
+
 ## 人工 smoke
 
 集中 smoke 使用同一安装产物，按以下顺序推进。前一阶段的硬性条件失败后不继续扩大矩阵，不修改现场 build；只记录脱敏错误类别并进入完整回滚。
