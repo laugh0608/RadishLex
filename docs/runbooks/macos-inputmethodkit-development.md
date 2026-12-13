@@ -94,7 +94,7 @@ R01B 固定使用授权 A（平台、合成数据操作与普通清理）和授�
 3. 当前批次的目标必须保持 absent；若原子基线后、复制前出现目标，立即取消本轮，不删除或覆盖。基线通过后才复制完整 bundle，并立即逐字节复核安装副本与冻结生成产物；仅未来已证明旧目标属于同一获准批次的重装，才可先完整移除再复制，不能用 `ditto` 或 Finder 叠加覆盖旧签名资源。
 4. 正式开发身份固定为 Bundle ID `org.radishlex.inputmethod.macos`、mode ID `org.radishlex.inputmethod.macos.Pinyin` 和 bundle 文件名 `RadishLexInputMethod.app`；同一身份只保留一个待扫描安装副本。
 5. macOS 26.5.1 已确认 TIS 会对失败的 Bundle ID/安装路径保留负缓存：旧 `org.radishlex.inputmethod` 与 `RadishLex.app` 在签名和 metadata 修正后仍不重新枚举，而相同产品二进制使用全新 ID 与路径可立即出现。开发与回滚不得继续复用旧身份或旧路径，也不得修改 TIS 私有数据库清缓存。
-6. 分别核对 LaunchServices 登记和 TIS 输入源。用公开的 `-[NSWorkspace URLsForApplicationsWithBundleIdentifier:]` 按 Bundle ID 查询。返回的 URL 只能证明有登记，实际副本的位置和身份还需核对。若构建目录、废纸篓、用户级或系统级副本有重复登记，先停止复制，确认哪些记录仍指向有效程序。注销登记或移出扫描路径需另行授权，遵守[归档停止线](../status/current.md#停止线)。TIS 归零不能排除重复登记，即时注册成功也不能替代 TIS source 枚举证据。
+6. 分别核对 LaunchServices 登记和 TIS 输入源。用公开的 `-[NSWorkspace URLsForApplicationsWithBundleIdentifier:]` 查看返回列表，用 `-[NSWorkspace URLForApplicationWithBundleIdentifier:]` 记录单项结果。复核时比较路径，不能只比较条数。单项结果不证明 TIS 选中或实际启动了该程序。若构建目录、废纸篓、用户级或系统级副本有重复登记，先停止复制。在获准范围内区分缺失路径与实际副本，用户归档只比对 URL。用冻结路径、签名和文件清单区分同一 build 的不同包。注销登记或移出扫描路径需另行授权，遵守[归档停止线](../status/current.md#停止线)。TIS 归零不能排除重复登记，即时注册成功也不能替代 TIS source 枚举证据。
 7. 对全新 Bundle ID/安装路径，用户级副本可能已被 TIS 解析却不进入当前登录会话的系统设置可添加目录。注销/重新登录只能是实现与验收矩阵冻结后、开发者主动安排的集中验收边界，不能作为逐 build 日常调试机制。若已取得注销授权，应保持签名、bundle 和路径不变，只执行一次；登录后先只读复核 TIS 与系统设置，不提前启用、选择、注册或重建。若当次不适合打断登录会话或登录后仍不出现，停止并按清理停止线回滚，不能连续更换 ID、路径或修改私有数据库。
 
 登录后先用 TIS 查询或系统设置确认目标 source 确实存在。若第一阶段授权已明确覆盖添加、用户手动选择和 smoke，可在只读复核通过后继续；否则停在动作前重新取得授权。不要直接修改 `com.apple.HIToolbox` defaults，不把自注册逻辑放进输入法进程。
