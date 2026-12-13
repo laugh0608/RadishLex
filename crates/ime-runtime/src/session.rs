@@ -15,7 +15,7 @@ use radishlex_ime_userdb::{
 
 use crate::{LearningContext, PersonalizationPolicy, RuntimeError, RuntimeResult};
 
-const RECALL_PAGE_SIZE: usize = 5;
+const RECALL_ENGINE_PAGE_SIZE: usize = 5;
 static NEXT_SELECTION_ID: AtomicU64 = AtomicU64::new(1);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -93,7 +93,8 @@ impl RuntimeSnapshot {
     }
 
     fn append_recalled_term(&mut self, term: UserTerm) {
-        self.candidates.truncate(RECALL_PAGE_SIZE - 1);
+        // Rime advances by a full engine page. Dropping its last item here
+        // would make that choice unreachable even after paging.
         let mut candidate = Candidate::new(&term.text).with_source(CandidateSource::UserDictionary);
         if let Some(reading) = &term.reading {
             candidate = candidate.with_reading(reading);
@@ -287,7 +288,7 @@ impl<E: Engine> PersonalizedInputSession<E> {
         let recall_eligible = if self.recall_enabled
             && policy == PersonalizationPolicy::ReadWrite
             && self.pending_selection.is_none()
-            && state.candidates().len() <= RECALL_PAGE_SIZE
+            && state.candidates().len() <= RECALL_ENGINE_PAGE_SIZE
             && !state.composition().is_empty()
         {
             let Ok(eligible) = self

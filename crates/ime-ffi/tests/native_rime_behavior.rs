@@ -9,6 +9,9 @@ use std::slice;
 use radishlex_ime_ffi::*;
 use radishlex_ime_userdb::{DictionaryTermRecord, TermSource, TermStatus, UserDb};
 
+#[path = "native_rime_behavior/recall_quality.rs"]
+mod recall_quality;
+
 struct RecallTestSession(*mut RadishLexSession);
 
 impl Drop for RecallTestSession {
@@ -20,6 +23,7 @@ impl Drop for RecallTestSession {
 #[test]
 #[ignore = "requires RADISHLEX_RIME_SHARED_DATA and a fresh RADISHLEX_RIME_USER_DATA"]
 fn rime_user_phrase_recall_is_first_page_and_snapshot_bound() {
+    const RECALL_INDEX: usize = 5;
     const CODE: &str = "shiqiqingma";
     const WORD: &str = "石栖青码";
     const READING: &str = "shi qi qing ma";
@@ -124,9 +128,10 @@ fn rime_user_phrase_recall_is_first_page_and_snapshot_bound() {
     let shown = snapshot();
     let shown_id = radishlex_snapshot_selection_id(shown);
     let page = unsafe { recall_test_page(shown, &mut error) };
-    assert_eq!(&page[..4], &base[..4]);
+    assert_eq!(page.len(), base.len() + 1);
+    assert_eq!(page[..RECALL_INDEX], base);
     assert_eq!(
-        page[4],
+        page[RECALL_INDEX],
         (
             WORD.to_owned(),
             usize::MAX,
@@ -134,7 +139,7 @@ fn rime_user_phrase_recall_is_first_page_and_snapshot_bound() {
         )
     );
     assert_eq!(
-        unsafe { candidate_identity(shown, 4, &mut error) }
+        unsafe { candidate_identity(shown, RECALL_INDEX, &mut error) }
             .1
             .as_deref(),
         Some(READING)
@@ -143,13 +148,15 @@ fn rime_user_phrase_recall_is_first_page_and_snapshot_bound() {
 
     let mut refused = ptr::null_mut();
     assert_eq!(
-        unsafe { radishlex_session_select_candidate(session, 4, &mut refused, ptr::null_mut()) },
+        unsafe {
+            radishlex_session_select_candidate(session, RECALL_INDEX, &mut refused, ptr::null_mut())
+        },
         RadishLexStatusCode::InvalidArgument
     );
     assert!(refused.is_null());
     let newer_id = current_id();
     assert_ne!(shown_id, newer_id);
-    unsafe { assert_recall_rejected(select(shown_id, 4)) };
+    unsafe { assert_recall_rejected(select(shown_id, RECALL_INDEX)) };
 
     let before_delete = current_id();
     manager.delete_term(CODE, WORD, Some(READING)).unwrap();
@@ -157,7 +164,7 @@ fn rime_user_phrase_recall_is_first_page_and_snapshot_bound() {
         .import_dictionary_records(&[word], "rev04-reimport")
         .unwrap();
     assert_eq!(import.skipped_deleted_terms, 1);
-    unsafe { assert_recall_rejected(select(before_delete, 4)) };
+    unsafe { assert_recall_rejected(select(before_delete, RECALL_INDEX)) };
     let deleted = snapshot();
     assert_eq!(unsafe { recall_test_page(deleted, &mut error) }, base);
     unsafe { radishlex_snapshot_free(deleted) };
@@ -166,9 +173,9 @@ fn rime_user_phrase_recall_is_first_page_and_snapshot_bound() {
     let before_restore = current_id();
     manager.delete_term(CODE, WORD, Some(READING)).unwrap();
     manager.restore_term(CODE, WORD, Some(READING)).unwrap();
-    unsafe { assert_recall_rejected(select(before_restore, 4)) };
+    unsafe { assert_recall_rejected(select(before_restore, RECALL_INDEX)) };
     let fresh_id = current_id();
-    let committed = select(fresh_id, 4);
+    let committed = select(fresh_id, RECALL_INDEX);
     unsafe {
         assert_eq!(radishlex_key_result_commit_present(committed), 1);
         assert_eq!(view_to_string(radishlex_key_result_commit(committed)), WORD);
@@ -178,7 +185,7 @@ fn rime_user_phrase_recall_is_first_page_and_snapshot_bound() {
         );
         assert!(result_preedit(committed).is_empty());
         radishlex_key_result_free(committed);
-        let replay = select(fresh_id, 4);
+        let replay = select(fresh_id, RECALL_INDEX);
         assert_eq!(radishlex_key_result_commit_present(replay), 0);
         radishlex_key_result_free(replay);
     }
@@ -197,7 +204,7 @@ fn rime_user_phrase_recall_is_first_page_and_snapshot_bound() {
         push_text(session, CODE, &mut error);
         let ordinary = current_id();
         set_learning_context(session, secure, private, known, &mut error);
-        unsafe { assert_recall_rejected(select(ordinary, 4)) };
+        unsafe { assert_recall_rejected(select(ordinary, RECALL_INDEX)) };
         set_learning_context(session, false, false, true, &mut error);
         let still_restricted = snapshot();
         assert_eq!(
@@ -238,7 +245,7 @@ fn rime_user_phrase_recall_is_first_page_and_snapshot_bound() {
     push_text(session, "shi", &mut error);
     let first = snapshot();
     assert_eq!(
-        unsafe { recall_test_page(first, &mut error) }[4].1,
+        unsafe { recall_test_page(first, &mut error) }[RECALL_INDEX].1,
         usize::MAX
     );
     unsafe {
@@ -249,7 +256,8 @@ fn rime_user_phrase_recall_is_first_page_and_snapshot_bound() {
         radishlex_key_result_free(second);
         let first_again = handle_named(session, RADISHLEX_NAMED_KEY_PAGE_UP, &mut error);
         assert_eq!(
-            recall_test_page(radishlex_key_result_snapshot(first_again), &mut error)[4].1,
+            recall_test_page(radishlex_key_result_snapshot(first_again), &mut error)[RECALL_INDEX]
+                .1,
             usize::MAX
         );
         radishlex_key_result_free(first_again);
@@ -830,7 +838,24 @@ fn set_learning_context(
     context_known: bool,
     error: &mut *mut RadishLexError,
 ) {
-    let context_kind = b"general";
+    set_context_kind(
+        session,
+        secure_input,
+        privacy_mode,
+        context_known,
+        b"general",
+        error,
+    );
+}
+
+fn set_context_kind(
+    session: *mut RadishLexSession,
+    secure_input: bool,
+    privacy_mode: bool,
+    context_known: bool,
+    context_kind: &[u8],
+    error: &mut *mut RadishLexError,
+) {
     let context = RadishLexLearningContext {
         version: RADISHLEX_LEARNING_CONTEXT_VERSION,
         secure_input: u8::from(secure_input),

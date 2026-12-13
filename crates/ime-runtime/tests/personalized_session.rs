@@ -91,6 +91,10 @@ impl TestEngine {
                     .with_reading("luobo")
                     .with_source(CandidateSource::Engine),
             ],
+            "full" => ["甲", "乙", "丙", "丁", "戊"]
+                .into_iter()
+                .map(|text| Candidate::new(text).with_source(CandidateSource::Engine))
+                .collect(),
             "bulk" => (0..50)
                 .map(|index| {
                     Candidate::new(format!("合成候选{index:02}"))
@@ -871,6 +875,53 @@ fn ranking_read_failure_falls_back_but_blocked_policy_does_not_read() {
         snapshot.personalization_status(),
         PersonalizationStatus::PolicyBlocked
     );
+}
+
+#[test]
+fn recall_preserves_all_five_ranked_engine_choices_and_their_indices() {
+    let temp = TempUserDb::new("full-page");
+    let mut db = UserDb::open(temp.path()).unwrap();
+    db.add_term("full", "合成词", None, TermSource::ManualAdd)
+        .unwrap();
+    db.record_selection(SelectionEventDraft::new("seed", "full", "戊", 4, 5))
+        .unwrap();
+    let mut engine = TestEngine::immediate();
+    engine.recall_supported = true;
+    let mut session = PersonalizedInputSession::open(engine, temp.path(), "full-page").unwrap();
+    type_input(&mut session, "full");
+    let ranked = session.snapshot().unwrap();
+    assert_eq!(ranked.candidates().len(), 5);
+    assert_ne!(ranked.candidates()[4].engine_index(), 4);
+    session.reset().unwrap();
+
+    let mut session = session.with_user_phrase_recall();
+    session.set_learning_context(LearningContext::default());
+    type_input(&mut session, "full");
+    let shown = session.snapshot().unwrap();
+    assert_eq!(shown.candidates().len(), 6);
+    for (original, current) in ranked.candidates().iter().zip(shown.candidates()) {
+        assert_eq!(current.candidate(), original.candidate());
+        assert_eq!(current.display_index(), original.display_index());
+        assert_eq!(current.engine_index(), original.engine_index());
+    }
+    let sixth = &shown.candidates()[5];
+    assert_eq!(sixth.display_index(), 5);
+    assert_eq!(sixth.engine_index(), usize::MAX);
+    assert_eq!(sixth.candidate().text(), "合成词");
+
+    let fifth = &ranked.candidates()[4];
+    let selected = session
+        .select_candidate_from_snapshot(shown.selection_id(), 4)
+        .unwrap();
+    let commit = selected.outcome().commit().unwrap();
+    assert_eq!(commit.text(), fifth.candidate().text());
+    assert_eq!(
+        commit.source(),
+        &CommitSource::Candidate {
+            index: fifth.engine_index()
+        }
+    );
+    assert_eq!(db.selection_event_count().unwrap(), 2);
 }
 
 #[test]

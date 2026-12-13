@@ -210,6 +210,8 @@ native_user_data="$(mktemp -d "${TMPDIR:-/tmp}/radishlex-macos-imk-native.XXXXXX
 trap 'rm -rf "${native_user_data}"' EXIT
 (
   cd "${repo_root}"
+  # Keep native diagnostics inside the same disposable test scope.
+  export TMPDIR="${native_user_data}"
   env \
     RIME_INCLUDE_DIR="${RIME_INCLUDE_DIR}" \
     RIME_LIB_DIR="${RIME_LIB_DIR}" \
@@ -219,6 +221,31 @@ trap 'rm -rf "${native_user_data}"' EXIT
     RADISHLEX_EXPECTED_CANDIDATE_PAGE_SIZE=5 \
     cargo test -p radishlex-ime-ffi --features native-rime \
       --test native_rime_behavior -- --ignored
+
+  # Exercise the actual bundled library through the controller, with an
+  # isolated client and no system input source, preferences or event injection.
+  fixture="${native_user_data}/controller"
+  mkdir -m 700 "${fixture}" "${fixture}/Rime"
+  cargo run --quiet --locked -p radishlex-ime-cli -- dict add \
+    --db "${fixture}/test.sqlite3" --input shi --text 室 >/dev/null
+  export CLANG_MODULE_CACHE_PATH="${repo_root}/target/macos-imk/clang-module-cache"
+  clang -fobjc-arc -fmodules -Wall -Wextra -Werror \
+    -mmacosx-version-min="${minimum_macos}" -DRADISHLEX_CONTRACT_SMOKE=1 \
+    -I"${platform_dir}/Sources" -I"${platform_dir}/Tests" \
+    -I"${repo_root}/crates/ime-ffi/include" \
+    "${platform_dir}/Sources/RadishLexBridge.m" \
+    "${platform_dir}/Sources/RadishLexCandidatePanel.m" \
+    "${platform_dir}/Sources/RadishLexLearningContext.m" \
+    "${platform_dir}/Sources/RadishLexRuntime.m" \
+    "${platform_dir}/Sources/RadishLexInputController.m" \
+    "${platform_dir}/Tests/input_context_contract.m" \
+    -L"${contents}/Frameworks" -lradishlex_ime_ffi \
+    -Wl,-rpath,"${contents}/Frameworks" \
+    -framework AppKit -framework Carbon -framework InputMethodKit \
+    -o "${fixture}/controller-contract"
+  "${fixture}/controller-contract" --native-recall "${resources}/RimeData" "${fixture}"
+  cargo run --quiet --locked -p radishlex-ime-cli -- learn status \
+    --db "${fixture}/test.sqlite3" | grep -Fx '  selection_events: 5'
 )
 
 echo "Native macOS InputMethodKit bundle checks passed without installation."
