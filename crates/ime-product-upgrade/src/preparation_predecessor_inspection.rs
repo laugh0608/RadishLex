@@ -9,6 +9,7 @@ impl PreparationJournalStore {
         &self,
         hasher: &impl PreparationHasher,
     ) -> Result<(Option<UpgradeReceipt>, Option<LifecycleReleaseReceipt>)> {
+        let _directory = self.store.observe_directory()?;
         let guard = self.store.inspection_guard_identity()?;
         let before = maintenance_inspection::inspection_stamp(self, hasher)?;
         let observe = || self.inspect_new_predecessor(hasher);

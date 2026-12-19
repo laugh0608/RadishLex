@@ -2,6 +2,8 @@
 //! responsible for validating the source entry and syncing both directories.
 #![cfg(unix)]
 
+pub mod guard;
+
 use std::ffi::CString;
 use std::fs::{File, OpenOptions};
 use std::io;

@@ -410,3 +410,71 @@ fn guard_survives_same_root_history_growth_but_not_foreign_or_replaced_directori
         UpgradeFilesystemErrorCode::IdentityChanged
     );
 }
+
+#[cfg(target_os = "macos")]
+#[test]
+fn upgrade_directory_exclusion_covers_journal_and_gate_without_socket() {
+    let fixture = TestDataRoot::new();
+    let store = UpgradeReceiptStore::open(fixture.verified()).unwrap();
+    let journal = PreparationJournalStore::open_existing(fixture.verified()).unwrap();
+    let guard = journal.acquire_guard().unwrap();
+    fs::remove_file(store.guard_path()).unwrap();
+    assert_eq!(
+        store.verify_process_guard(&guard).unwrap_err().code(),
+        UpgradeFilesystemErrorCode::IdentityChanged
+    );
+    assert_eq!(
+        store.acquire_guard().unwrap_err().code(),
+        UpgradeFilesystemErrorCode::OperationAlreadyActive
+    );
+    assert_eq!(
+        store.load_for_recovery_inspection().unwrap_err().code(),
+        UpgradeFilesystemErrorCode::OperationAlreadyActive
+    );
+    assert_eq!(
+        inspect_startup_gate(&fixture.data_root, fixture.owner_id).error_code(),
+        StartupGateErrorCode::ActiveGuard
+    );
+    assert!(!store.guard_path().exists());
+    drop(guard);
+    assert!(inspect_startup_gate(&fixture.data_root, fixture.owner_id).is_allowed());
+    let held = store.acquire_guard().unwrap();
+    assert_eq!(
+        journal.acquire_guard().unwrap_err(),
+        PreparationJournalError::Filesystem(UpgradeFilesystemErrorCode::OperationAlreadyActive)
+    );
+    drop(held);
+}
+
+#[test]
+fn upgrade_v1_device_drift_stops_before_staging_or_source_inspection() {
+    let fixture = TestDataRoot::new();
+    let store = UpgradeReceiptStore::open(fixture.verified()).unwrap();
+    let original = receipt(&fixture.verified());
+    let mut old_root = fixture.verified();
+    old_root.identity.device_id += 1;
+    let bytes = receipt(&old_root).encode().unwrap();
+    let mut file = OpenOptions::new()
+        .mode(0o600)
+        .write(true)
+        .create_new(true)
+        .open(store.receipt_path())
+        .unwrap();
+    file.write_all(&bytes).unwrap();
+    drop(file);
+    assert_eq!(
+        inspect_startup_gate(&fixture.data_root, fixture.owner_id).error_code(),
+        StartupGateErrorCode::IdentityChanged
+    );
+    assert_eq!(
+        store.load_for_recovery_inspection().unwrap_err().code(),
+        UpgradeFilesystemErrorCode::IdentityChanged
+    );
+    let guard = store.acquire_guard().unwrap();
+    assert_eq!(
+        store.persist(&guard, &original).unwrap_err().code(),
+        UpgradeFilesystemErrorCode::IdentityChanged
+    );
+    assert!(!store.staged_receipt_path().exists());
+    assert_eq!(fs::read(store.receipt_path()).unwrap(), bytes);
+}

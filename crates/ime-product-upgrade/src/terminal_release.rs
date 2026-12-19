@@ -175,6 +175,7 @@ impl TerminalReleaseStore {
         if !valid_id(operation) {
             return Err(Error::EvidenceChanged);
         }
+        let _directory = self.journal.store.observe_directory()?;
         let guard = self.journal.store.inspection_guard_identity()?;
         let history = self.journal.store.root.path.join(HISTORY).join(operation);
         let path = self.unique_location(&self.active(RELEASE), &history.join(RELEASE))?;

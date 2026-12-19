@@ -1,8 +1,12 @@
+use radishlex_ime_exclusive_rename::guard::{
+    inspect_socket, DirectoryIdentity, GuardError, GuardSocket, SocketIdentity,
+};
 use std::fmt;
 use std::fs::{self, DirBuilder, File, Metadata, OpenOptions};
 use std::io::{ErrorKind, Read, Write};
 use std::os::unix::fs::{DirBuilderExt, FileTypeExt, MetadataExt, OpenOptionsExt, PermissionsExt};
-use std::os::unix::net::{UnixListener, UnixStream};
+#[cfg(test)]
+use std::os::unix::net::UnixListener;
 use std::path::{Component, Path, PathBuf};
 
 use crate::{
@@ -205,85 +209,60 @@ impl InstallReceiptStore {
     pub fn load_for_recovery_inspection(
         &self,
     ) -> Result<Option<InstallReceipt>, InstallFilesystemError> {
-        self.revalidate()?;
+        let _directory = self.observe_directory()?;
         self.validate_known_entries()?;
         if path_exists(&self.staged_receipt_path())? {
             return Err(error(InstallFilesystemErrorCode::InterruptedReceiptWrite));
         }
-        if path_exists(&self.guard_path())? {
-            let before = fs::symlink_metadata(self.guard_path())
-                .map_err(|_| error(InstallFilesystemErrorCode::IdentityChanged))?;
-            verify_private_socket(&before, self.root.expected_owner_id)?;
-            match UnixStream::connect(self.guard_path()) {
-                Err(io) if io.kind() == ErrorKind::ConnectionRefused => {}
-                _ => return Err(error(InstallFilesystemErrorCode::OperationAlreadyActive)),
-            }
-            let after = fs::symlink_metadata(self.guard_path())
-                .map_err(|_| error(InstallFilesystemErrorCode::IdentityChanged))?;
-            verify_private_socket(&after, self.root.expected_owner_id)?;
-            if FileIdentity::from_metadata(&before) != FileIdentity::from_metadata(&after) {
-                return Err(error(InstallFilesystemErrorCode::IdentityChanged));
-            }
+        let guard = self.inspection_guard_identity()?;
+        let receipt = self.load_current_internal()?.map(|(r, _, _)| r);
+        if self.inspection_guard_identity()? != guard {
+            return Err(error(InstallFilesystemErrorCode::IdentityChanged));
         }
-        self.load_current_internal()
-            .map(|current| current.map(|(receipt, _, _)| receipt))
+        Ok(receipt)
+    }
+
+    fn inspection_guard_identity(&self) -> Result<Option<SocketIdentity>, InstallFilesystemError> {
+        self.revalidate()?;
+        inspect_socket(&self.guard_socket_path, self.root.expected_owner_id).map_err(guard_error)
     }
 
     pub fn acquire_guard(&self) -> Result<InstallProcessGuard, InstallFilesystemError> {
         self.revalidate()?;
         self.validate_known_entries()?;
-        let socket_path = self.guard_path();
-        let listener = match UnixListener::bind(&socket_path) {
-            Ok(listener) => listener,
-            Err(io_error) if io_error.kind() == ErrorKind::AddrInUse => {
-                let metadata = fs::symlink_metadata(&socket_path)
-                    .map_err(|_| error(InstallFilesystemErrorCode::IdentityChanged))?;
-                verify_private_socket(&metadata, self.root.expected_owner_id)?;
-                match UnixStream::connect(&socket_path) {
-                    Ok(_) => {
-                        return Err(error(InstallFilesystemErrorCode::OperationAlreadyActive));
-                    }
-                    Err(connect_error) if connect_error.kind() == ErrorKind::ConnectionRefused => {}
-                    Err(_) => {
-                        return Err(error(InstallFilesystemErrorCode::OperationAlreadyActive));
-                    }
-                }
-                self.remove_stale_guard(&socket_path)?;
-                UnixListener::bind(&socket_path).map_err(|bind_error| {
-                    if bind_error.kind() == ErrorKind::AddrInUse {
-                        error(InstallFilesystemErrorCode::OperationAlreadyActive)
-                    } else {
-                        error(InstallFilesystemErrorCode::Io)
-                    }
-                })?
-            }
-            Err(_) => return Err(error(InstallFilesystemErrorCode::Io)),
-        };
-        let initial = fs::symlink_metadata(&socket_path)
-            .map_err(|_| error(InstallFilesystemErrorCode::IdentityChanged))?;
-        if !initial.file_type().is_socket() || initial.uid() != self.root.expected_owner_id {
-            return Err(error(InstallFilesystemErrorCode::IdentityChanged));
-        }
-        let initial_identity = FileIdentity::from_metadata(&initial);
-        if fs::set_permissions(&socket_path, fs::Permissions::from_mode(0o600)).is_err() {
-            remove_socket_if_identity(&socket_path, initial_identity);
-            return Err(error(InstallFilesystemErrorCode::Io));
-        }
-        let metadata = fs::symlink_metadata(&socket_path).map_err(|_| {
-            remove_socket_if_identity(&socket_path, initial_identity);
-            error(InstallFilesystemErrorCode::IdentityChanged)
-        })?;
-        verify_private_socket(&metadata, self.root.expected_owner_id)?;
+        let socket = self
+            .state_directory_identity
+            .acquire(&self.state_directory, &self.guard_socket_path)
+            .map_err(guard_error)?;
+        self.revalidate()?;
+        socket.revalidate().map_err(guard_error)?;
         Ok(InstallProcessGuard {
-            _listener: listener,
-            socket_path,
-            socket_identity: FileIdentity::from_metadata(&metadata),
+            socket,
             root_identity: self.root.identity.clone(),
             state_directory_identity: self.state_directory_identity,
         })
     }
 
+    fn observe_directory(&self) -> Result<File, InstallFilesystemError> {
+        let directory = self
+            .state_directory_identity
+            .observe(&self.state_directory)
+            .map_err(guard_error)?;
+        self.revalidate()?;
+        Ok(directory)
+    }
+
     pub fn load(&self) -> Result<Option<InstallReceipt>, InstallFilesystemError> {
+        let _directory = self.observe_directory()?;
+        self.load_uncontended()
+            .map(|current| current.map(|(receipt, _, _)| receipt))
+    }
+
+    /// The caller holds the shared directory descriptor. Legacy writers
+    /// only publish a socket, so check it without connecting.
+    fn load_uncontended(
+        &self,
+    ) -> Result<Option<(InstallReceipt, Vec<u8>, FileIdentity)>, InstallFilesystemError> {
         self.revalidate()?;
         self.validate_known_entries()?;
         if path_exists(&self.staged_receipt_path())? {
@@ -296,7 +275,6 @@ impl InstallReceiptStore {
             return Err(error(InstallFilesystemErrorCode::OperationAlreadyActive));
         }
         self.load_current_internal()
-            .map(|current| current.map(|(receipt, _, _)| receipt))
     }
 
     pub fn load_guarded(
@@ -468,13 +446,6 @@ impl InstallReceiptStore {
         Ok(Some((receipt, bytes, identity)))
     }
 
-    fn remove_stale_guard(&self, socket_path: &Path) -> Result<(), InstallFilesystemError> {
-        let metadata = fs::symlink_metadata(socket_path)
-            .map_err(|_| error(InstallFilesystemErrorCode::IdentityChanged))?;
-        verify_private_socket(&metadata, self.root.expected_owner_id)?;
-        fs::remove_file(socket_path).map_err(|_| error(InstallFilesystemErrorCode::Io))
-    }
-
     fn receipt_path(&self) -> PathBuf {
         self.state_directory.join(RECEIPT_FILE_NAME)
     }
@@ -489,9 +460,7 @@ impl InstallReceiptStore {
 }
 
 pub struct InstallProcessGuard {
-    _listener: UnixListener,
-    socket_path: PathBuf,
-    socket_identity: FileIdentity,
+    socket: GuardSocket,
     root_identity: InstallRootIdentity,
     state_directory_identity: DirectoryIdentity,
 }
@@ -500,7 +469,6 @@ impl fmt::Debug for InstallProcessGuard {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
             .debug_struct("InstallProcessGuard")
-            .field("socket_identity", &self.socket_identity)
             .field("root_identity", &self.root_identity)
             .field("state_directory_identity", &self.state_directory_identity)
             .finish()
@@ -511,32 +479,20 @@ impl InstallProcessGuard {
     fn belongs_to(&self, store: &InstallReceiptStore) -> bool {
         self.root_identity == store.root.identity
             && self.state_directory_identity == store.state_directory_identity
-            && self.socket_path == store.guard_path()
+            && self.socket.path() == store.guard_socket_path
     }
 
     fn revalidate(&self) -> Result<(), InstallFilesystemError> {
-        let metadata = fs::symlink_metadata(&self.socket_path)
-            .map_err(|_| error(InstallFilesystemErrorCode::IdentityChanged))?;
-        if self.socket_identity != FileIdentity::from_metadata(&metadata)
-            || !metadata.file_type().is_socket()
-        {
-            return Err(error(InstallFilesystemErrorCode::IdentityChanged));
-        }
-        Ok(())
+        self.socket.revalidate().map_err(guard_error)
     }
 }
 
-impl Drop for InstallProcessGuard {
-    fn drop(&mut self) {
-        let Ok(metadata) = fs::symlink_metadata(&self.socket_path) else {
-            return;
-        };
-        if metadata.file_type().is_socket()
-            && FileIdentity::from_metadata(&metadata) == self.socket_identity
-        {
-            let _ = fs::remove_file(&self.socket_path);
-        }
-    }
+fn guard_error(e: GuardError) -> InstallFilesystemError {
+    error(match e {
+        GuardError::Changed => InstallFilesystemErrorCode::IdentityChanged,
+        GuardError::Busy => InstallFilesystemErrorCode::OperationAlreadyActive,
+        GuardError::Io => InstallFilesystemErrorCode::Io,
+    })
 }
 
 pub fn inspect_install_startup_gate(
@@ -610,18 +566,18 @@ where
         state_directory,
         state_directory_identity: DirectoryIdentity::from_metadata(&state_metadata),
     };
-    if let Err(error) = store
-        .revalidate()
-        .and_then(|_| store.validate_known_entries())
-    {
-        return failed(map_startup_error(error.code()));
-    }
-    match path_exists(&store.staged_receipt_path()) {
-        Ok(true) => return failed(InstallStartupGateErrorCode::InterruptedReceipt),
-        Ok(false) => {}
-        Err(_) => return failed(InstallStartupGateErrorCode::Io),
-    }
-    match store.load_current_internal() {
+    let _directory = match store.observe_directory() {
+        Ok(file) => file,
+        Err(e) if e.code() == InstallFilesystemErrorCode::OperationAlreadyActive => {
+            return InstallStartupGateResult {
+                decision: InstallStartupGateDecision::BlockedInstallInProgress,
+                error_code: InstallStartupGateErrorCode::ActiveGuard,
+                receipt_state: None,
+            };
+        }
+        Err(e) => return failed(map_startup_error(e.code())),
+    };
+    match store.load_uncontended() {
         Ok(None) => allowed(InstallStartupGateDecision::AllowedNoInstallState, None),
         Ok(Some((receipt, _, _))) if !receipt.state().is_terminal() => InstallStartupGateResult {
             decision: InstallStartupGateDecision::BlockedInstallInProgress,
@@ -638,10 +594,20 @@ where
                 receipt_state: Some(receipt.state()),
             }
         }
-        Ok(Some((receipt, _, _))) => match running_identity() {
-            Some(running) => evaluate_install_startup_receipt(&receipt, &running),
-            None => failed(InstallStartupGateErrorCode::ProgramIdentityChanged),
-        },
+        Ok(Some(observed)) => {
+            let Some(running) = running_identity() else {
+                return failed(InstallStartupGateErrorCode::ProgramIdentityChanged);
+            };
+            // The identity callback can outlive an observation. Recheck the
+            // exact receipt object, including its bytes, under the same lock.
+            match store.load_uncontended() {
+                Ok(Some(current)) if current == observed => {
+                    evaluate_install_startup_receipt(&current.0, &running)
+                }
+                Ok(_) => failed(InstallStartupGateErrorCode::RootIdentityChanged),
+                Err(e) => failed(map_startup_error(e.code())),
+            }
+        }
         Err(error) => failed(map_startup_error(error.code())),
     }
 }
@@ -673,43 +639,14 @@ pub fn inspect_install_status(
         Ok(path) => path,
         Err(_) => return failed_status(InstallStartupGateErrorCode::UnsafeStateDirectory),
     };
-    match fs::symlink_metadata(&guard_path) {
-        Ok(metadata) => {
-            if verify_private_socket(&metadata, expected_owner_id).is_err() {
-                return failed_status(InstallStartupGateErrorCode::RootIdentityChanged);
-            }
-            match UnixStream::connect(&guard_path) {
-                Ok(_) => {
-                    return InstallStatusResult {
-                        decision: InstallStatusDecision::OperationInProgress,
-                        error_code: InstallStartupGateErrorCode::ActiveGuard,
-                        operation_kind: None,
-                        receipt_state: None,
-                        failure_code: None,
-                        manual_recovery_required: false,
-                    };
-                }
-                Err(connect_error) if connect_error.kind() == ErrorKind::ConnectionRefused => {}
-                Err(_) => {
-                    return InstallStatusResult {
-                        decision: InstallStatusDecision::OperationInProgress,
-                        error_code: InstallStartupGateErrorCode::ActiveGuard,
-                        operation_kind: None,
-                        receipt_state: None,
-                        failure_code: None,
-                        manual_recovery_required: false,
-                    };
-                }
-            }
-        }
-        Err(io_error) if io_error.kind() == ErrorKind::NotFound => {}
-        Err(_) => return failed_status(InstallStartupGateErrorCode::Io),
-    }
-
     let state_directory = data_root.join(STATE_DIRECTORY_NAME);
     let state_metadata = match fs::symlink_metadata(&state_directory) {
         Err(io_error) if io_error.kind() == ErrorKind::NotFound => {
-            return ready_status(InstallStatusDecision::ReadyNoInstallState);
+            return match inspect_socket(&guard_path, expected_owner_id) {
+                Ok(_) => ready_status(InstallStatusDecision::ReadyNoInstallState),
+                Err(GuardError::Busy) => active_status(),
+                Err(e) => failed_status(map_startup_error(guard_error(e).code())),
+            };
         }
         Err(_) => return failed_status(InstallStartupGateErrorCode::Io),
         Ok(metadata) => metadata,
@@ -723,20 +660,10 @@ pub fn inspect_install_status(
         state_directory,
         state_directory_identity: DirectoryIdentity::from_metadata(&state_metadata),
     };
-    if let Err(error) = store
-        .revalidate()
-        .and_then(|_| store.validate_known_entries())
-    {
-        return failed_status(map_startup_error(error.code()));
-    }
-    match path_exists(&store.staged_receipt_path()) {
-        Ok(true) => return failed_status(InstallStartupGateErrorCode::InterruptedReceipt),
-        Ok(false) => {}
-        Err(_) => return failed_status(InstallStartupGateErrorCode::Io),
-    }
-    match store.load_current_internal() {
+    match store.load_for_recovery_inspection() {
+        Err(e) if e.code() == InstallFilesystemErrorCode::OperationAlreadyActive => active_status(),
         Ok(None) => ready_status(InstallStatusDecision::ReadyNoInstallState),
-        Ok(Some((receipt, _, _))) => InstallStatusResult {
+        Ok(Some(receipt)) => InstallStatusResult {
             decision: if receipt.state().is_terminal() {
                 InstallStatusDecision::TerminalReceipt
             } else {
@@ -753,6 +680,17 @@ pub fn inspect_install_status(
             manual_recovery_required: receipt.manual_recovery_required(),
         },
         Err(error) => failed_status(map_startup_error(error.code())),
+    }
+}
+
+const fn active_status() -> InstallStatusResult {
+    InstallStatusResult {
+        decision: InstallStatusDecision::OperationInProgress,
+        error_code: InstallStartupGateErrorCode::ActiveGuard,
+        operation_kind: None,
+        receipt_state: None,
+        failure_code: None,
+        manual_recovery_required: false,
     }
 }
 
@@ -775,25 +713,6 @@ const fn failed_status(error_code: InstallStartupGateErrorCode) -> InstallStatus
         receipt_state: None,
         failure_code: None,
         manual_recovery_required: false,
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct DirectoryIdentity {
-    device_id: u64,
-    inode: u64,
-    owner_id: u32,
-    mode: u32,
-}
-
-impl DirectoryIdentity {
-    fn from_metadata(metadata: &Metadata) -> Self {
-        Self {
-            device_id: metadata.dev(),
-            inode: metadata.ino(),
-            owner_id: metadata.uid(),
-            mode: metadata.mode() & 0o7777,
-        }
     }
 }
 
@@ -878,6 +797,7 @@ fn verify_private_socket(
     if !metadata.file_type().is_socket()
         || metadata.uid() != expected_owner_id
         || metadata.mode() & 0o7777 != 0o600
+        || metadata.nlink() != 1
     {
         return Err(error(InstallFilesystemErrorCode::IdentityChanged));
     }
@@ -991,15 +911,6 @@ fn map_startup_error(code: InstallFilesystemErrorCode) -> InstallStartupGateErro
             InstallStartupGateErrorCode::RootIdentityChanged
         }
         InstallFilesystemErrorCode::Io => InstallStartupGateErrorCode::Io,
-    }
-}
-
-fn remove_socket_if_identity(path: &Path, expected: FileIdentity) {
-    let Ok(metadata) = fs::symlink_metadata(path) else {
-        return;
-    };
-    if metadata.file_type().is_socket() && FileIdentity::from_metadata(&metadata) == expected {
-        let _ = fs::remove_file(path);
     }
 }
 

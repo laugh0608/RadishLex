@@ -523,3 +523,134 @@ fn store_replaces_a_terminal_receipt_only_with_its_chained_operation() {
     drop(guard);
     assert_eq!(store.load().expect("load"), Some(next));
 }
+
+#[cfg(target_os = "macos")]
+#[test]
+fn install_directory_exclusion_survives_socket_loss_and_spans_startup_observation() {
+    let fixture = Fixture::new(true);
+    let store = fixture.store();
+    let mut record = first_install_receipt(&store);
+    let target = running(record.target_product().unwrap(), ProgramComponent::Manager);
+    let guard = store.acquire_guard().unwrap();
+    store.persist(&guard, &record).unwrap();
+    complete_first_install(&store, &guard, &mut record);
+    fs::remove_file(store.guard_path()).unwrap();
+    assert_eq!(
+        store.verify_guard(&guard).unwrap_err().code(),
+        InstallFilesystemErrorCode::IdentityChanged
+    );
+    assert_eq!(
+        store.acquire_guard().unwrap_err().code(),
+        InstallFilesystemErrorCode::OperationAlreadyActive
+    );
+    assert_eq!(
+        store.load_for_recovery_inspection().unwrap_err().code(),
+        InstallFilesystemErrorCode::OperationAlreadyActive
+    );
+    assert_eq!(
+        inspect_install_status(&fixture.data_root, fixture.owner_id).error_code(),
+        InstallStartupGateErrorCode::ActiveGuard
+    );
+    assert_eq!(
+        inspect_install_startup_gate_with(&fixture.data_root, fixture.owner_id, || panic!(
+            "blocked before callback"
+        ))
+        .error_code(),
+        InstallStartupGateErrorCode::ActiveGuard
+    );
+    assert!(!store.guard_path().exists());
+    drop(guard);
+    assert!(
+        inspect_install_startup_gate_with(&fixture.data_root, fixture.owner_id, || {
+            assert_eq!(
+                store.acquire_guard().unwrap_err().code(),
+                InstallFilesystemErrorCode::OperationAlreadyActive
+            );
+            Some(target)
+        })
+        .is_allowed()
+    );
+    drop(store.acquire_guard().unwrap());
+}
+
+#[test]
+fn install_v1_device_drift_cannot_rebind_a_terminal_receipt() {
+    let fixture = Fixture::new(true);
+    let store = fixture.store();
+    let mut record = first_install_receipt(&store);
+    let guard = store.acquire_guard().unwrap();
+    store.persist(&guard, &record).unwrap();
+    complete_first_install(&store, &guard, &mut record);
+    drop(guard);
+    let mut drifted = record.clone();
+    drifted.root_identity.device_id += 1;
+    let bytes = drifted.encode().unwrap();
+    fs::write(store.receipt_path(), &bytes).unwrap();
+    assert_eq!(
+        inspect_install_startup_gate_with(&fixture.data_root, fixture.owner_id, || panic!(
+            "wrong device"
+        ))
+        .error_code(),
+        InstallStartupGateErrorCode::RootIdentityChanged
+    );
+    assert_eq!(
+        inspect_install_status(&fixture.data_root, fixture.owner_id).error_code(),
+        InstallStartupGateErrorCode::RootIdentityChanged
+    );
+    assert_eq!(
+        store.load_for_recovery_inspection().unwrap_err().code(),
+        InstallFilesystemErrorCode::IdentityChanged
+    );
+    let guard = store.acquire_guard().unwrap();
+    assert_eq!(
+        store.persist(&guard, &record).unwrap_err().code(),
+        InstallFilesystemErrorCode::IdentityChanged
+    );
+    assert!(!store.staged_receipt_path().exists());
+    assert_eq!(fs::read(store.receipt_path()).unwrap(), bytes);
+}
+
+#[test]
+fn startup_observation_rechecks_legacy_socket_and_exact_receipt_after_callback() {
+    for legacy_socket in [true, false] {
+        let fixture = Fixture::new(true);
+        let store = fixture.store();
+        let mut record = first_install_receipt(&store);
+        let guard = store.acquire_guard().unwrap();
+        store.persist(&guard, &record).unwrap();
+        complete_first_install(&store, &guard, &mut record);
+        drop(guard);
+        let result =
+            inspect_install_startup_gate_with(&fixture.data_root, fixture.owner_id, || {
+                if legacy_socket {
+                    drop(UnixListener::bind(store.guard_path()).unwrap());
+                    fs::set_permissions(store.guard_path(), fs::Permissions::from_mode(0o600))
+                        .unwrap();
+                } else {
+                    fs::rename(
+                        store.receipt_path(),
+                        fixture.container.join("saved-receipt"),
+                    )
+                    .unwrap();
+                    write_private(&store.receipt_path(), &record.encode().unwrap());
+                }
+                Some(running(
+                    record.target_product().unwrap(),
+                    ProgramComponent::Manager,
+                ))
+            });
+        assert!(!result.is_allowed());
+        if legacy_socket {
+            assert_eq!(
+                result.error_code(),
+                InstallStartupGateErrorCode::ActiveGuard
+            );
+            fs::remove_file(store.guard_path()).unwrap();
+        } else {
+            assert_eq!(
+                result.error_code(),
+                InstallStartupGateErrorCode::RootIdentityChanged
+            );
+        }
+    }
+}

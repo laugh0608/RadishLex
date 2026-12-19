@@ -1,8 +1,12 @@
+use radishlex_ime_exclusive_rename::guard::{
+    inspect_socket, DirectoryIdentity, GuardError, GuardSocket, SocketIdentity,
+};
 use std::fmt;
 use std::fs::{self, DirBuilder, File, Metadata, OpenOptions};
 use std::io::{ErrorKind, Read, Write};
 use std::os::unix::fs::{DirBuilderExt, FileTypeExt, MetadataExt, OpenOptionsExt, PermissionsExt};
-use std::os::unix::net::{UnixListener, UnixStream};
+#[cfg(test)]
+use std::os::unix::net::UnixListener;
 use std::path::{Component, Path, PathBuf};
 
 use crate::{
@@ -216,6 +220,9 @@ impl UpgradeReceiptStore {
                 .map_err(|_| error(UpgradeFilesystemErrorCode::IdentityChanged))?;
             verify_private_directory(&root_metadata, root.expected_owner_id, 0o700)
                 .map_err(|_| error(UpgradeFilesystemErrorCode::IdentityChanged))?;
+            if !artifact_matches_metadata(&root.identity, &root_metadata) {
+                return Err(error(UpgradeFilesystemErrorCode::IdentityChanged));
+            }
             root.identity = directory_artifact(UpgradeArtifactSlot::DataRoot, &root_metadata)
                 .map_err(|_| error(UpgradeFilesystemErrorCode::IdentityChanged))?;
         }
@@ -326,7 +333,7 @@ impl UpgradeReceiptStore {
     pub fn load_for_recovery_inspection(
         &self,
     ) -> Result<Option<UpgradeReceipt>, UpgradeFilesystemError> {
-        self.revalidate()?;
+        let _directory = self.observe_directory()?;
         self.validate_known_entries()?;
         if path_exists(&self.staged_receipt_path())? {
             return Err(error(UpgradeFilesystemErrorCode::InterruptedReceiptWrite));
@@ -344,26 +351,9 @@ impl UpgradeReceiptStore {
     }
 
     // Observation only: never binds, removes or adopts a guard socket.
-    fn inspection_guard_identity(&self) -> Result<Option<FileIdentity>, UpgradeFilesystemError> {
+    fn inspection_guard_identity(&self) -> Result<Option<SocketIdentity>, UpgradeFilesystemError> {
         self.revalidate()?;
-        if !path_exists(&self.guard_path())? {
-            return Ok(None);
-        }
-        let before = fs::symlink_metadata(self.guard_path())
-            .map_err(|_| error(UpgradeFilesystemErrorCode::IdentityChanged))?;
-        verify_private_socket(&before, self.root.expected_owner_id)?;
-        match UnixStream::connect(self.guard_path()) {
-            Err(io) if io.kind() == ErrorKind::ConnectionRefused => {}
-            _ => return Err(error(UpgradeFilesystemErrorCode::OperationAlreadyActive)),
-        }
-        let after = fs::symlink_metadata(self.guard_path())
-            .map_err(|_| error(UpgradeFilesystemErrorCode::IdentityChanged))?;
-        verify_private_socket(&after, self.root.expected_owner_id)?;
-        let identity = FileIdentity::from_metadata(&before);
-        if identity != FileIdentity::from_metadata(&after) {
-            return Err(error(UpgradeFilesystemErrorCode::IdentityChanged));
-        }
-        Ok(Some(identity))
+        inspect_socket(&self.guard_socket_path, self.root.expected_owner_id).map_err(guard_error)
     }
 
     pub fn acquire_guard(&self) -> Result<UpgradeProcessGuard, UpgradeFilesystemError> {
@@ -374,66 +364,30 @@ impl UpgradeReceiptStore {
 
     fn acquire_directory_guard(&self) -> Result<UpgradeProcessGuard, UpgradeFilesystemError> {
         self.revalidate()?;
-        let socket_path = self.guard_path();
-        let listener = match UnixListener::bind(&socket_path) {
-            Ok(listener) => listener,
-            Err(io_error) if io_error.kind() == ErrorKind::AddrInUse => {
-                let existing_metadata = fs::symlink_metadata(&socket_path)
-                    .map_err(|_| error(UpgradeFilesystemErrorCode::IdentityChanged))?;
-                verify_private_socket(&existing_metadata, self.root.expected_owner_id)?;
-                match UnixStream::connect(&socket_path) {
-                    Ok(_) => {
-                        return Err(error(UpgradeFilesystemErrorCode::OperationAlreadyActive));
-                    }
-                    Err(connect_error) if connect_error.kind() == ErrorKind::ConnectionRefused => {}
-                    Err(_) => {
-                        return Err(error(UpgradeFilesystemErrorCode::OperationAlreadyActive));
-                    }
-                }
-                self.remove_stale_guard(&socket_path)?;
-                UnixListener::bind(&socket_path).map_err(|bind_error| {
-                    if bind_error.kind() == ErrorKind::AddrInUse {
-                        error(UpgradeFilesystemErrorCode::OperationAlreadyActive)
-                    } else {
-                        error(UpgradeFilesystemErrorCode::Io)
-                    }
-                })?
-            }
-            Err(_) => return Err(error(UpgradeFilesystemErrorCode::Io)),
-        };
-        let initial_metadata = fs::symlink_metadata(&socket_path)
-            .map_err(|_| error(UpgradeFilesystemErrorCode::IdentityChanged))?;
-        if !initial_metadata.file_type().is_socket()
-            || initial_metadata.uid() != self.root.expected_owner_id
-        {
-            return Err(error(UpgradeFilesystemErrorCode::IdentityChanged));
-        }
-        let initial_identity = FileIdentity::from_metadata(&initial_metadata);
-        if fs::set_permissions(&socket_path, fs::Permissions::from_mode(0o600)).is_err() {
-            remove_socket_if_identity(&socket_path, initial_identity);
-            return Err(error(UpgradeFilesystemErrorCode::Io));
-        }
-        let metadata = fs::symlink_metadata(&socket_path).map_err(|_| {
-            remove_socket_if_identity(&socket_path, initial_identity);
-            error(UpgradeFilesystemErrorCode::IdentityChanged)
-        })?;
-        if metadata.dev() != initial_identity.device_id || metadata.ino() != initial_identity.inode
-        {
-            remove_socket_if_identity(&socket_path, initial_identity);
-            return Err(error(UpgradeFilesystemErrorCode::IdentityChanged));
-        }
-        verify_private_socket(&metadata, self.root.expected_owner_id)?;
+        let socket = self
+            .state_directory_identity
+            .acquire(&self.state_directory, &self.guard_socket_path)
+            .map_err(guard_error)?;
+        self.revalidate()?;
+        socket.revalidate().map_err(guard_error)?;
         Ok(UpgradeProcessGuard {
-            _listener: listener,
-            socket_path,
-            socket_identity: FileIdentity::from_metadata(&metadata),
+            socket,
             root_identity: self.root.identity.clone(),
             state_directory_identity: self.state_directory_identity,
         })
     }
 
-    pub fn load(&self) -> Result<Option<UpgradeReceipt>, UpgradeFilesystemError> {
+    fn observe_directory(&self) -> Result<File, UpgradeFilesystemError> {
+        let directory = self
+            .state_directory_identity
+            .observe(&self.state_directory)
+            .map_err(guard_error)?;
         self.revalidate()?;
+        Ok(directory)
+    }
+
+    pub fn load(&self) -> Result<Option<UpgradeReceipt>, UpgradeFilesystemError> {
+        let _directory = self.observe_directory()?;
         self.validate_known_entries()?;
         if path_exists(&self.staged_receipt_path())? {
             return Err(error(UpgradeFilesystemErrorCode::InterruptedReceiptWrite));
@@ -449,6 +403,10 @@ impl UpgradeReceiptStore {
         candidate::validate_candidate_state(self, receipt.as_ref())?;
         settings::validate_settings_backup_state(self, receipt.as_ref())?;
         switch::validate_switch_state(self, receipt.as_ref())?;
+        self.revalidate()?;
+        if path_exists(&self.guard_socket_path)? {
+            return Err(error(UpgradeFilesystemErrorCode::OperationAlreadyActive));
+        }
         Ok(receipt)
     }
 
@@ -631,13 +589,6 @@ impl UpgradeReceiptStore {
         Ok(Some((receipt, bytes, identity)))
     }
 
-    fn remove_stale_guard(&self, socket_path: &Path) -> Result<(), UpgradeFilesystemError> {
-        let metadata = fs::symlink_metadata(socket_path)
-            .map_err(|_| error(UpgradeFilesystemErrorCode::IdentityChanged))?;
-        verify_private_socket(&metadata, self.root.expected_owner_id)?;
-        fs::remove_file(socket_path).map_err(|_| error(UpgradeFilesystemErrorCode::Io))
-    }
-
     fn receipt_path(&self) -> PathBuf {
         self.state_directory.join(RECEIPT_FILE_NAME)
     }
@@ -652,9 +603,7 @@ impl UpgradeReceiptStore {
 }
 
 pub struct UpgradeProcessGuard {
-    _listener: UnixListener,
-    socket_path: PathBuf,
-    socket_identity: FileIdentity,
+    socket: GuardSocket,
     root_identity: UpgradeArtifactIdentity,
     state_directory_identity: DirectoryIdentity,
 }
@@ -663,7 +612,6 @@ impl fmt::Debug for UpgradeProcessGuard {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
             .debug_struct("UpgradeProcessGuard")
-            .field("socket_identity", &self.socket_identity)
             .field("root_identity", &self.root_identity)
             .field("state_directory_identity", &self.state_directory_identity)
             .finish()
@@ -677,51 +625,20 @@ impl UpgradeProcessGuard {
         // and receipt binding; state directory and socket remain pinned too.
         directory_artifacts_match(&self.root_identity, &store.root.identity)
             && self.state_directory_identity == store.state_directory_identity
-            && self.socket_path == store.guard_path()
+            && self.socket.path() == store.guard_socket_path
     }
 
     fn revalidate(&self) -> Result<(), UpgradeFilesystemError> {
-        let metadata = fs::symlink_metadata(&self.socket_path)
-            .map_err(|_| error(UpgradeFilesystemErrorCode::IdentityChanged))?;
-        if self.socket_identity != FileIdentity::from_metadata(&metadata)
-            || !metadata.file_type().is_socket()
-        {
-            return Err(error(UpgradeFilesystemErrorCode::IdentityChanged));
-        }
-        Ok(())
+        self.socket.revalidate().map_err(guard_error)
     }
 }
 
-impl Drop for UpgradeProcessGuard {
-    fn drop(&mut self) {
-        let Ok(metadata) = fs::symlink_metadata(&self.socket_path) else {
-            return;
-        };
-        if metadata.file_type().is_socket()
-            && FileIdentity::from_metadata(&metadata) == self.socket_identity
-        {
-            let _ = fs::remove_file(&self.socket_path);
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct DirectoryIdentity {
-    device_id: u64,
-    inode: u64,
-    owner_id: u32,
-    mode: u32,
-}
-
-impl DirectoryIdentity {
-    fn from_metadata(metadata: &Metadata) -> Self {
-        Self {
-            device_id: metadata.dev(),
-            inode: metadata.ino(),
-            owner_id: metadata.uid(),
-            mode: metadata.mode() & 0o7777,
-        }
-    }
+fn guard_error(e: GuardError) -> UpgradeFilesystemError {
+    error(match e {
+        GuardError::Changed => UpgradeFilesystemErrorCode::IdentityChanged,
+        GuardError::Busy => UpgradeFilesystemErrorCode::OperationAlreadyActive,
+        GuardError::Io => UpgradeFilesystemErrorCode::Io,
+    })
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -799,6 +716,7 @@ fn verify_private_socket(
     if !metadata.file_type().is_socket()
         || metadata.uid() != expected_owner_id
         || metadata.mode() & 0o7777 != 0o600
+        || metadata.nlink() != 1
     {
         return Err(error(UpgradeFilesystemErrorCode::IdentityChanged));
     }
@@ -867,15 +785,6 @@ fn build_guard_socket_path(
         root_identity.inode()
     );
     Ok(guard_root.join(file_name))
-}
-
-fn remove_socket_if_identity(path: &Path, expected: FileIdentity) {
-    let Ok(metadata) = fs::symlink_metadata(path) else {
-        return;
-    };
-    if metadata.file_type().is_socket() && FileIdentity::from_metadata(&metadata) == expected {
-        let _ = fs::remove_file(path);
-    }
 }
 
 fn read_private_file(

@@ -80,6 +80,7 @@ pub fn inspect_maintenance(
     let journal = PreparationJournalStore {
         store: UpgradeReceiptStore::open_existing_directory(verified)?,
     };
+    let _directory = journal.store.observe_directory()?;
     let guard = journal.store.inspection_guard_identity()?;
     let before = inspection_stamp(&journal, hasher)?;
     let result = inspect_existing(&journal, hasher)?;
