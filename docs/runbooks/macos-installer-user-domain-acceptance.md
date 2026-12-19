@@ -38,6 +38,7 @@ Installer 自身只从当前 executable 反推 `Contents/Resources/InstallPayloa
 - DMG SHA-256 与发布 evidence/发布说明不一致，或 Installer、payload、sealed identity 不是同一冻结产物；
 - 固定路径或任一父目录是 symlink、owner 异常，或 Application Support 已存在但不是可归属的私有目录；
 - TIS、bundle、进程、receipt、staging、backup 或 userdb 现场无法归属。
+- 修复、移除或中断恢复前，无法核对[原 Installer 与本次操作所需装配](../remediation/macos-restart-identity.md#恢复前逐项判断)。同一版本号或界面出现动作均不足以继续。
 - 全新首装时数据根已经存在、任一固定目标被占用或程序父目录有事务残留。已有根缺回执时保留原状，即使目录为空也不能自行删除或补建回执。
 - Manager/InputMethod 仍运行，或开发者尚未手动切换到中立输入源；
 - 安装后的 Manager/InputMethod 仍带 `com.apple.quarantine`，系统要求逐个放行，或任一程序从 App Translocation 启动；
@@ -95,9 +96,9 @@ Installer 自身只从当前 executable 反推 `Contents/Resources/InstallPayloa
 2. 仅在空基线核实后显式确认首次安装。Installer 独占创建数据根和外层状态目录，先持久化 `prepared`，再等待人工步骤。若新建根后预检失败或在首份回执发布前中断，保留已创建的目录和任何临时项，停止重试。已有非终态首装只用同一目标按[原号与实际位置](../macos-installation-transaction.md#首装与保留数据重装)复核，不能改用下一版 Installer 接续。
 3. 再次确认后，Installer 重新执行平台 preflight，按 receipt 完成双 bundle staging、逐端 commit、两段终态并到达 `completed`。
 4. 在打开双端前，只读确认两个固定 bundle 均无 `com.apple.quarantine`，完整 tree/code identity 与 receipt target 不变；用户不应再单独放行 Manager/InputMethod。
-5. 从固定用户域路径启动 Manager，确认进程 executable 不位于 App Translocation，且 install startup gate 和 data startup gate 均允许。
+5. 从固定用户域路径启动 Manager，按[实际进程要求](../remediation/macos-restart-identity.md#正常启动与实际进程)复核，排除 App Translocation。确认安装和数据两层门禁均允许，Flutter 主窗口可用。门禁拒绝时不得进入业务初始化。
 6. 开发者在系统设置中手动添加并选择 RadishLex；AI 不点击、不模拟按键、不调用 TIS 注册或选择 API。
-7. 开发者用公开合成文本完成最小输入 smoke，再切回中立输入源。
+7. 输入前确认社区包的实际进程、精确输入源和前台应用。现有开发签名工具不覆盖社区包，核验缺失或不一致时停止。另获授权后，由开发者用公开合成文本完成最小输入 smoke。输入后复核同一实例，再切回中立输入源。
 8. 关闭 Manager/InputMethod 后复验双端 startup gate；日志只保留稳定 decision/error/state。
 
 ## E. 升级、故障恢复与回滚
@@ -106,7 +107,7 @@ Installer 自身只从当前 executable 反推 `Contents/Resources/InstallPayloa
 
 升级必须使用真实上一发布产物作为 source，不得用同代码改版本冒充跨发布证据：
 
-1. 冻结 source/target product、InstallPayload、双 designated requirement 和基线数据身份。
+1. 按[原件与前驱](../remediation/macos-restart-identity.md#每版要能找回哪份原件)冻结两版原载体、Installer、最终签名的 Product、InstallPayload、双程序签名要求与基线数据身份。
    发布构建必须显式传入真实历史 assembly：
 
    ```bash
@@ -114,10 +115,10 @@ Installer 自身只从当前 executable 反推 `Contents/Resources/InstallPayloa
      --upgrade-source-product-root "/absolute/path/to/frozen-source-product"
    ```
 
-   构建必须分别证明 source/target 双 component strict ad-hoc identity，且 payload v2 中 source release/path/ProductManifest 与 sealed requirement 集合精确绑定；不同发布的 ad-hoc CDHash 不要求相同。
-2. 人工切回中立输入源并关闭双端；开始 upgrade，确认外层 receipt 先到 `prepared`。
-3. 分别在 Manager 已提交、双程序已提交、data switch 后、`final_verified` 后执行受控异常退出；重启 Installer 必须沿同 operation 续跑。
-4. candidate 或 post-switch 失败时，必须按 receipt 恢复 source 双 bundle和原数据 inode；旧程序只有在 source-release validation 通过后才允许启动。
+   构建须分别核验两版双程序的 strict ad-hoc 身份。签名要求集合只按组件分类，仍须用 payload v2 的来源清单和两份程序身份匹配当前回执中的完整前驱。
+2. 人工切回中立输入源并关闭双端。按[源库准备入口](../macos-installer-app-boundary.md#新准备-executor-任务入口)开始或续跑准备，确认交接后外层为 `prepared`、数据层为 `preflighted`，再单独确认动作 10。
+3. 分别在 Manager 已提交、双程序已提交、data switch 后、`final_verified` 后执行另行授权的受控异常退出。重开原目标 Installer，按[恢复条件](../remediation/macos-restart-identity.md#恢复前逐项判断)核对精确前驱、目标和操作号，重新确认后才可接续。
+4. candidate 或 post-switch 失败时，按 receipt 核对来源双程序和原数据 inode 的恢复。来源版本验证是必要条件，仍须确认回滚终态、两层启动门禁和实际运行来源。不能以验证助手的成功代替准备取消所需的独立资格。
 5. staging、backup、数据备份和历史 operation 材料全部保留，清理由后续身份绑定切面单独授权。
 
 ## F. 程序移除与回退

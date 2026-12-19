@@ -170,7 +170,9 @@ M3 开发期间，真实用户同步在退出标准全部满足前保持关闭�
 
 ### macOS 本机连续升级
 
-2026-12-19 起，本机开发复用独立 Installer 和既有双层事务。[升级准入](macos-installer-app-boundary.md#新准备-executor-任务入口)、[程序切换恢复](macos-installation-transaction.md)、v1 严格身份和双锁已有分批验证。[取消保存与归档](remediation/macos-preparation-cancellation-compatibility.md#本机连续升级的取消边界)已加固，旧程序独立资格和最终释放仍缺。已评审[新版身份基线与兼容策略](remediation/macos-restart-identity.md#受管首装的信任与兼容评审)，v1 首装和原装配重装已定向验证。当前缺少独立证明最新安装代次的机制，设备号漂移仍阻断。下一步评审签名载体留存、运行来源与恢复准入。后续补齐旧程序正常运行资格、取消改名后的中断判定、回滚及 WAL 内部故障验证，按[源库准备专题](remediation/macos-wal-source-preparation-design.md)分别复核会话隔离（Q2）、策略来源（F0）和故障现场保留（W0）。完善 Installer 交互、签名来源核验和历史装配留存。使用本地安装包，在线检查、下载和公开分发后置。[当前顺位与停止线](status/current.md#接下来的事项)
+2026-12-19 起，本机开发复用独立 Installer 和既有双层事务。[升级准入](macos-installer-app-boundary.md#新准备-executor-任务入口)、[程序切换恢复](macos-installation-transaction.md)、v1 严格身份和双锁已有分批验证。[取消保存与归档](remediation/macos-preparation-cancellation-compatibility.md#本机连续升级的取消边界)已加固，旧程序独立资格和最终释放仍缺。已评审[新版身份基线与兼容策略](remediation/macos-restart-identity.md#受管首装的信任与兼容评审)，v1 首装和原装配重装已定向验证。当前缺少独立证明最新安装代次的机制，设备号漂移仍阻断。[签名载体留存、运行来源与恢复准入](remediation/macos-restart-identity.md#签名载体留存运行来源与恢复准入)已评审。Manager 正常启动在两层门禁通过后才初始化 Flutter，已有源码和合成验证，实机待验。
+
+历史载体须独立核对原件及内嵌装配。普通修复与移除仍需在首次状态写入前核对原装配，社区包仍缺实际进程核验。后续补齐旧程序正常运行资格、取消改名后的中断判定、回滚及 WAL 内部故障验证，按[源库准备专题](remediation/macos-wal-source-preparation-design.md)分别复核会话隔离（Q2）、策略来源（F0）和故障现场保留（W0）。完善 Installer 交互。使用本地安装包，在线检查、下载和公开分发后置。[当前顺位与停止线](status/current.md#接下来的事项)
 
 首个受管版本从可证明的空基线首装。已有数据根缺回执时停止，即使根为空也保留。安装器独占创建根并完成首装后，按本次回执核对对象归属，再建立独立合成词库。[移除后重装](macos-installation-transaction.md#首装与保留数据重装)须使用原装配并核对两份程序备份，更新仍走升级。开发签名的 build 41 仅作保留，旧库和旧凭据不导入。受管版本实机输入前需单独确认社区签名的运行来源核验与回滚范围。
 
