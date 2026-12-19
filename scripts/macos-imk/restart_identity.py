@@ -47,7 +47,7 @@ FILES = {Role.DATABASE, Role.WAL, Role.SHM}
 EMPTY_SHA256 = hashlib.sha256(b"").hexdigest()
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, repr=False)
 class Node:
     role: Role
     volume: UUID
@@ -95,7 +95,17 @@ class Node:
         return version + (self.mtime_ns, self.ctime_ns)
 
 
-@dataclass(frozen=True)
+def validate_nodes(nodes: tuple[Node, ...], uid: int) -> None:
+    require(type(nodes) is tuple and len(nodes) == len(Role), "incomplete_roles")
+    for role, node in zip(Role, nodes):
+        require(type(node) is Node and node.role is role, "role_order")
+        node.validate(uid)
+    require(len({n.volume for n in nodes}) == 1, "mixed_volumes")
+    require(len({n.device for n in nodes}) == 1, "mixed_devices")
+    require(len({n.file_id for n in nodes}) == len(Role), "aliased_roles")
+
+
+@dataclass(frozen=True, repr=False)
 class Observation:
     version: int
     boot: UUID
@@ -125,13 +135,7 @@ class Observation:
         require(self.inventory_verified is True and self.signature_verified is True
                 and self.registration_verified is True, "origin_or_inventory")
         require(self.quiescent is True and self.transaction_clear is True, "unsafe_handoff")
-        require(type(self.nodes) is tuple and len(self.nodes) == len(Role), "incomplete_roles")
-        for role, node in zip(Role, self.nodes):
-            require(type(node) is Node and node.role is role, "role_order")
-            node.validate(self.uid)
-        require(len({n.volume for n in self.nodes}) == 1, "mixed_volumes")
-        require(len({n.device for n in self.nodes}) == 1, "mixed_devices")
-        require(len({n.file_id for n in self.nodes}) == len(Role), "aliased_roles")
+        validate_nodes(self.nodes, self.uid)
         require(type(self.cdhash) is str and re.fullmatch("[0-9a-f]{40}", self.cdhash) is not None,
                 "cdhash")
         for digest in (self.manifest_sha256, self.candidate_tree_sha256,
@@ -141,6 +145,20 @@ class Observation:
         wal = next(node for node in self.nodes if node.role is Role.WAL)
         require((wal.size == 0) == (self.wal_sha256 == EMPTY_SHA256), "wal_length")
         require(self.database_sha256 != EMPTY_SHA256, "empty_database_digest")
+
+
+def compare_metadata(previous: Observation, boot: UUID, nodes: tuple[Node, ...]) -> Comparison:
+    """The pre-read gate and final comparison must enforce the same object rules."""
+    require(type(previous) is Observation, "requires_v2_observation")
+    previous.validate()
+    require(type(boot) is UUID and boot.int != 0, "boot_uuid")
+    validate_nodes(nodes, previous.uid)
+    for old, new in zip(previous.nodes, nodes):
+        require(old.persistent_identity() == new.persistent_identity(), "object_changed")
+    if previous.nodes[0].device == nodes[0].device:
+        return Comparison.SAME_DEVICE
+    require(previous.boot != boot, "device_changed_within_boot")
+    return Comparison.RENUMBERED
 
 
 def compare(previous: Observation, first: Observation, last: Observation) -> Comparison:
@@ -154,12 +172,7 @@ def compare(previous: Observation, first: Observation, last: Observation) -> Com
             and previous.candidate_tree_sha256 == first.candidate_tree_sha256
             and previous.installed_tree_sha256 == first.installed_tree_sha256,
             "program_changed")
-    for old, new in zip(previous.nodes, first.nodes):
-        require(old.persistent_identity() == new.persistent_identity(), "object_changed")
+    result = compare_metadata(previous, first.boot, first.nodes)
     require(previous.database_sha256 == first.database_sha256
             and previous.wal_sha256 == first.wal_sha256, "data_changed")
-    # Each complete observation is already bound to a single device.
-    if previous.nodes[0].device == first.nodes[0].device:
-        return Comparison.SAME_DEVICE
-    require(previous.boot != first.boot, "device_changed_within_boot")
-    return Comparison.RENUMBERED
+    return result
