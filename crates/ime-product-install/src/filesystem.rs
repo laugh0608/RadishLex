@@ -20,6 +20,8 @@ const STATE_DIRECTORY_NAME: &str = ".radishlex-install-v1";
 const RECEIPT_FILE_NAME: &str = "receipt.json";
 const STAGED_RECEIPT_FILE_NAME: &str = "receipt.json.tmp";
 
+mod first_install;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InstallFilesystemErrorCode {
     UnsafeDataRoot,
@@ -325,6 +327,11 @@ impl InstallReceiptStore {
         {
             return Err(error(InstallFilesystemErrorCode::InvalidReceiptReplacement));
         }
+        let first_publication = current.is_none()
+            && receipt.operation_kind() == crate::InstallOperationKind::FirstInstall;
+        if first_publication {
+            self.verify_install_only_root()?;
+        }
 
         let staged_path = self.staged_receipt_path();
         let mut staged = OpenOptions::new()
@@ -339,7 +346,8 @@ impl InstallReceiptStore {
                     error(InstallFilesystemErrorCode::Io)
                 }
             })?;
-        fs::set_permissions(&staged_path, fs::Permissions::from_mode(0o600))
+        staged
+            .set_permissions(fs::Permissions::from_mode(0o600))
             .map_err(|_| error(InstallFilesystemErrorCode::Io))?;
         staged
             .write_all(&next_bytes)
@@ -354,7 +362,7 @@ impl InstallReceiptStore {
         if staged_metadata.len() != next_bytes.len() as u64 {
             return Err(error(InstallFilesystemErrorCode::IdentityChanged));
         }
-        drop(staged);
+        let staged_identity = FileIdentity::from_metadata(&staged_metadata);
 
         self.revalidate()?;
         guard.revalidate()?;
@@ -366,14 +374,22 @@ impl InstallReceiptStore {
             ) if expected_bytes == &actual_bytes && expected_identity == &actual_identity => {}
             _ => return Err(error(InstallFilesystemErrorCode::IdentityChanged)),
         }
-        fs::rename(&staged_path, self.receipt_path())
-            .map_err(|_| error(InstallFilesystemErrorCode::Io))?;
+        if first_publication {
+            self.publish_first_receipt(guard, &next_bytes, staged_identity)?;
+        } else {
+            fs::rename(&staged_path, self.receipt_path())
+                .map_err(|_| error(InstallFilesystemErrorCode::Io))?;
+        }
         sync_directory(&self.state_directory)?;
-        let (stored, stored_bytes, _) = self
+        let (stored, stored_bytes, stored_identity) = self
             .load_current_internal()?
             .ok_or_else(|| error(InstallFilesystemErrorCode::IdentityChanged))?;
-        if stored != *receipt || stored_bytes != next_bytes {
+        if stored != *receipt || stored_bytes != next_bytes || stored_identity != staged_identity {
             return Err(error(InstallFilesystemErrorCode::IdentityChanged));
+        }
+        if first_publication {
+            self.verify_install_only_root()?;
+            self.verify_guard(guard)?;
         }
         Ok(())
     }

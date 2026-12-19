@@ -222,6 +222,85 @@ fn write_private(path: &Path, bytes: &[u8]) {
 }
 
 #[test]
+fn first_install_never_publishes_over_unowned_root_entries() {
+    let fixture = Fixture::new(true);
+    let store = fixture.store();
+    let guard = store.acquire_guard().unwrap();
+    let extra = fixture.data_root.join("unowned");
+    write_private(&extra, b"synthetic prior data");
+    let before = fs::symlink_metadata(&extra).unwrap().ino();
+    let receipt = first_install_receipt(&store);
+    assert_eq!(
+        store.persist(&guard, &receipt).unwrap_err().code(),
+        InstallFilesystemErrorCode::UnexpectedStateObject
+    );
+    assert_eq!(fs::symlink_metadata(&extra).unwrap().ino(), before);
+    assert_eq!(fs::read(extra).unwrap(), b"synthetic prior data");
+    assert!(store.load_guarded(&guard).unwrap().is_none());
+    assert!(!store.staged_receipt_path().exists());
+}
+
+#[test]
+fn initial_store_creation_does_not_adopt_an_empty_state_directory() {
+    let fixture = Fixture::new(true);
+    let root = || VerifiedInstallRoot::verify(&fixture.data_root, fixture.owner_id).unwrap();
+    let store = InstallReceiptStore::create_for_first_install(root()).unwrap();
+    let original = store.state_directory_identity;
+    assert!(matches!(
+        InstallReceiptStore::create_for_first_install(root()),
+        Err(e) if e.code() == InstallFilesystemErrorCode::UnexpectedStateObject
+    ));
+    assert_eq!(
+        InstallReceiptStore::open_existing(root())
+            .unwrap()
+            .state_directory_identity,
+        original
+    );
+    let guard = store.acquire_guard().unwrap();
+    let first = first_install_receipt(&store);
+    store.persist(&guard, &first).unwrap();
+    assert_eq!(store.load_guarded(&guard).unwrap(), Some(first));
+}
+
+#[test]
+fn first_receipt_publish_preserves_competing_files_and_rejects_staged_substitution() {
+    for occupied in [true, false] {
+        let fixture = Fixture::new(true);
+        let store = fixture.store();
+        let guard = store.acquire_guard().unwrap();
+        let staged = store.staged_receipt_path();
+        let receipt = store.receipt_path();
+        let bytes = first_install_receipt(&store).encode().unwrap();
+        write_private(&staged, &bytes);
+        let read = |path: &Path| read_private_file(path, fixture.owner_id).unwrap().unwrap();
+        let original = read(&staged);
+        if occupied {
+            write_private(&receipt, b"competing receipt");
+        } else {
+            fs::rename(&staged, fixture.container.join("saved")).unwrap();
+            write_private(&staged, &bytes);
+        }
+        let before = read(&staged);
+        let other = read_private_file(&receipt, fixture.owner_id).unwrap();
+        assert_eq!(
+            store
+                .publish_first_receipt(&guard, &bytes, original.1)
+                .unwrap_err()
+                .code(),
+            InstallFilesystemErrorCode::IdentityChanged
+        );
+        assert_eq!(read(&staged), before);
+        assert_eq!(
+            read_private_file(&receipt, fixture.owner_id).unwrap(),
+            other
+        );
+        if !occupied {
+            assert_eq!(read(&fixture.container.join("saved")), original);
+        }
+    }
+}
+
+#[test]
 fn store_persists_canonical_receipt_and_guard_rejects_concurrency() {
     let fixture = Fixture::new(true);
     let store = fixture.store();
