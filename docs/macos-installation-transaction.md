@@ -36,7 +36,9 @@ Library/Application Support/RadishLex/.radishlex-install-v1/
 
 data root 与状态目录必须是 canonical、非 symlink、目标 uid 所有的 `0700` 目录；receipt 必须是单 link、目标 uid 所有的 `0600` 普通文件。当前格式只接受上述两个文件名。未知对象、symlink、hardlink、权限/owner/identity 漂移和中断临时 receipt 均失败关闭并保留现场。
 
-写路径只接受已经由平台安全创建的 data root。`InstallReceiptStore::open` 可以创建固定状态子目录，但不能创建任意父目录、chmod 既有对象或清理未知现场。跨进程 guard 保留绑定 data-root device/inode/uid 的固定 Unix socket，macOS 先持有安装状态目录非阻塞独占锁。启动观察持共享锁，程序身份回调后再次核对目录、socket、回执字节与文件身份。当前 v1 设备号漂移仍拒绝。见[生产身份与互斥设计](remediation/macos-restart-identity.md#生产身份与互斥设计)。
+平台选定固定路径。全新首装使用 `InstallReceiptStore::create_for_first_install` 独占创建数据根和状态目录。生产查询和已有事务只用 `open_existing` 打开既有状态。通用 `open` 可在已验证的根内创建状态子目录，无权发布首次 `first_install` 回执。禁止递归创建父链、chmod 既有对象或清理未知现场。
+
+跨进程 guard 保留绑定 data-root device/inode/uid 的固定 Unix socket，macOS 先持有安装状态目录非阻塞独占锁。启动观察持共享锁，程序身份回调后再次核对目录、socket、回执字节与文件身份。当前 v1 设备号漂移仍拒绝。见[生产身份与互斥设计](remediation/macos-restart-identity.md#生产身份与互斥设计)。
 
 ## Operation kind
 
@@ -50,6 +52,30 @@ operation 必须显式声明，不通过目标存在性推断：
 | `remove_programs` | 必须存在 | 不存在 | 不需要，默认保留全部数据 |
 
 `remove_programs` 不等价于“移除程序并删除数据”。数据删除保持独立授权、独立 receipt 与固定白名单。
+
+## 首装与保留数据重装
+
+`first_install` 不执行数据升级。必须根据当前外层回执及双程序实物选择入口，不能从“两个程序均缺失”推断数据历史。
+
+| 当前状态 | 准入及下一步 |
+| --- | --- |
+| 数据根缺失 | 核验用户域父链、两个固定目标为空且两个程序父目录均无 `.radishlex-install-` 前缀的残留。显式确认后独占创建私有根和状态目录，仅本次创建者可发布首份回执 |
+| 已有根缺回执 | 即使目录为空也保留并阻断普通首装。准备、交接或取消过程中的暂缺只能由专用入口按既有证明解释 |
+| `remove_programs/completed` | 双目标须为空。按移除操作号核实两个 `source-backup.app` 的原文件身份、内容和签名，两个暂存位置须为空。仅当当前完整目标等于移除回执的来源时允许用新操作号重装 |
+| `first_install` 进行中 | 保留原号及原目标。按下述阶段复验，不重复首写。人工恢复标志、回滚未完成或材料矛盾时停止 |
+| `first_install/aborted_preserved` 或 `rolled_back` | 核验空目标及已记录的暂存材料。回滚完成时两份程序均应回到原暂存位置。只按原目标用新号重试 |
+
+v1 核对完整产品身份。即使版本号相同，重打包后清单、程序树或签名身份任一变化也会阻断。回执未记录 Installer 或 DMG 的完整摘要，若仅更换外层包装，须按[载体手册](runbooks/macos-release-carrier.md#构建)另核原件。先用原装配重装，再走正常升级。
+
+保留历次程序目录，新的操作号不得占用旧目录。新回执记录前驱操作号，不能用它重建已被替换的完整移除回执。
+
+Installer 在创建数据根前校验预检程序的装配。执行器取得外层锁，在平台预检前后复核当前回执、程序材料和目标，取得新操作号后再核验这些对象及新号位置。全新首装首次写入前，根内只允许本次创建的空状态目录。首份 `prepared` 通过独占改名发布，核对临时文件身份、同步并读回。实际预检需要已创建的数据根。若预检失败或发布前中断，保留目录和材料，重开无法取得首写权限。持久化后仍须单独确认静止。
+
+申请重试或重装时，进程可能在新回执发布前退出。当前仍是首装中止、已回滚或移除完成的回执。读取时比对原状态投影的文件身份、操作号、前驱和阶段。确认套接字已失效且身份稳定时，仅保留它并继续核验。只有随后获授权的持锁操作可以回收。活动锁或无法确定的状态均阻断，普通程序启动继续拒绝残留套接字。
+
+- `prepared` 要求目标及本次两个程序事务目录均缺失。`quiesced` 只接续顺序正确的私有目录及已完整验证的复制结果，允许复制完成后尚未记录该项证据的窗口。
+- 在 `target_staged` 阶段，只有 Manager 可能刚完成改名。在 `manager_committed` 阶段，只有 InputMethod 可能刚完成改名。正在提交的程序须恰好位于原暂存位置或固定目标中的一处。已记录安装证据的程序必须在固定目标。`programs_committed` 和 `final_verified` 均要求双端就位。
+- 全程拒绝本次首装的来源备份、重复位置及证据漂移。无前驱的首装还拒绝其他程序事务目录和根内新增业务材料。v1 不提供独立的最新代次证明，详见[信任与兼容评审](remediation/macos-restart-identity.md#受管首装的信任与兼容评审)。
 
 ## 产品与程序身份
 

@@ -18,6 +18,8 @@
 
 核心向组合层提供只读的 current receipt/guard、`ProgramSwitchStore` binding 校验，以及 `InstallProgramValidationPort`。这些接口只证明程序事务输入仍属于当前 operation；数据 receipt 的 operation/root/release 绑定和成功/失败映射仍由组合层负责。
 
+[全新首装](../../docs/macos-installation-transaction.md#首装与保留数据重装)由 `InstallReceiptStore::create_for_first_install` 独占创建根和状态目录。首份回执只能由该实例在持锁后独占发布一次。重开、普通 `open` 或空目录不能重建此权限。`can_replace` 要求移除后重装匹配完整来源，首装中止保留或已回滚后重试匹配完整原目标。`InstallReceiptBinding` 仅用于本次 Rust 调用内的身份复核。`load_for_product_inspection` 校验投影与当前回执绑定。首装恢复、重试及完成移除后的重装按只读恢复规则核验失效 socket，已安装终态与普通启动仍要求不存在 socket。
+
 `InstallReceiptStore::open_existing` 只打开并复验既有状态目录，缺失时失败，不创建对象。`load_for_recovery_inspection` 拒绝中断 receipt、活动或无法判定的 guard；对已确认 connection refused 且前后身份一致的 stale socket 只读保留，后续授权 `acquire_guard` 才按既有机制获取 guard。该 inspection 会探测 socket，不能替代产品 startup gate 的严格只读、存在 guard 即阻断规则。
 
 ## 稳定状态
@@ -40,7 +42,7 @@ receipt format 是 `radishlex-product-install-receipt-v1`。data root/状态目�
 
 `validate_preparation_cancellation_outer` 供专用取消协调器校验已绑定的旧/新 canonical v1 回执字节。旧回执须为同 root、匹配当前 source 的合法终态且无需人工恢复；新回执可空，存在时须精确等于同 operation/source/target 的无 artifact `prepared`，并满足原正常 `can_replace` 前驱关系。未知格式、非 canonical 字节、身份或产品不匹配均拒绝。
 
-该函数仅校验回执合同，不读写文件、不恢复活动回执、不授予启动或产品授权。调用方仍须按 outer → inner 顺序持有双 guard，核验封存原件和实物身份，并逐检查点重新证明源程序、静止和授权；[安装协调组合层](../../platforms/macos-product/InstallCoordinatorAdapter/README.md#准备取消的外层绑定)负责连接这些条件。普通 `persist` / `can_replace` 和 v1 失败码保持不变；取消封存的 `preserved` 仍保留数据启动阻断，完整合同见[取消兼容设计](../../docs/remediation/macos-preparation-cancellation-compatibility.md)。
+该函数仅校验回执合同，不读写文件、不恢复活动回执、不授予启动或产品授权。调用方仍须按 outer → inner 顺序持有双 guard，核验封存原件和实物身份，并逐检查点重新证明源程序、静止和授权；[安装协调组合层](../../platforms/macos-product/InstallCoordinatorAdapter/README.md#准备取消的外层绑定)负责连接这些条件。取消校验不放宽普通 `persist` / `can_replace`，v1 失败码保持不变；取消封存的 `preserved` 仍保留数据启动阻断，完整合同见[取消兼容设计](../../docs/remediation/macos-preparation-cancellation-compatibility.md)。
 
 ## 验证
 

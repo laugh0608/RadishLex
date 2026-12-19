@@ -11,6 +11,8 @@
 3. 执行器在 guard 内打开固定 Manager/InputMethod `ProgramSwitchStore`，从当前 receipt 重放 source evidence、staging、preserve、逐端 commit、数据协调和两段终态；
 4. 普通非 `prepared` 中断使用 driver 重新授权的 `ResumeOperation`，沿原 operation ID 和已持久化 evidence 幂等续跑；显式切换前中止恢复使用下述专用动作。
 
+[首装执行](src/first_install.rs)区分本次独占创建、移除后按原装配重装、原目标重试和原号恢复。持锁后、平台预检前后和新操作号回调后复验回执身份、维护状态及程序材料。确认静止和续跑的预检也须核对原回执及当前阶段允许的位置，禁止重开空目录接管。详见[事务条件](../../../docs/macos-installation-transaction.md#首装与保留数据重装)。
+
 普通升级兼容入口先绑定调用路径和用户，在外层 guard 内查维护状态与当前回执，再核实数据根后打开内层。新建操作先确认空数据前驱。单独 bootstrap 也要取得外层锁并验证调用方给出的回执仍为当前记录。仅 `prepared` 可以缺初始数据回执，已推进状态缺材料时停止。旧入口同次调用从 bootstrap 到程序切换、数据协调与终态持续持双锁。通用 `execute_authorized_intent` 不接收升级，生产新升级仍走专用 WAL 准备。[生产互斥边界](../../../docs/remediation/macos-restart-identity.md#生产身份与互斥设计)
 
 first install、repair 和 remove 在 `programs_committed` 后共用核心终态 port。upgrade bootstrap 只从外层 source/target release、固定 data root、只读 userdb schema/identity 与可选 settings/Rime identity 创建 `preflighted` M4-P02 receipt；重启时只接受同 operation、root、release 与 target schema 的既有 receipt。数据 `completed` 后才进入外层 `data_settled -> final_verified -> completed`。若中断在 `final_verified`，重启可重绑 progressed data receipt，只重新证明 data terminal、root/release 与双 bundle，不重新进入数据 migration。

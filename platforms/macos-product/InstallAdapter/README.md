@@ -18,7 +18,9 @@ adapter 在 `ime-product-install` 的路径无关事务核心与 macOS 产品之
 
 production 构造必须提供两个 component 的精确 ad-hoc designated requirement 集合；集合有界、排序、无重复且两端不重叠。strict ad-hoc 只证明包内 identity，不提供 Apple 发布者认证；单元测试通过注入的合成 verifier/copy port 覆盖平台编排，不产生发布证据。
 
-first-install provisioning 不接受路径参数，也不递归猜测父链。它先验证 authoritative home、既有 `Library` 和 `Library/Application Support`，再只为缺失的 `Applications`、`Library/Input Methods` 与 RadishLex data root 创建 `0700` 目录并同步父目录；既有对象不 chmod、不覆盖，任何 owner/mode/symlink 漂移均失败。
+[首装检查](src/first_install.rs)先验证 authoritative home、既有 `Library` 和 `Library/Application Support`、空目标及两个程序父目录的 `.radishlex-install-` 残留。明确授权后才可创建缺失的程序父目录，并由核心独占创建数据根和外层状态目录。`open_install_store` 只交付一次新建的 store，已有根只能打开既有状态。任一对象身份漂移时停止，不修改既有权限。
+
+查询与持锁执行共用 `verify_first_install_material`。移除后必须核对双目标为空、两份原备份、完整原装配和新操作号位置。已有首装只接受回执所绑定的目标与[阶段允许的位置](../../../docs/macos-installation-transaction.md#首装与保留数据重装)。
 
 ## 失败语义
 

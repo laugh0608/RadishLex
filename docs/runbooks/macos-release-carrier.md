@@ -38,7 +38,9 @@ target/macos-release/<version>-<build>/
 └── Product/
 ```
 
-构建脚本不读取 `RADISHLEX_DEVELOPER_ID_APPLICATION`，不访问 Keychain、timestamp 或 notary 服务。若目标目录已存在，脚本拒绝覆盖；需要保留既有产物并使用新的 build number 重新构建。
+构建脚本不读取 `RADISHLEX_DEVELOPER_ID_APPLICATION`，不访问 Keychain、timestamp 或 notary 服务。[Installer 构建](../../scripts/build-macos-release-installer.sh)在开始时拒绝已存在的目标目录。它先复制开发产物，重新签署双程序，再生成 `ProductManifest.json`。下一版的 `--upgrade-source-product-root` 应指向上次最终签名的 `Product/`。开发构建目录和按同一版本重新生成的清单不能替代该来源。
+
+保留同一候选的原 Installer、`Product/`、清单与 `InstallPayload/`。[生成 DMG](../../scripts/build-macos-release-dmg.sh)后同时保留载体及对应 evidence。重装需要原装配的 Installer，打包升级需要精确前驱。v1 回执不保存整份 Installer 或 DMG 的摘要。仅外层包装改变时，即使产品核验通过也必须停止。复用 DMG 前按独立留存的 [CommunityReleaseEvidence](../../scripts/macos-product/community_release.py) 核对 `carrier_sha256` 及 `release_identity_sha256`，并核对原发布来源。不同构建使用不同 build number。构建输出在 `target/` 下，已有目录检查不能保证长期留存，也不能证明中断后产物齐全。
 
 ## 发布前复验
 
@@ -92,13 +94,14 @@ Installer 只管理以下当前用户对象，不写 `/Applications` 或系统�
 ~/Library/Application Support/RadishLex
 ```
 
-- 首次安装先持久化 `prepared`，提示用户手动切换到中立输入源并关闭 Manager；用户再次确认后才执行双 bundle 切换。安装完成后，用户仍需在系统设置中手动添加并选择 RadishLex 输入源。
+- 全新首装须先确认数据根、两个固定程序目标及两处程序事务均不存在。创建数据根后先持久化 `prepared`，提示用户手动切换到中立输入源并关闭 Manager。用户再次确认后才执行双 bundle 切换。安装完成后，用户仍需在系统设置中手动添加并选择 RadishLex 输入源。
 - repair 只接受已安装的同一 release，重新复验并替换程序 bundle，不把它当作升级，也不删除 Application Support。
 - upgrade 只在发布 payload 显式携带当前已安装 release 的历史 assembly 时可用。首发 payload 没有伪造的上一版本；缺少精确 source 时会在写 receipt 或切换程序前阻断。
 - “移除程序”默认只移除 Manager 和 InputMethod，保留 userdb、settings、Rime 数据、receipt、staging、backup 与历史 operation。用户应先在系统设置中手动移除输入源；删除个人数据不是该动作的一部分。
-- Installer 被关闭或异常退出后，应重新打开同一冻结 artifact，按显示的“继续”或“重试”从已持久化状态恢复。不要手工删除 receipt、`.radishlex-install-*`、staging、backup 或 Application Support 来绕过门禁。
+- 保留数据重装只接受移除前的原装配。须核对移除回执、两份原程序备份和两个空目标。同版本重打包、跨版本和降级均阻断。需要更新时先用原装配重装，再按正常路径升级。
+- Installer 被关闭或异常退出后，应重新打开同一冻结 artifact，按显示的“继续”或“重试”从已持久化状态恢复。若已有根缺安装回执，即使目录为空也停止普通首装并保留现场。不要手工删除 receipt、`.radishlex-install-*`、staging、backup 或 Application Support 来绕过门禁。
 
-`product_identity_unavailable` 表示当前 Installer/payload/sealed identity 缺失或漂移，应重新核对载体与发布来源；`driver_unavailable` 常见于请求升级但 payload 没有匹配的历史 source。有效非终态按 snapshot 提供继续或恢复动作；active guard、损坏 receipt、未知对象或身份漂移会失败关闭。有效 completed remove 在固定双程序未安装且保留数据/receipt 身份校验通过后，可以再次 first install，详见 [Installer 边界](../macos-installer-app-boundary.md)。日志只输出稳定 `phase/action/error/state`，不会提供可安全复制执行的底层路径修复命令。
+`product_identity_unavailable` 表示当前 Installer/payload/sealed identity 缺失或漂移，应重新核对载体与发布来源；`driver_unavailable` 常见于请求升级但 payload 没有匹配的历史 source。有效非终态按 snapshot 提供继续或恢复动作；active guard、损坏 receipt、未知对象或身份漂移会失败关闭。具体条件见[首装与保留数据重装](../macos-installation-transaction.md#首装与保留数据重装)和[Installer 边界](../macos-installer-app-boundary.md)。日志只输出稳定 `phase/action/error/state`，不会提供可安全复制执行的底层路径修复命令。
 
 ## 升级与失败关闭
 

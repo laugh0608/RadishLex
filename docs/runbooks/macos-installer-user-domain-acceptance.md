@@ -37,7 +37,8 @@ Installer 自身只从当前 executable 反推 `Contents/Resources/InstallPayloa
 
 - DMG SHA-256 与发布 evidence/发布说明不一致，或 Installer、payload、sealed identity 不是同一冻结产物；
 - 固定路径或任一父目录是 symlink、owner 异常，或 Application Support 已存在但不是可归属的私有目录；
-- TIS、bundle、进程、receipt、staging、backup 或 userdb 现场无法归属；
+- TIS、bundle、进程、receipt、staging、backup 或 userdb 现场无法归属。
+- 全新首装时数据根已经存在、任一固定目标被占用或程序父目录有事务残留。已有根缺回执时保留原状，即使目录为空也不能自行删除或补建回执。
 - Manager/InputMethod 仍运行，或开发者尚未手动切换到中立输入源；
 - 安装后的 Manager/InputMethod 仍带 `com.apple.quarantine`，系统要求逐个放行，或任一程序从 App Translocation 启动；
 - Installer snapshot 不是已知 ABI/枚举，或日志出现路径、PID、operation ID、签名正文和底层命令输出；
@@ -54,6 +55,7 @@ Installer 自身只从当前 executable 反推 `Contents/Resources/InstallPayloa
 4. 运行 `./scripts/cleanup-macos-imk.sh --status`，只读记录 TIS matches/enabled/selected、已安装 bundle、runtime data、userdb family 和 InputMethod 进程。
 5. 按精确进程名只读确认 Manager 与 InputMethod 均停止。沙盒无法读取进程表时必须在获准的真实用户会话复验，不能把 `unavailable` 当作 `stopped`。
 6. 对四个固定对象及其父目录执行 `lstat`/`stat`。不要在基线阶段创建目录、chmod、删除对象或打开数据库。
+7. 全新首装另核实 `~/Applications`、`~/Library/Input Methods` 的 `.radishlex-install-` 保留前缀有无占用。只报告匹配情况，不记录无关目录项或查看其他程序内容。检查范围和实际安装分别授权。
 
 ## B. 开发 bootstrap 负向验收
 
@@ -90,7 +92,7 @@ Installer 自身只从当前 executable 反推 `Contents/Resources/InstallPayloa
 ## D. 首次安装、人工添加与启动
 
 1. 开发者手动切换到中立输入源并关闭 Manager；AI 只读复验。
-2. 在 Installer 中显式确认首次安装。`prepared` 必须先持久化并等待人工步骤，不能一次点击越过静止边界。
+2. 仅在空基线核实后显式确认首次安装。Installer 独占创建数据根和外层状态目录，先持久化 `prepared`，再等待人工步骤。若新建根后预检失败或在首份回执发布前中断，保留已创建的目录和任何临时项，停止重试。已有非终态首装只用同一目标按[原号与实际位置](../macos-installation-transaction.md#首装与保留数据重装)复核，不能改用下一版 Installer 接续。
 3. 再次确认后，Installer 重新执行平台 preflight，按 receipt 完成双 bundle staging、逐端 commit、两段终态并到达 `completed`。
 4. 在打开双端前，只读确认两个固定 bundle 均无 `com.apple.quarantine`，完整 tree/code identity 与 receipt target 不变；用户不应再单独放行 Manager/InputMethod。
 5. 从固定用户域路径启动 Manager，确认进程 executable 不位于 App Translocation，且 install startup gate 和 data startup gate 均允许。
@@ -124,7 +126,8 @@ Installer 自身只从当前 executable 反推 `Contents/Resources/InstallPayloa
 2. 关闭双端后，在 Installer 中确认“只移除程序并保留数据”。
 3. completed remove 后两个 bundle 必须不存在；Application Support、userdb、settings、Rime、backup 和历史 receipt 保留。
 4. 若验收基线原先已有受 receipt 证明的 bundle，只能通过对应 source backup/receipt 恢复；不得从构建目录任意复制冒充回滚。
-5. 数据删除不属于本 runbook。需要恢复空基线时，另行取得固定白名单与 receipt 绑定的删除授权。
+5. 如需保留数据重装，另行授权后使用原装配的 Installer。确认移除回执、两份 `source-backup.app`、两个空目标和空暂存位置。产品版本、构建号、清单、双程序树或签名身份不一致时停止，缺原装配或备份时保留全部材料。同版本重打包、跨版本和降级均不能借重装绕过升级。原装配重装成功后，更新走 E 节。输入源操作仍单独授权。
+6. 数据删除不属于本 runbook。需要恢复空基线时，另行取得固定白名单与 receipt 绑定的删除授权。
 
 ## 当前实机证据（2026-07-26）
 

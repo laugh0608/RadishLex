@@ -31,13 +31,14 @@ UI 不直接读取 `.radishlex-install-v1/receipt.json`，不根据 bundle 是�
 
 ## 只读状态投影
 
-`ime-product-install::inspect_install_status` 只返回：
+`ime-product-install::inspect_install_status` 向驱动提供以下只读结果。
 
 - `ReadyFirstLaunch` / `ReadyNoInstallState`；
 - `OperationInProgress`；
 - `TerminalReceipt`；
 - `FailedClosed`；
 - 既有稳定 startup error、operation kind、receipt state、failure code 和 manual-recovery 标记。
+- 读到回执时，Rust 内部另持不透明的 `InstallReceiptBinding`，核对操作号、前驱操作号、类型、阶段、数据根、状态目录和回执文件身份。它不进入诊断、C snapshot 或持久格式。
 
 检查缺失 data root 或状态目录时不创建目录、不 chmod；检查 receipt 时不写临时文件、不清理未知对象。活跃 guard 只返回 `ActiveGuard`，不泄露 receipt 或 operation；已经失去 listener 的 guard socket 只作为可由后续 guard acquire 精确接管的崩溃现场，不由只读检查删除。损坏/中断 receipt、未知对象、unsafe root/state、身份漂移或 IO 失败全部失败关闭。
 
@@ -49,7 +50,7 @@ UI 不直接读取 `.radishlex-install-v1/receipt.json`，不根据 bundle 是�
 - installed release newer than payload；
 - identity unavailable。
 
-只有前三类能分别形成 first install、upgrade 或 repair；更新版本和身份不可得均阻断。产品身份检查不得移入 UI。
+`ReadyFirstLaunch` 表示根缺失，只有通过固定目标及事务残留检查才可提供首装。已有根缺回执的 `ReadyNoInstallState` 在普通路径一律返回 `ManualRecoveryRequired`，仅可刷新。维护过渡仍须由专用证明解释。已有程序按有效回执和核实的身份选择升级或修复，更新版本和身份不可得均阻断。产品身份检查不得移入 UI。
 
 ## Snapshot v1
 
@@ -63,7 +64,7 @@ UI 不直接读取 `.radishlex-install-v1/receipt.json`，不根据 bundle 是�
 - stable error、manual prompt；
 - `retain_application_support` 数据策略。
 
-进度只表示已持久化状态，不预测耗时，也不能在 UI 定时器中自行前进。重启后必须重新读取 receipt：`prepared` 要求用户完成手动静止步骤；其他非终态提供 resume；`aborted_preserved` / `rolled_back` 提供 retry；completed remove 可再次 first install。completed install/upgrade/repair 必须与当前固定双目标产品身份交叉判定，分别重新提供 upgrade、repair/remove 或失败关闭，不能因存在 terminal receipt 永久隐藏后续 operation。
+进度只表示已持久化状态，不预测耗时，也不能在 UI 定时器中自行前进。重启后从持久化回执恢复。`prepared` 要求用户完成手动静止步骤，可续跑的其他非终态提供 resume。`aborted_preserved` / `rolled_back` 只有在复验后才可重试。已有首装事务须匹配原目标。completed remove 须核对原装配、两份原备份和空目标，才能再次提供 `BeginFirstInstall`。completed install/upgrade/repair 必须与当前固定双目标产品身份交叉判定，分别重新提供 upgrade、repair/remove 或失败关闭，不能因存在 terminal receipt 永久隐藏后续 operation。
 
 稳定诊断摘要只允许：
 
@@ -214,11 +215,11 @@ AppKit 已静态链接 `radishlex-macos-installer-bridge` ABI v1，并通过三�
 
 Installer 必须提供标准 Application 菜单和“退出”命令，`⌘Q` 与关闭最后一个窗口都应终止当前 Installer 进程。正常退出不等价于取消事务：UI 不删除 receipt、guard、staging、backup 或历史 operation，也不把内存 snapshot 写回磁盘；重新打开后始终从持久化 receipt 和 fresh status projection 恢复。若 mutation 正在同步执行，UI 不伪造取消完成或绕过 executor 的持久化边界，异常终止仍由既有 restartable executor 语义接管。
 
-Rust bridge 每次从 fresh status projection 重新授权 action，再进入 `InstallerExecutor`；隔离门禁已证明 `prepared` 持久化、重启投影、stale action 和 active guard。真实用户域 bootstrap 使用 `geteuid/getpwuid_r` 取得 authoritative home，只从当前 executable 固定反推 Installer resources，并复验 sealed `ReleaseIdentity.json` 与内嵌 InstallPayload；不读取 `HOME`、UI 路径或调用方身份。普通开发构建因缺失 identity resource 返回 `product_identity_unavailable`；社区发布构建通过后四类 operation 进入真实 mutation port。upgrade 先复验历史 ProductManifest、完整 tree、strict ad-hoc identity 和 source/target host adapter；缺失 source 在写入前返回 `driver_unavailable`。
+Rust bridge 在每次执行请求内重新查询并授权。已有首装、重试或重装在分派时再比对同一份授权与回执身份。全新首装只沿用此次调用创建根之前的授权。预检程序装配在创建根前核验，真实静止和容量检查仍在持锁后执行。隔离门禁已证明 `prepared` 持久化、重启投影、stale action 和 active guard。真实用户域 bootstrap 使用 `geteuid/getpwuid_r` 取得 authoritative home，只从当前 executable 固定反推 Installer resources，并复验 sealed `ReleaseIdentity.json` 与内嵌 InstallPayload；不读取 `HOME`、UI 路径或调用方身份。普通开发构建因缺失 identity resource 返回 `product_identity_unavailable`；社区发布构建通过后四类 operation 进入真实 mutation port。upgrade 先复验历史 ProductManifest、完整 tree、strict ad-hoc identity 和 source/target host adapter；缺失 source 在写入前返回 `driver_unavailable`。
 
 `ReleaseIdentity.json` format v2 固定 `community-adhoc-v1`，并记录 target 与全部历史 source 的 Manager/InputMethod exact requirement 有界集合；Installer 自身先通过 strict ad-hoc 结构验证。Installer 不在自身资源内绑定内容相关 `cdhash`。缺失、额外字段、非普通单链接文件、owner 漂移、集合乱序/重复/重叠或 payload signature/tree 漂移全部失败关闭。
 
-first install 在本次判断为全新根时必须独占创建并复验空目录及身份，竞争创建即停。既有根不能据此证明从未建库。零写入 snapshot 允许固定 data root 尚不存在；只有用户显式确认后，platform adapter 才逐级验证既有 `Library` / `Application Support`，并以 `0700` 创建缺失的 `Applications`、`Library/Input Methods` 和 RadishLex data root。既有目录必须原样满足 owner、canonical path、symlink 和 mode 约束，bridge 不 chmod、不覆盖、不递归创建未知父链。
+[首装与保留数据重装](macos-installation-transaction.md#首装与保留数据重装)分开核验。全新首装查询检查固定路径与两个程序父目录的保留前缀。用户确认后才可在已核验的 home、`Library` 和 `Application Support` 下创建缺失的 `Applications`、`Library/Input Methods`。新目录使用 `0700`。根及外层状态目录须由同次调用独占创建并复验，不能根据新出现的无回执根重新授权。竞争、身份漂移或初始发布中断时保留现场，不改权限、不覆盖、不补建未知父链。
 
 ## 隔离执行器
 
