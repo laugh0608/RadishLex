@@ -6,8 +6,7 @@ use std::path::Path;
 
 use radishlex_ime_product_install::{
     inspect_install_status, InstallOperationKind, InstallReceipt, InstallReceiptStore,
-    InstallState, InstallStatusDecision, ProductArtifactIdentity, ProductRelease,
-    VerifiedInstallRoot,
+    InstallState, InstallStatusDecision, ProductArtifactIdentity, VerifiedInstallRoot,
 };
 use radishlex_ime_product_upgrade::{
     ProductRelease as UpgradeProductRelease, UpgradeCandidateValidationReport,
@@ -225,8 +224,8 @@ fn production_perform(
             Ok(Some(receipt)) => receipt,
             _ => return unavailable_snapshot(InstallerStableError::UnknownDriverResult),
         };
-        let source_root = match select_upgrade_source_root(&current, |release| {
-            programs.upgrade_source_product_root(release)
+        let source_root = match select_upgrade_source_root(&current, |source| {
+            programs.upgrade_source_product_root(source)
         }) {
             Ok(source_root) => source_root,
             Err(error) => return unavailable_snapshot(error),
@@ -542,25 +541,19 @@ fn inspect_product_situation(
     }
 }
 
-fn upgrade_source_release(receipt: &InstallReceipt) -> Option<&ProductRelease> {
-    if !receipt.state().is_terminal() && receipt.operation_kind() == InstallOperationKind::Upgrade {
-        receipt
-            .source_product()
-            .map(ProductArtifactIdentity::release)
-    } else {
-        receipt
-            .installed_product()
-            .map(ProductArtifactIdentity::release)
-    }
-}
-
 fn select_upgrade_source_root<'a>(
     receipt: &InstallReceipt,
-    lookup: impl FnOnce(&ProductRelease) -> Option<&'a Path>,
+    lookup: impl FnOnce(&ProductArtifactIdentity) -> Option<&'a Path>,
 ) -> Result<&'a Path, InstallerStableError> {
-    let release =
-        upgrade_source_release(receipt).ok_or(InstallerStableError::ProductIdentityUnavailable)?;
-    lookup(release).ok_or(InstallerStableError::DriverUnavailable)
+    let source = if !receipt.state().is_terminal()
+        && receipt.operation_kind() == InstallOperationKind::Upgrade
+    {
+        receipt.source_product()
+    } else {
+        receipt.installed_product()
+    }
+    .ok_or(InstallerStableError::ProductIdentityUnavailable)?;
+    lookup(source).ok_or(InstallerStableError::DriverUnavailable)
 }
 
 #[derive(Debug)]

@@ -618,13 +618,50 @@ fn historical_upgrade_sources_are_release_bound_and_revalidated() {
         )
         .expect("adapter with historical source");
     let source_release = ProductRelease::new("0.0.9", 34).expect("source release");
+    let source = adapter
+        .payload
+        .upgrade_source_product(&source_release)
+        .unwrap();
     let source_root = adapter
-        .upgrade_source_product_root(&source_release)
+        .upgrade_source_product_root(source)
         .expect("manifest-bound source");
     assert_eq!(source_root, fixture.payload.join("UpgradeSources/0.0.9-34"));
-    assert!(adapter
-        .upgrade_source_product_root(&ProductRelease::new("0.0.8", 33).expect("missing release"))
-        .is_none());
+    for (release, manifest, manager, imk) in [
+        (
+            ProductRelease::new("0.0.8", 33).unwrap(),
+            source.product_manifest_sha256(),
+            source,
+            source,
+        ),
+        (
+            source_release.clone(),
+            adapter.target_product().product_manifest_sha256(),
+            source,
+            source,
+        ),
+        (
+            source_release.clone(),
+            source.product_manifest_sha256(),
+            adapter.target_product(),
+            source,
+        ),
+        (
+            source_release.clone(),
+            source.product_manifest_sha256(),
+            source,
+            adapter.target_product(),
+        ),
+    ] {
+        let different = ProductArtifactIdentity::new(
+            source.product_id(),
+            release,
+            manifest,
+            manager.program(ProgramComponent::Manager).clone(),
+            imk.program(ProgramComponent::InputMethod).clone(),
+        )
+        .unwrap();
+        assert!(adapter.upgrade_source_product_root(&different).is_none());
+    }
 
     fs::write(
         source_root.join("Components/radishlex_manager.app/Contents/MacOS/program"),

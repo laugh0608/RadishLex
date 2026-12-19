@@ -79,10 +79,13 @@ impl VerifiedInstallPayload {
         }
     }
 
-    pub(crate) fn upgrade_source_product_root(&self, release: &ProductRelease) -> Option<&Path> {
+    pub(crate) fn upgrade_source_product_root(
+        &self,
+        expected: &ProductArtifactIdentity,
+    ) -> Option<&Path> {
         self.upgrade_sources
             .iter()
-            .find(|source| &source.release == release)
+            .find(|source| &source.product == expected)
             .map(|source| source.product_root.as_path())
     }
 

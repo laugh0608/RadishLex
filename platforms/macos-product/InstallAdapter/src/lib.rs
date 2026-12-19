@@ -333,8 +333,10 @@ impl MacOsProductInstallAdapter {
         &self.target_product
     }
 
-    pub fn upgrade_source_product_root(&self, release: &ProductRelease) -> Option<&Path> {
-        self.payload.upgrade_source_product_root(release)
+    /// Resolve only the exact historical assembly bound by the outer receipt.
+    /// A release number alone cannot identify a rebuild of the same version.
+    pub fn upgrade_source_product_root(&self, expected: &ProductArtifactIdentity) -> Option<&Path> {
+        self.payload.upgrade_source_product_root(expected)
     }
 
     pub fn open_install_store(&self) -> Result<InstallReceiptStore, MacOsInstallAdapterError> {

@@ -47,7 +47,7 @@ fn verify_preparation_hosts(
     // Require the historical product hosts that the later continuation needs,
     // without running them, opening SQLite, or inferring runtime qualification.
     let source_root = programs
-        .upgrade_source_product_root(observation.source().release())
+        .upgrade_source_product_root(observation.source())
         .ok_or(rejected)?;
     MacOsUpgradeCoordinatorAdapter::load(source_root, target_root).map_err(|_| rejected)?;
     Ok(())

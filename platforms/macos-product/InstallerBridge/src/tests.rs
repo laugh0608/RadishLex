@@ -462,11 +462,10 @@ fn upgrade_source_selection_uses_outer_receipt_identity() {
         Some(target),
     )
     .expect("upgrade receipt");
-    assert_eq!(upgrade_source_release(&receipt), Some(source.release()));
     let selected = Path::new("/manifest-bound/source");
     assert_eq!(
-        select_upgrade_source_root(&receipt, |release| {
-            assert_eq!(release, source.release());
+        select_upgrade_source_root(&receipt, |expected| {
+            assert_eq!(expected, &source);
             Some(selected)
         }),
         Ok(selected)

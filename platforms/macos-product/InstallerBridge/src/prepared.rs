@@ -31,7 +31,7 @@ pub(super) fn dispatch(
         .source_product()
         .ok_or_else(failure)?;
     let source_root = programs
-        .upgrade_source_product_root(source.release())
+        .upgrade_source_product_root(source)
         .ok_or_else(failure)?;
     let mut upgrade =
         MacOsUpgradeCoordinatorAdapter::load(source_root, target_root).map_err(|_| failure())?;

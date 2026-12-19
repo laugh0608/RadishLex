@@ -45,12 +45,13 @@ impl PreparationObserver for NativeObserver<'_> {
         _: ExecutionPoint,
     ) -> Result<u64> {
         let verify = || {
-            crate::cancellation_observation::verify_cancellation_programs(
-                self.programs,
-                root,
-                source,
-                target,
-            )
+            self.programs.upgrade_source_product_root(source).is_some()
+                && crate::cancellation_observation::verify_cancellation_programs(
+                    self.programs,
+                    root,
+                    source,
+                    target,
+                )
         };
         if !verify() {
             return Err(Error::ProductObservation);
