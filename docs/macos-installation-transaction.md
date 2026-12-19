@@ -53,6 +53,8 @@ operation 必须显式声明，不通过目标存在性推断：
 
 `remove_programs` 不等价于“移除程序并删除数据”。数据删除保持独立授权、独立 receipt 与固定白名单。
 
+v1 的 `repair` 要求同版且产品和双组件标识兼容，仍会核验来源及目标各自的程序实物。此条件比移除后重装的完整装配相等宽松。普通修复和移除的恢复不能仅凭操作名确认所用 Installer，须先核对[原装配与阶段材料](remediation/macos-restart-identity.md#恢复前逐项判断)。
+
 ## 首装与保留数据重装
 
 `first_install` 不执行数据升级。必须根据当前外层回执及双程序实物选择入口，不能从“两个程序均缺失”推断数据历史。
@@ -167,13 +169,12 @@ authoritative home 必须是 canonical、非 symlink、目标 uid 所有且不�
 
 adapter 对 payload target、已安装 source、staged、installed 和 restored bundle 使用同一 bundle tree v1 算法：按 UTF-8 相对路径排序，对每个单 link 普通文件绑定 path、size、SHA-256，对每个内部相对 symlink 绑定 path 与 target，并拒绝其他对象、绝对/逃逸/broken symlink 和路径重复。目录本身不进入 tree hash；其内容和路径链安全性仍须复验。target tree 必须与 `ProductManifest.json` 的完整 component file records 一致。
 
-code signature 验证固定为：
+[社区装配的签名核验](../platforms/macos-product/InstallAdapter/src/codesign.rs)分四步。
 
-1. 当前发布要求 strict ad-hoc：`TeamIdentifier=not set`、`Signature=adhoc`、CodeDirectory ad-hoc flag、primary CDHash 与 designated requirement 一致，并命中对应 component 的 sealed 有界排序集合；
-2. `/usr/bin/codesign --verify --deep --strict -R=<expected designated requirement> <bundle>`；
-3. 独立读取 Identifier、TeamIdentifier、CDHash、Signature、CodeDirectory 与 designated requirement；
-4. 要求 bundle ID 和 designated requirement 与该 component 的 sealed 发布要求精确一致，且 `TeamIdentifier=not set`；
-5. 将上述固定字段编码为 `radishlex-macos-code-identity-v1` 后只把 SHA-256 写入逻辑程序身份。
+1. 执行 `/usr/bin/codesign --verify --deep --strict <bundle>`。
+2. 独立读取 Identifier、TeamIdentifier、CDHash、Signature、CodeDirectory 与 designated requirement。
+3. 核验固定 bundle ID、`TeamIdentifier=not set`、`Signature=adhoc`、CodeDirectory ad-hoc flag 和 primary CDHash。安装时另要求解析出的 designated requirement 精确命中对应组件的密封集合。
+4. 按组件和上述固定字段编码为 `radishlex-macos-code-identity-v1`，只把 SHA-256 写入逻辑程序身份。
 
 receipt 不保存 requirement、Team ID、Authority、CDHash 或 `codesign` 输出原文，只保存稳定 evidence hash。验证进程 stdout/stderr 不进入错误、日志或诊断。ad-hoc 只证明当前 artifact identity，不得表述为 Apple 发布者认证。
 
@@ -240,7 +241,9 @@ M4-P02 数据 receipt 只能在 `upgrade` 的 `data_coordinating` 阶段运行�
 
 ## Startup decision
 
-Manager 与 InputMethod 必须在 M4-P02 数据 gate、userdb、settings、Rime runtime 和 Flutter/IMK 业务初始化之前调用 ABI v9 外层只读 gate。FFI 不接受运行 identity 字段；macOS 实现只从当前 executable 反向绑定固定用户域 bundle，再读取 Info.plist、计算完整 tree 并形成 strict ad-hoc code identity。UI、settings、`HOME` 或调用方自报 bundle/release/hash 均不能成为身份输入。
+Manager 与 InputMethod 必须在 M4-P02 数据 gate、userdb、settings、Rime runtime 和 Flutter/IMK 业务初始化之前调用 ABI v9 外层只读 gate。FFI 不接受运行 identity 字段。macOS 实现从当前 executable 反向绑定固定用户域 bundle，再读取 Info.plist、计算完整 tree 并核验代码签名。运行身份检查器可识别社区 ad-hoc 和 Developer ID，仍须匹配回执中的组件证据。UI、settings、`HOME` 或调用方自报 bundle/release/hash 均不能成为身份输入。
+
+下表的终态匹配只覆盖当前组件的发布版本、程序树和签名证据。FFI 检查可执行文件位于固定 bundle 的 `Contents/MacOS/` 直属层，适配器检查磁盘实物。缺根或缺状态时不经过这一步。受管实机验收仍须[另核两端实物及实际进程](remediation/macos-restart-identity.md#正常启动与实际进程)。
 
 只读结果：
 

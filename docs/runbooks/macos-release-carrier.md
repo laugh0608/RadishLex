@@ -44,6 +44,8 @@ target/macos-release/<version>-<build>/
 
 ## 发布前复验
 
+以下 `verify` 只适用于仓库当前版本和构建号。它按当前元数据核对文件名及摘要，不挂载载体，也不证明指定的发布身份来自该载体。复用历史版本前按[原件与前驱](../remediation/macos-restart-identity.md#每版要能找回哪份原件)独立核对整批材料。载体与 evidence 发布之间中断、缺少独立依据或无法确认内外一致时，保留现场并停止。不要改版本、改文件名或重生成 evidence 来通过检查。
+
 ```bash
 ./scripts/check-macos-release-carrier.sh
 

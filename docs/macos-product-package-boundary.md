@@ -115,6 +115,8 @@ Manager 与 InputMethod 都必须先执行 ABI v9 外层 install gate，再执�
 
 不能通过加载旧 dylib、创建空数据库、删除升级状态、改用 fixture 或忽略 manifest 来掩盖错误。Manager 的两层门禁必须早于 Flutter/settings/userdb，InputMethod 的两层门禁必须早于 `IMKServer`/Rime runtime；外层运行身份只能由当前 executable 所在固定用户域 bundle 的 Info.plist、完整 tree 与 code identity 形成。只有两层 gate 都返回已知允许结果才能继续。
 
+[Manager 启动](remediation/macos-restart-identity.md#正常启动与实际进程)须覆盖主界面加载。主窗口在 `awakeFromNib` 设置私有权限掩码并调用父类，不能提前创建 Flutter。正常分支在两个门禁都通过后，使用既有 `mainFlutterWindow` 一次性创建控制器、注册插件和运行通道，随后转发父类启动通知。窗口缺失、类型不符或已初始化时停止。两个专用产品 smoke 分支各自退出，不启动 Flutter。
+
 ## 数据布局与所有权
 
 ### 首个发布候选保持 Application Support v1

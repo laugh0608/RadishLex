@@ -321,3 +321,44 @@ Apple [TN3127](https://developer.apple.com/documentation/technotes/tn3127-inside
 - [安装核心](../../crates/ime-product-install/src/filesystem/first_install.rs)仅向本次创建者发放一次首写权限。[平台适配](../../platforms/macos-product/InstallAdapter/src/first_install.rs)区分空目标、原备份和各阶段的实际位置。[执行器](../../platforms/macos-product/InstallerExecutor/src/first_install.rs)持锁复验。只读查询得到的回执身份只在一次 Rust 调用内用于核对，不写入 v1 或传入 AppKit。
 
 [定向验证](../devlogs/2026-W51.md#2026-12-19-macos-受管首装与原装配重装)仅在合成目录内覆盖两种无回执、占位竞争、回调替换、目录与材料漂移、保留数据重装和中断恢复。现有 v1 不解决整根及双程序历史一起消失、同权限主动篡改、旧客户端并发或跨重启的独立最新性问题。真实空基线仍按[分步实机规则](../runbooks/macos-inputmethodkit-development.md#实机动作分开授权)另行核实。
+
+## 签名载体留存、运行来源与恢复准入
+
+2026-12-19 从 `fd17566e` 评审生产路径。以下 A、B、C 指未来三个不同构建号的受管版本。原账号尚无可用的 A。build 41、已归档的 39/40 及独立恢复工具均不得代入。此次只调整 Manager 启动顺序，其余缺口保留为实施前置条件。
+
+### 每版要能找回哪份原件
+
+| 用途 | 必须核对的原件 | 缺失时的边界 |
+| --- | --- | --- |
+| 安装或重装 A | 同一发行批次的原 DMG、独立留存的 `CommunityReleaseEvidence.json`、原 Installer、内嵌 `ReleaseIdentity.json` 和完整 `InstallPayload/` | v1 回执无法验证整份 Installer。即使两份装配内的程序相同，也不能换壳或重签后重装 |
+| 构建 B 并从 A 升级 | A 最终签名的 `Product/`，包括清单、许可及双程序。构建 B 时显式把它放入 B 的 `UpgradeSources/`，再与 A 的安装回执逐项匹配 | 开发目录、已安装的两个程序、相同版本号或重新生成的清单均不能重建该身份 |
+| 接续 A → B，再准备 B → C | 中断时保留原 B Installer 及其内嵌 A、B，仍保留 A 的原件。B 完成后用最终签名的 B 作为 C 的前驱 | 不得改用 A 的 Installer 接续 B 的操作，也不能从正在写入的事务目录提取新前驱 |
+
+[构建脚本](../../scripts/build-macos-release-installer.sh)复制后重新签署双程序并生成清单。[发布身份](../../scripts/macos-product/release_identity.py)按组件分别汇总目标和历史版本的签名要求，集合成员关系不能证明哪两个组件属于同一版本。[安装布局](../../scripts/macos-product/install_layout.py)核验历史目录及清单，[生产适配器](../../platforms/macos-product/InstallAdapter/src/manifest.rs)按完整产品身份查找前驱。
+
+[DMG 构建](../../scripts/build-macos-release-dmg.sh)检查挂载后的签名与内嵌身份，卸载后先移入 DMG，再从构建目录的发布身份生成 evidence。它未把挂载副本的完整 Installer、身份和 payload 与原件逐项比对。中断可留下只有 DMG 的目录，脚本再次运行会拒绝已有输出。[现有 verify](../../scripts/macos-product/community_release.py)按仓库当前版本推导文件名，升级到 B 后会拒绝原 A。它核对两份指定文件的摘要，不能证明给定身份来自该 DMG。
+
+留存设计要求在安装前按同一批次核对载体内外的完整对象，独立保留版本、构建号、源码提交、原 DMG 大小与摘要、evidence 摘要、Installer 文件树及签名、发布身份、payload 清单、目标和各前驱清单摘要。复验历史版本须从独立确认记录取得预期值，不能改当前版本号或从待验物生成预期。先验证原件可以完整取回，再确认该批可用。缺项、冲突、复验中断或新旧混装时保留并停止。`target/` 只是构建输出。长期副本应以未挂载、未展开的形式保管，避免增加同标识程序的[登记冲突](#第十二批原账号盘点与接管边界)。该流程尚未自动化，也不提供最新安装代次证明。
+
+### 正常启动与实际进程
+
+[外层门禁](../../crates/ime-product-install/src/filesystem.rs)在适用的终态回执下才查询运行身份。[FFI](../../crates/ime-ffi/src/product_install.rs)由固定数据根推导两处程序路径，检查规范化的当前可执行路径位于对应 `Contents/MacOS/` 直属层，未将文件名与 `CFBundleExecutable` 逐字比对。[适配器](../../platforms/macos-product/InstallAdapter/src/lib.rs)复算磁盘程序树并核对签名与版本。[核心](../../crates/ime-product-install/src/lib.rs)按运行的那一个组件匹配。通过时不能推断另一组件、已载入的代码或两次门禁所见代次也一致。缺根和缺状态的旧兼容分支仍在。
+
+在评审基线，[主界面](../../apps/radishlex-manager/macos/Runner/Base.lproj/MainMenu.xib)加载时，[主窗口](../../apps/radishlex-manager/macos/Runner/MainFlutterWindow.swift)在 `awakeFromNib` 创建 Flutter、注册插件和方法通道，早于[应用委托](../../apps/radishlex-manager/macos/Runner/AppDelegate.swift)中的两层门禁。按 AppKit 的[主界面加载顺序](https://developer.apple.com/documentation/appkit/nsapplicationmain%28_%3A_%3A%29)、[对象唤醒](https://developer.apple.com/documentation/appkit/nsnib)和[启动通知](https://developer.apple.com/documentation/appkit/nsapplication/finishlaunching%28%29)，只检查委托内的顺序会漏掉这条路径。此结论不能证明实际打开过业务库。[IMK 入口](../../platforms/macos-imk/Sources/main.m)已在创建 `IMKServer` 前依次检查两层。
+
+修正方案保留主窗口唤醒时的私有权限掩码和父类回调。正常启动先检查安装、再检查数据，只在全部允许后从 [FlutterAppDelegate 既有连接](https://api.flutter.dev/macos-embedder/interface_flutter_app_delegate.html)取得唯一指定的主窗口，初始化一次 Flutter、插件和通道，最后转发父类启动通知。拒绝、未知结果、主窗口缺失、类型错误或重复启动均阻断。两种专用 smoke 仍各自处理后退出，不创建 Flutter。验证需跨文件核对实际主界面连接、两层拒绝与通过路径及两种 smoke 的隔离。
+
+[输入法来源核验](../runbooks/macos-inputmethodkit-development.md#核对实际启动的输入法)的[原生要求](../../platforms/macos-imk/Tools/imk_origin_main.m)和[证书检查](../../platforms/macos-imk/Tools/imk_origin.m)限定 Apple Development。社区装配须另行评审显式签名模式，保留原有模式并禁止失败后换模式重试。从冻结装配取得独立文件清单、精确主程序及本机架构 CDHash，结合双目标、当前回执、唯一进程的用户、路径、启动时间和[动态代码验证](https://developer.apple.com/documentation/security/seccodecheckvalidity%28_%3A_%3A_%3A%29)复核。输入前后还须核对同一进程、TIS 与 TextEdit 前台。任一不明即停。未补齐前不得据启动成功恢复实机输入。
+
+### 恢复前逐项判断
+
+以下为本机连续升级的准入判断。每次操作须重新授权、核对原载体、当前根和操作号，复验锁、静止条件及阶段所需实物。界面出现动作不能代替执行前核验。
+
+| 状态 | 可评估的下一步 | 必须停止的情形 |
+| --- | --- | --- |
+| 首装或保留数据重装 | 按[首装与保留数据重装](../macos-installation-transaction.md#首装与保留数据重装)复核原目标、双备份、程序位置及前驱 | 已有根无回执、丢失原包或不同装配，不按新装处理 |
+| 普通修复或移除 | 另核原 Installer、完整来源、操作号和实际位置。修复不能替代升级 | v1 修复只要求发布版本相同和产品、组件标识兼容。仅凭同版本或界面可继续，无法证明当前 Installer 与原件相同 |
+| 新升级准备、交接及续跑 | [准备入口](../../platforms/macos-product/InstallerBridge/src/preparation.rs)核对精确来源和目标。[交接后](../../platforms/macos-product/InstallAdapter/src/continuation.rs)再按绑定材料和阶段验证。仍须有对应授权与双层互斥 | 前驱或目标错配、丢失绑定材料、设备号漂移及阶段不明均阻断，不经旧普通入口重建 |
+| 旧升级中断或准备取消 | [切换前中止](../../platforms/macos-product/InstallerExecutor/src/recovery.rs)仅适用指定阶段及成套证明。动作 13 仅保存[取消请求](macos-preparation-cancellation-compatibility.md#本机连续升级的取消边界) | 不能把缺失恢复证明当作普通续跑许可。保存取消后本版不能继续该次升级或完成取消，禁止推定旧程序资格 |
+
+[生产入口](../../platforms/macos-product/InstallerBridge/src/lib.rs)核对已装双程序后按 release 判断匹配。[普通执行器](../../platforms/macos-product/InstallerExecutor/src/lib.rs)恢复修复时，可在预检后从 `prepared` 推进到 `quiesced`，目标整体验证见[后续暂存](../../platforms/macos-product/InstallAdapter/src/lib.rs)。移除事务没有目标产品字段。因此，还需单独评审如何在第一次状态写入前绑定该操作所需的原装配。已有签名和逐组件核验仍有效，不能据此断言任意重打包都能安装。本批不更改上述事务语义。

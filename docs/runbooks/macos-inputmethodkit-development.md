@@ -155,6 +155,8 @@ LaunchServices 的[列表查询](https://developer.apple.com/documentation/appki
 
 使用 [verify-macos-imk-origin.sh](../../scripts/verify-macos-imk-origin.sh) 执行上述核对。它用本机 SDK 在仓库 `target/` 临时编译只读工具，不启动输入法，不修改登记或输入源，不读取用户库。仅支持当前产品版本和构建号的 Apple Development 原生包。
 
+受管 Installer 的社区 ad-hoc 包不满足该工具的 Apple 签名要求。按[运行来源评审](../remediation/macos-restart-identity.md#正常启动与实际进程)另行确认社区包的核验方案。未能验证实际进程前停止实机输入，不跳过证书检查或借用开发包的结果。
+
 先从[冻结记录](../devlogs/2026-W50.md#2026-12-13-输入法来源只读验收工具)取得候选路径、清单路径、清单摘要和本机架构的 CDHash。路径从仓库根起写，均须位于 `target/` 下。完整 `.sha256` 清单使用 UTF-8 与 LF，每行依次写文件 SHA-256、两个空格和相对 `Contents/` 的路径，末行也换行。摘要和 CDHash 分别用 64 位与 40 位小写十六进制。缺项、额外文件或目录、链接、属主或权限不符均停止。
 
 ```bash
