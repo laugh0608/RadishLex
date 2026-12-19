@@ -23,6 +23,9 @@ use super::*;
 
 const COMMITTED_LAYOUT: &[u8] = include_bytes!("../../../../packaging/macos/install-layout.json");
 
+#[path = "first_install_tests.rs"]
+mod admission;
+
 static SEQUENCE: AtomicU64 = AtomicU64::new(1);
 
 struct Fixture {

@@ -25,6 +25,8 @@ use super::*;
 
 static TEMP_SEQUENCE: AtomicU64 = AtomicU64::new(1);
 
+#[path = "first_install_tests.rs"]
+mod first_install_tests;
 #[path = "recovery_tests.rs"]
 mod recovery_tests;
 
