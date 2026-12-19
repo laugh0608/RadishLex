@@ -8,6 +8,7 @@ use std::os::unix::fs::{DirBuilderExt, FileTypeExt, MetadataExt, OpenOptionsExt,
 #[cfg(test)]
 use std::os::unix::net::UnixListener;
 use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::{
     evaluate_install_startup_receipt, InstallReceipt, InstallRootIdentity,
@@ -21,6 +22,7 @@ const RECEIPT_FILE_NAME: &str = "receipt.json";
 const STAGED_RECEIPT_FILE_NAME: &str = "receipt.json.tmp";
 
 mod first_install;
+pub use first_install::InstallReceiptBinding;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InstallFilesystemErrorCode {
@@ -145,6 +147,7 @@ impl VerifiedInstallRoot {
 }
 
 pub struct InstallReceiptStore {
+    first_publication: AtomicBool,
     root: VerifiedInstallRoot,
     state_directory: PathBuf,
     state_directory_identity: DirectoryIdentity,
@@ -170,6 +173,7 @@ impl InstallReceiptStore {
             .map_err(|_| error(InstallFilesystemErrorCode::UnsafeStateDirectory))?;
         let guard_socket_path = build_guard_socket_path(&root.identity, root.expected_owner_id)?;
         let store = Self {
+            first_publication: AtomicBool::new(false),
             root,
             state_directory,
             state_directory_identity: DirectoryIdentity::from_metadata(&metadata),
@@ -197,6 +201,7 @@ impl InstallReceiptStore {
             .map_err(|_| error(InstallFilesystemErrorCode::UnsafeStateDirectory))?;
         verify_private_directory(&metadata, root.expected_owner_id, 0o700)?;
         let store = Self {
+            first_publication: AtomicBool::new(false),
             guard_socket_path: build_guard_socket_path(&root.identity, root.expected_owner_id)?,
             root,
             state_directory,
@@ -211,13 +216,20 @@ impl InstallReceiptStore {
     pub fn load_for_recovery_inspection(
         &self,
     ) -> Result<Option<InstallReceipt>, InstallFilesystemError> {
+        self.inspect_bound_receipt()
+            .map(|record| record.map(|(receipt, _)| receipt))
+    }
+
+    fn inspect_bound_receipt(
+        &self,
+    ) -> Result<Option<(InstallReceipt, InstallReceiptBinding)>, InstallFilesystemError> {
         let _directory = self.observe_directory()?;
         self.validate_known_entries()?;
         if path_exists(&self.staged_receipt_path())? {
             return Err(error(InstallFilesystemErrorCode::InterruptedReceiptWrite));
         }
         let guard = self.inspection_guard_identity()?;
-        let receipt = self.load_current_internal()?.map(|(r, _, _)| r);
+        let receipt = self.read_bound_receipt()?;
         if self.inspection_guard_identity()? != guard {
             return Err(error(InstallFilesystemErrorCode::IdentityChanged));
         }
@@ -283,17 +295,22 @@ impl InstallReceiptStore {
         &self,
         guard: &InstallProcessGuard,
     ) -> Result<Option<InstallReceipt>, InstallFilesystemError> {
-        self.revalidate()?;
-        if !guard.belongs_to(self) {
-            return Err(error(InstallFilesystemErrorCode::IdentityChanged));
-        }
-        guard.revalidate()?;
+        self.load_guarded_with_binding(guard)
+            .map(|record| record.map(|(receipt, _)| receipt))
+    }
+
+    pub fn load_guarded_with_binding(
+        &self,
+        guard: &InstallProcessGuard,
+    ) -> Result<Option<(InstallReceipt, InstallReceiptBinding)>, InstallFilesystemError> {
+        self.verify_guard(guard)?;
         self.validate_known_entries()?;
         if path_exists(&self.staged_receipt_path())? {
             return Err(error(InstallFilesystemErrorCode::InterruptedReceiptWrite));
         }
-        self.load_current_internal()
-            .map(|current| current.map(|(receipt, _, _)| receipt))
+        let record = self.read_bound_receipt()?;
+        self.verify_guard(guard)?;
+        Ok(record)
     }
 
     pub fn persist(
@@ -330,6 +347,9 @@ impl InstallReceiptStore {
         let first_publication = current.is_none()
             && receipt.operation_kind() == crate::InstallOperationKind::FirstInstall;
         if first_publication {
+            if !self.first_publication.swap(false, Ordering::Relaxed) {
+                return Err(error(InstallFilesystemErrorCode::InvalidReceiptReplacement));
+            }
             self.verify_install_only_root()?;
         }
 
@@ -577,6 +597,7 @@ where
         return failed(InstallStartupGateErrorCode::UnsafeStateDirectory);
     }
     let store = InstallReceiptStore {
+        first_publication: AtomicBool::new(false),
         guard_socket_path: guard_path,
         root,
         state_directory,
@@ -671,15 +692,17 @@ pub fn inspect_install_status(
         return failed_status(InstallStartupGateErrorCode::UnsafeStateDirectory);
     }
     let store = InstallReceiptStore {
+        first_publication: AtomicBool::new(false),
         guard_socket_path: guard_path,
         root,
         state_directory,
         state_directory_identity: DirectoryIdentity::from_metadata(&state_metadata),
     };
-    match store.load_for_recovery_inspection() {
+    match store.inspect_bound_receipt() {
         Err(e) if e.code() == InstallFilesystemErrorCode::OperationAlreadyActive => active_status(),
         Ok(None) => ready_status(InstallStatusDecision::ReadyNoInstallState),
-        Ok(Some(receipt)) => InstallStatusResult {
+        Ok(Some((receipt, binding))) => InstallStatusResult {
+            receipt_binding: Some(binding),
             decision: if receipt.state().is_terminal() {
                 InstallStatusDecision::TerminalReceipt
             } else {
@@ -703,6 +726,7 @@ const fn active_status() -> InstallStatusResult {
     InstallStatusResult {
         decision: InstallStatusDecision::OperationInProgress,
         error_code: InstallStartupGateErrorCode::ActiveGuard,
+        receipt_binding: None,
         operation_kind: None,
         receipt_state: None,
         failure_code: None,
@@ -714,6 +738,7 @@ const fn ready_status(decision: InstallStatusDecision) -> InstallStatusResult {
     InstallStatusResult {
         decision,
         error_code: InstallStartupGateErrorCode::None,
+        receipt_binding: None,
         operation_kind: None,
         receipt_state: None,
         failure_code: None,
@@ -725,6 +750,7 @@ const fn failed_status(error_code: InstallStartupGateErrorCode) -> InstallStatus
     InstallStatusResult {
         decision: InstallStatusDecision::FailedClosed,
         error_code,
+        receipt_binding: None,
         operation_kind: None,
         receipt_state: None,
         failure_code: None,

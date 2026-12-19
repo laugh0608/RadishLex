@@ -530,3 +530,53 @@ fn terminal_receipt_allows_only_a_chained_operation_with_matching_source() {
     .expect("wrong source operation");
     assert!(!wrong_source.can_replace(&completed));
 }
+
+#[test]
+fn removed_or_aborted_first_install_only_accepts_original_artifacts() {
+    let mut removed = receipt(InstallOperationKind::RemovePrograms);
+    removed.advance(InstallState::Quiesced).unwrap();
+    record_source_programs(&mut removed);
+    record_source_backups(&mut removed);
+    for state in [
+        InstallState::SourcePreserved,
+        InstallState::ManagerCommitted,
+        InstallState::ProgramsCommitted,
+        InstallState::FinalVerified,
+        InstallState::Completed,
+    ] {
+        removed.advance(state).unwrap();
+    }
+    let mut aborted = receipt(InstallOperationKind::FirstInstall);
+    aborted
+        .abort_preserved(InstallFailureCode::InsufficientSpace)
+        .unwrap();
+    for (previous, original) in [
+        (&removed, removed.source_product().unwrap()),
+        (&aborted, aborted.target_product().unwrap()),
+    ] {
+        let next = |target| {
+            InstallReceipt::new(
+                "ffeeddccbbaa99887766554433221100",
+                Some(previous.operation_id().to_owned()),
+                InstallOperationKind::FirstInstall,
+                root(),
+                None,
+                Some(target),
+            )
+            .unwrap()
+        };
+        assert!(next(original.clone()).can_replace(previous));
+        let mut modified = original.clone();
+        modified.product_manifest_sha256 = "e".repeat(64);
+        let mut changed_program = original.clone();
+        changed_program.manager = product("0.1.0", 35, 2).manager;
+        for other in [
+            modified,
+            changed_program,
+            product("0.0.8", 33, 1),
+            product("0.2.0", 36, 2),
+        ] {
+            assert!(!next(other).can_replace(previous));
+        }
+    }
+}

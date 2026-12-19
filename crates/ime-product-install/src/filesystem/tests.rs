@@ -49,10 +49,8 @@ impl Fixture {
     }
 
     fn store(&self) -> InstallReceiptStore {
-        InstallReceiptStore::open(
-            VerifiedInstallRoot::verify(&self.data_root, self.owner_id).expect("verified root"),
-        )
-        .expect("receipt store")
+        InstallReceiptStore::create_for_first_install(&self.data_root, self.owner_id)
+            .expect("receipt store")
     }
 }
 
@@ -122,6 +120,7 @@ fn recovery_inspection_preserves_missing_state_and_stale_guard() {
     )
     .is_err());
     assert!(!fixture.data_root.join(STATE_DIRECTORY_NAME).exists());
+    let fixture = Fixture::new(false);
     let store = fixture.store();
     let guard = store.acquire_guard().unwrap();
     let receipt = first_install_receipt(&store);
@@ -223,7 +222,7 @@ fn write_private(path: &Path, bytes: &[u8]) {
 
 #[test]
 fn first_install_never_publishes_over_unowned_root_entries() {
-    let fixture = Fixture::new(true);
+    let fixture = Fixture::new(false);
     let store = fixture.store();
     let guard = store.acquire_guard().unwrap();
     let extra = fixture.data_root.join("unowned");
@@ -242,12 +241,13 @@ fn first_install_never_publishes_over_unowned_root_entries() {
 
 #[test]
 fn initial_store_creation_does_not_adopt_an_empty_state_directory() {
-    let fixture = Fixture::new(true);
+    let fixture = Fixture::new(false);
     let root = || VerifiedInstallRoot::verify(&fixture.data_root, fixture.owner_id).unwrap();
-    let store = InstallReceiptStore::create_for_first_install(root()).unwrap();
+    let store = InstallReceiptStore::create_for_first_install(&fixture.data_root, fixture.owner_id)
+        .unwrap();
     let original = store.state_directory_identity;
     assert!(matches!(
-        InstallReceiptStore::create_for_first_install(root()),
+        InstallReceiptStore::create_for_first_install(&fixture.data_root, fixture.owner_id),
         Err(e) if e.code() == InstallFilesystemErrorCode::UnexpectedStateObject
     ));
     assert_eq!(
@@ -265,7 +265,7 @@ fn initial_store_creation_does_not_adopt_an_empty_state_directory() {
 #[test]
 fn first_receipt_publish_preserves_competing_files_and_rejects_staged_substitution() {
     for occupied in [true, false] {
-        let fixture = Fixture::new(true);
+        let fixture = Fixture::new(false);
         let store = fixture.store();
         let guard = store.acquire_guard().unwrap();
         let staged = store.staged_receipt_path();
@@ -302,7 +302,7 @@ fn first_receipt_publish_preserves_competing_files_and_rejects_staged_substituti
 
 #[test]
 fn store_persists_canonical_receipt_and_guard_rejects_concurrency() {
-    let fixture = Fixture::new(true);
+    let fixture = Fixture::new(false);
     let store = fixture.store();
     let receipt = first_install_receipt(&store);
     let guard = store.acquire_guard().expect("guard");
@@ -321,7 +321,7 @@ fn store_persists_canonical_receipt_and_guard_rejects_concurrency() {
 
 #[test]
 fn store_accepts_only_append_only_single_operation_replacements() {
-    let fixture = Fixture::new(true);
+    let fixture = Fixture::new(false);
     let store = fixture.store();
     let mut receipt = first_install_receipt(&store);
     let guard = store.acquire_guard().expect("guard");
@@ -383,6 +383,7 @@ fn status_inspection_projects_restart_state_without_creating_or_mutating() {
     let empty = inspect_install_status(&fixture.data_root, fixture.owner_id);
     assert_eq!(empty.decision(), InstallStatusDecision::ReadyNoInstallState);
     assert!(!fixture.data_root.join(STATE_DIRECTORY_NAME).exists());
+    let fixture = Fixture::new(false);
 
     let store = fixture.store();
     let mut receipt = first_install_receipt(&store);
@@ -437,7 +438,7 @@ fn status_inspection_projects_restart_state_without_creating_or_mutating() {
 
 #[test]
 fn startup_gate_blocks_guard_and_nonterminal_then_matches_completed_target() {
-    let fixture = Fixture::new(true);
+    let fixture = Fixture::new(false);
     let store = fixture.store();
     let mut receipt = first_install_receipt(&store);
     let target = receipt.target_product().expect("target").clone();
@@ -491,7 +492,7 @@ fn startup_gate_rejects_interrupted_unknown_and_corrupt_state() {
     let target = product("0.1.0", 35, 1);
     let running = running(&target, ProgramComponent::Manager);
 
-    let interrupted = Fixture::new(true);
+    let interrupted = Fixture::new(false);
     let interrupted_store = interrupted.store();
     write_private(&interrupted_store.staged_receipt_path(), b"interrupted\n");
     assert_eq!(
@@ -500,7 +501,7 @@ fn startup_gate_rejects_interrupted_unknown_and_corrupt_state() {
         InstallStartupGateErrorCode::InterruptedReceipt
     );
 
-    let unknown = Fixture::new(true);
+    let unknown = Fixture::new(false);
     let unknown_store = unknown.store();
     write_private(&unknown_store.state_directory.join("unexpected"), b"x\n");
     assert_eq!(
@@ -508,7 +509,7 @@ fn startup_gate_rejects_interrupted_unknown_and_corrupt_state() {
         InstallStartupGateErrorCode::UnexpectedStateObject
     );
 
-    let corrupt = Fixture::new(true);
+    let corrupt = Fixture::new(false);
     let corrupt_store = corrupt.store();
     write_private(&corrupt_store.receipt_path(), b"broken\n");
     assert_eq!(
@@ -519,7 +520,7 @@ fn startup_gate_rejects_interrupted_unknown_and_corrupt_state() {
 
 #[test]
 fn startup_gate_rejects_receipt_bound_to_another_root() {
-    let fixture = Fixture::new(true);
+    let fixture = Fixture::new(false);
     let store = fixture.store();
     let target = product("0.1.0", 35, 1);
     let receipt = InstallReceipt::new(
@@ -554,7 +555,7 @@ fn startup_gate_rejects_receipt_bound_to_another_root() {
 
 #[test]
 fn precommit_terminal_without_source_fails_closed_for_a_running_program() {
-    let fixture = Fixture::new(true);
+    let fixture = Fixture::new(false);
     let store = fixture.store();
     let mut receipt = first_install_receipt(&store);
     let target = receipt.target_product().expect("target").clone();
@@ -578,7 +579,7 @@ fn precommit_terminal_without_source_fails_closed_for_a_running_program() {
 
 #[test]
 fn store_replaces_a_terminal_receipt_only_with_its_chained_operation() {
-    let fixture = Fixture::new(true);
+    let fixture = Fixture::new(false);
     let store = fixture.store();
     let mut completed = first_install_receipt(&store);
     let guard = store.acquire_guard().expect("guard");
@@ -606,7 +607,7 @@ fn store_replaces_a_terminal_receipt_only_with_its_chained_operation() {
 #[cfg(target_os = "macos")]
 #[test]
 fn install_directory_exclusion_survives_socket_loss_and_spans_startup_observation() {
-    let fixture = Fixture::new(true);
+    let fixture = Fixture::new(false);
     let store = fixture.store();
     let mut record = first_install_receipt(&store);
     let target = running(record.target_product().unwrap(), ProgramComponent::Manager);
@@ -654,7 +655,7 @@ fn install_directory_exclusion_survives_socket_loss_and_spans_startup_observatio
 
 #[test]
 fn install_v1_device_drift_cannot_rebind_a_terminal_receipt() {
-    let fixture = Fixture::new(true);
+    let fixture = Fixture::new(false);
     let store = fixture.store();
     let mut record = first_install_receipt(&store);
     let guard = store.acquire_guard().unwrap();
@@ -692,7 +693,7 @@ fn install_v1_device_drift_cannot_rebind_a_terminal_receipt() {
 #[test]
 fn startup_observation_rechecks_legacy_socket_and_exact_receipt_after_callback() {
     for legacy_socket in [true, false] {
-        let fixture = Fixture::new(true);
+        let fixture = Fixture::new(false);
         let store = fixture.store();
         let mut record = first_install_receipt(&store);
         let guard = store.acquire_guard().unwrap();
@@ -732,4 +733,84 @@ fn startup_observation_rechecks_legacy_socket_and_exact_receipt_after_callback()
             );
         }
     }
+}
+
+#[test]
+fn reopening_or_reusing_a_store_cannot_issue_a_first_receipt() {
+    let fixture = Fixture::new(false);
+    let root = || VerifiedInstallRoot::verify(&fixture.data_root, fixture.owner_id).unwrap();
+    let original =
+        InstallReceiptStore::create_for_first_install(&fixture.data_root, fixture.owner_id)
+            .unwrap();
+    let first = first_install_receipt(&original);
+    for reopened in [
+        InstallReceiptStore::open_existing(root()).unwrap(),
+        InstallReceiptStore::open(root()).unwrap(),
+    ] {
+        let guard = reopened.acquire_guard().unwrap();
+        assert!(reopened.persist(&guard, &first).is_err());
+        assert!(!reopened.receipt_path().exists());
+        assert!(!reopened.staged_receipt_path().exists());
+    }
+    let guard = original.acquire_guard().unwrap();
+    original.persist(&guard, &first).unwrap();
+    let saved = fixture.container.join("preserved");
+    fs::rename(original.receipt_path(), &saved).unwrap();
+    assert!(original.persist(&guard, &first).is_err());
+    assert_eq!(fs::read(saved).unwrap(), first.encode().unwrap());
+    assert!(!original.receipt_path().exists());
+    assert!(!original.staged_receipt_path().exists());
+}
+
+#[test]
+fn exclusive_first_install_refuses_an_empty_root_or_aliased_parent_without_creating_state() {
+    let prior = Fixture::new(true);
+    let create = |path: &Path| InstallReceiptStore::create_for_first_install(path, prior.owner_id);
+    let identity = fs::metadata(&prior.data_root).unwrap().ino();
+    assert!(matches!(create(&prior.data_root),
+        Err(e) if e.code() == InstallFilesystemErrorCode::UnexpectedStateObject));
+    assert_eq!(fs::metadata(&prior.data_root).unwrap().ino(), identity);
+    assert!(fs::read_dir(&prior.data_root).unwrap().next().is_none());
+
+    let alias = prior.container.join("alias");
+    std::os::unix::fs::symlink(&prior.data_root, &alias).unwrap();
+    assert!(create(&alias.join("nested")).is_err());
+    assert!(create(&prior.data_root.join("../nested")).is_err());
+    assert!(InstallReceiptStore::create_for_first_install(
+        prior.data_root.join("wrong-owner"),
+        prior.owner_id.wrapping_add(1)
+    )
+    .is_err());
+    fs::set_permissions(&prior.data_root, fs::Permissions::from_mode(0o777)).unwrap();
+    assert!(create(&prior.data_root.join("unsafe")).is_err());
+    assert!(fs::read_dir(&prior.data_root).unwrap().next().is_none());
+    assert!(!prior.container.join("nested").exists());
+}
+
+#[test]
+fn first_install_binding_rejects_a_new_state_directory_even_if_the_receipt_inode_survives() {
+    let f = Fixture::new(false);
+    let original = f.store();
+    let receipt = first_install_receipt(&original);
+    original
+        .persist(&original.acquire_guard().unwrap(), &receipt)
+        .unwrap();
+    let before = inspect_install_status(&f.data_root, f.owner_id);
+    let saved = f.container.join("saved-state");
+    fs::rename(&original.state_directory, &saved).unwrap();
+    let reopened =
+        InstallReceiptStore::open(VerifiedInstallRoot::verify(&f.data_root, f.owner_id).unwrap())
+            .unwrap();
+    fs::rename(saved.join(RECEIPT_FILE_NAME), reopened.receipt_path()).unwrap();
+    let after = inspect_install_status(&f.data_root, f.owner_id);
+    assert_eq!(before.receipt_state(), after.receipt_state());
+    assert_ne!(before.receipt_binding(), after.receipt_binding());
+    assert!(!format!("{after:?}").contains(receipt.operation_id()));
+    let (current, binding) = reopened
+        .load_guarded_with_binding(&reopened.acquire_guard().unwrap())
+        .unwrap()
+        .unwrap();
+    assert_eq!(Some(binding), after.receipt_binding());
+    assert_eq!(current, receipt);
+    assert!(original.acquire_guard().is_err());
 }

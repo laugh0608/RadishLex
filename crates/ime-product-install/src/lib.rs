@@ -21,8 +21,8 @@ mod program_switch;
 #[cfg(unix)]
 pub use filesystem::{
     inspect_install_startup_gate, inspect_install_startup_gate_with, inspect_install_status,
-    InstallFilesystemError, InstallFilesystemErrorCode, InstallProcessGuard, InstallReceiptStore,
-    VerifiedInstallRoot,
+    InstallFilesystemError, InstallFilesystemErrorCode, InstallProcessGuard, InstallReceiptBinding,
+    InstallReceiptStore, VerifiedInstallRoot,
 };
 #[cfg(unix)]
 pub use finalization::{
@@ -478,6 +478,21 @@ impl InstallReceipt {
         self.target_product.as_ref()
     }
 
+    /// A first-install operation never upgrades retained data. Only the exact
+    /// removed pair or the target of an aborted or rolled-back first install may be retried.
+    pub fn first_install_reentry_target(&self) -> Option<&ProductArtifactIdentity> {
+        match (self.operation_kind, self.state) {
+            (InstallOperationKind::RemovePrograms, InstallState::Completed) => {
+                self.source_product()
+            }
+            (
+                InstallOperationKind::FirstInstall,
+                InstallState::AbortedPreserved | InstallState::RolledBack,
+            ) => self.target_product(),
+            _ => None,
+        }
+    }
+
     pub fn installed_product(&self) -> Option<&ProductArtifactIdentity> {
         match self.state {
             InstallState::Completed => self.target_product.as_ref(),
@@ -490,6 +505,10 @@ impl InstallReceipt {
 
     pub const fn state(&self) -> InstallState {
         self.state
+    }
+
+    pub const fn failure_after_state(&self) -> Option<InstallState> {
+        self.failure_after_state
     }
 
     pub const fn failure_code(&self) -> Option<InstallFailureCode> {
@@ -677,6 +696,8 @@ impl InstallReceipt {
             && self.root_identity == current.root_identity
             && self.previous_operation_id.as_deref() == Some(current.operation_id())
             && self.source_product.as_ref() == current.installed_product()
+            && (self.operation_kind != InstallOperationKind::FirstInstall
+                || self.target_product() == current.first_install_reentry_target())
             && self.artifacts.is_empty()
             && self.failure_code.is_none()
             && self.failure_after_state.is_none()
@@ -1127,6 +1148,8 @@ pub enum InstallStatusDecision {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct InstallStatusResult {
+    #[cfg(unix)]
+    receipt_binding: Option<InstallReceiptBinding>,
     decision: InstallStatusDecision,
     error_code: InstallStartupGateErrorCode,
     operation_kind: Option<InstallOperationKind>,
@@ -1136,6 +1159,11 @@ pub struct InstallStatusResult {
 }
 
 impl InstallStatusResult {
+    #[cfg(unix)]
+    pub const fn receipt_binding(self) -> Option<InstallReceiptBinding> {
+        self.receipt_binding
+    }
+
     pub const fn decision(self) -> InstallStatusDecision {
         self.decision
     }

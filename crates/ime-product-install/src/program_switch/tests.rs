@@ -40,13 +40,18 @@ impl Fixture {
         let data_root = container.join("data");
         let manager_parent = container.join("Applications");
         let input_method_parent = container.join("Input Methods");
-        for path in [&data_root, &manager_parent, &input_method_parent] {
+        for path in [&manager_parent, &input_method_parent] {
             create_directory(path, 0o700);
         }
 
-        let receipt_store = InstallReceiptStore::open(
-            VerifiedInstallRoot::verify(&data_root, owner_id).expect("verified data root"),
-        )
+        let receipt_store = if operation_kind == InstallOperationKind::FirstInstall {
+            InstallReceiptStore::create_for_first_install(&data_root, owner_id)
+        } else {
+            create_directory(&data_root, 0o700);
+            InstallReceiptStore::open(
+                VerifiedInstallRoot::verify(&data_root, owner_id).expect("verified root"),
+            )
+        }
         .expect("receipt store");
         let guard = receipt_store.acquire_guard().expect("install guard");
         let operation_id = "00112233445566778899aabbccddeeff";
