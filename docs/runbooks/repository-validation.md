@@ -49,6 +49,8 @@ IMK 的两个专项有独立入口。`hygiene` 检查必需文件是否存在，
 
 IMK 合同专项还运行[文件占用检查](../remediation/macos-restart-identity.md#占用验证与限制)的 `ReportTests` 和 `GuardTests`，使用合成查询结果。需要真实 `lsof` 查询和短时测试子进程的 `NativeCaptureTests`、`NativeLifecycleTests` 单独运行，仅查询仓库临时样本。
 
+[凭据保管演练](../remediation/macos-restart-identity.md#保管验证与限制)的 `CustodyTests` 和 `InterruptionTests` 随 IMK 合同专项执行。`ProcessTests` 单独验证短时子进程竞争、确认前后退出和跨进程只读判定。全部使用仓库临时目录，不接入 Keychain 或外部服务。
+
 两个专项都不安装输入法。真实输入源、运行来源、应用上屏与学习回读按[实机手册](macos-inputmethodkit-development.md#rev-03-与-rev-04-实机复验)单独验收。
 
 ## 安全和恢复覆盖
