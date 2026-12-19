@@ -52,7 +52,7 @@ impl CancellationReleaseStore {
             port,
             hasher,
             CP::ProofCreated,
-            CancellationReleaseRequirement::Preserve,
+            ReleasePass::Preserve,
         )?;
         let bytes = proof.encode()?;
         file.write_all(&bytes).map_err(|_| Error::Io)?;
@@ -68,7 +68,7 @@ impl CancellationReleaseStore {
             port,
             hasher,
             CP::ProofWritten,
-            CancellationReleaseRequirement::Preserve,
+            ReleasePass::Preserve,
         )?;
         file.sync_all().map_err(|_| Error::Io)?;
         self.checkpoint(
@@ -79,7 +79,7 @@ impl CancellationReleaseStore {
             port,
             hasher,
             CP::ProofFileSynced,
-            CancellationReleaseRequirement::Preserve,
+            ReleasePass::Preserve,
         )?;
         if path_exists(&path)?
             || self.journal.read_history_bytes(&staged)? != bytes
@@ -96,7 +96,7 @@ impl CancellationReleaseStore {
             port,
             hasher,
             CP::ProofPublished,
-            CancellationReleaseRequirement::Preserve,
+            ReleasePass::Preserve,
         )?;
         sync_directory(&directory)?;
         self.checkpoint(
@@ -107,7 +107,7 @@ impl CancellationReleaseStore {
             port,
             hasher,
             CP::ProofDirectorySynced,
-            CancellationReleaseRequirement::Preserve,
+            ReleasePass::Preserve,
         )?;
         Ok(written)
     }
@@ -116,11 +116,11 @@ impl CancellationReleaseStore {
         guard: &UpgradeProcessGuard,
         proof: &CancellationReleaseReceipt,
         proof_identity: &PreparationFileIdentity,
-        marker: bool,
+        pass: ReleasePass<'_>,
         port: &mut impl CancellationReleasePort,
         hasher: &impl PreparationHasher,
     ) -> Result<()> {
-        let (name, identity, points, requirement) = if marker {
+        let (name, identity, points) = if matches!(pass, ReleasePass::Qualified { .. }) {
             (
                 REQUEST,
                 proof.archive.source.request_identity(),
@@ -131,7 +131,6 @@ impl CancellationReleaseStore {
                     CP::MarkerTargetSynced,
                     CP::MarkerSourceSynced,
                 ],
-                CancellationReleaseRequirement::QualifiedSource,
             )
         } else {
             (
@@ -144,7 +143,6 @@ impl CancellationReleaseStore {
                     CP::ArchiveTargetSynced,
                     CP::ArchiveSourceSynced,
                 ],
-                CancellationReleaseRequirement::Preserve,
             )
         };
         self.checkpoint(
@@ -155,7 +153,7 @@ impl CancellationReleaseStore {
             port,
             hasher,
             points[0],
-            requirement,
+            pass,
         )?;
         let source = self.active(name);
         let target = self.directory(proof.operation_id()).join(name);
@@ -169,7 +167,7 @@ impl CancellationReleaseStore {
             port,
             hasher,
             points[1],
-            requirement,
+            pass,
         )?;
         if location == source {
             if path_exists(&target)? || self.journal.evidence(&source, hasher)? != *identity {
@@ -185,7 +183,7 @@ impl CancellationReleaseStore {
             port,
             hasher,
             points[2],
-            requirement,
+            pass,
         )?;
         sync_directory(&self.directory(proof.operation_id()))?;
         self.checkpoint(
@@ -196,7 +194,7 @@ impl CancellationReleaseStore {
             port,
             hasher,
             points[3],
-            requirement,
+            pass,
         )?;
         sync_directory(&self.journal.store.state_directory)?;
         self.checkpoint(
@@ -207,7 +205,7 @@ impl CancellationReleaseStore {
             port,
             hasher,
             points[4],
-            requirement,
+            pass,
         )
     }
     pub(super) fn publish_index(
@@ -226,7 +224,7 @@ impl CancellationReleaseStore {
             port,
             hasher,
             CP::BeforeIndexWrite,
-            CancellationReleaseRequirement::Preserve,
+            ReleasePass::Preserve,
         )?;
         let root = self.journal.store.root.path.join(HISTORY);
         let path = root.join(INDEX);
@@ -237,7 +235,7 @@ impl CancellationReleaseStore {
             if current.index == expected {
                 self.sync_file(&path, &current.identity, hasher)?;
                 sync_directory(&root)?;
-                return self.require_index(proof, hasher);
+                return self.require_index(proof, hasher).map(|_| ());
             }
         }
         let staged = root.join(INDEX_TEMP);
@@ -261,7 +259,7 @@ impl CancellationReleaseStore {
             port,
             hasher,
             CP::IndexCreated,
-            CancellationReleaseRequirement::Preserve,
+            ReleasePass::Preserve,
         )?;
         let bytes = encode(&expected)?;
         file.write_all(&bytes).map_err(|_| Error::Io)?;
@@ -277,7 +275,7 @@ impl CancellationReleaseStore {
             port,
             hasher,
             CP::IndexWritten,
-            CancellationReleaseRequirement::Preserve,
+            ReleasePass::Preserve,
         )?;
         file.sync_all().map_err(|_| Error::Io)?;
         self.checkpoint(
@@ -288,7 +286,7 @@ impl CancellationReleaseStore {
             port,
             hasher,
             CP::IndexFileSynced,
-            CancellationReleaseRequirement::Preserve,
+            ReleasePass::Preserve,
         )?;
         if self
             .history()
@@ -311,7 +309,7 @@ impl CancellationReleaseStore {
             port,
             hasher,
             CP::IndexPublished,
-            CancellationReleaseRequirement::Preserve,
+            ReleasePass::Preserve,
         )?;
         sync_directory(&root)?;
         self.checkpoint(
@@ -322,8 +320,8 @@ impl CancellationReleaseStore {
             port,
             hasher,
             CP::IndexDirectorySynced,
-            CancellationReleaseRequirement::Preserve,
+            ReleasePass::Preserve,
         )?;
-        self.require_index(proof, hasher)
+        self.require_index(proof, hasher).map(|_| ())
     }
 }

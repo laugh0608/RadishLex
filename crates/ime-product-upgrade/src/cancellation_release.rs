@@ -54,6 +54,23 @@ pub enum CancellationReleaseRequirement {
     QualifiedSource,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum MarkerLocation {
+    Active,
+    History,
+}
+
+/// An interrupted finalization may re-enter with its request already moved.
+/// Pin that starting location and the published index for this attempt only.
+#[derive(Clone, Copy)]
+enum ReleasePass<'a> {
+    Preserve,
+    Qualified {
+        initial: MarkerLocation,
+        index: &'a PreparationFileIdentity,
+    },
+}
+
 /// Hold the real outer guard before the data guard. At every call revalidate
 /// canonical old/new outer receipts, exact source programs and quiescence.
 /// QualifiedSource additionally requires independent, identity-bound old-binary
@@ -87,7 +104,7 @@ impl CancellationReleaseStore {
         Ok(self.journal.store.acquire_directory_guard()?)
     }
 
-    /// Verify a persisted pending proof and its physical source/history under
+    /// Verify a fully published, still pending proof and its source/history under
     /// the existing inner guard. This entry has no mutation port and performs
     /// no SQLite open, equivalence query, fsync or marker release. The outer
     /// guard, installed products and task authorization belong to the caller.
@@ -99,8 +116,8 @@ impl CancellationReleaseStore {
     ) -> Result<()> {
         hasher.before_read(0).map_err(|_| Error::Io)?;
         self.journal.verify_guard(guard)?;
-        let (actual, _) = self.inspect_pending(expected.operation_id(), hasher)?;
-        if actual != *expected {
+        let (actual, ready) = self.inspect_pending(expected.operation_id(), hasher)?;
+        if !ready || actual != *expected {
             return Err(Error::EvidenceChanged);
         }
         self.journal.verify_guard(guard)?;
@@ -123,6 +140,15 @@ impl CancellationReleaseStore {
             (true, false) => Ok(source.to_owned()),
             (false, true) => Ok(target.to_owned()),
             _ => Err(Error::EvidenceChanged),
+        }
+    }
+    fn marker_location(&self, operation: &str) -> Result<MarkerLocation> {
+        let active = self.active(REQUEST);
+        let archived = self.directory(operation).join(REQUEST);
+        if self.unique(&active, &archived)? == active {
+            Ok(MarkerLocation::Active)
+        } else {
+            Ok(MarkerLocation::History)
         }
     }
     fn validate_active(&self) -> Result<()> {
@@ -151,18 +177,23 @@ impl CancellationReleaseStore {
         if proof.operation_id() != operation {
             return Err(Error::EvidenceChanged);
         }
-        self.verify_live_readonly(proof, Some(&identity), None, hasher)?;
-        let indexed = self
-            .history()
-            .load_index(hasher)?
-            .as_ref()
-            .map(|v| &v.index)
-            == Some(&self.history().cancellation_index(&encoded, hasher)?);
-        let awaiting_qualification = indexed && !path_exists(&self.active(ARCHIVE))?;
-        if self.journal.evidence(&path, hasher)? != identity {
+        let index = self.history().load_index(hasher)?;
+        let published = self.verify_live_readonly(proof, Some(&identity), None, hasher)?;
+        let expected_index = published.as_ref().or_else(|| {
+            proof
+                .previous_index
+                .as_ref()
+                .map(|previous| &previous.identity)
+        });
+        if self.journal.evidence(&path, hasher)? != identity
+            || index.as_ref().map(|value| &value.identity) != expected_index
+            || self.history().load_index(hasher)? != index
+            || self.marker_location(operation)? != MarkerLocation::Active
+            || (published.is_some() && path_exists(&self.active(ARCHIVE))?)
+        {
             return Err(Error::EvidenceChanged);
         }
-        Ok((encoded.into_receipt(), awaiting_qualification))
+        Ok((encoded.into_receipt(), published.is_some()))
     }
 
     /// Persist a complete immutable proof, seal the archive and publish the one
@@ -235,7 +266,7 @@ impl CancellationReleaseStore {
             port,
             hasher,
             CP::Begin,
-            CancellationReleaseRequirement::Preserve,
+            ReleasePass::Preserve,
         )?;
         self.verify_source_equivalence(&proof)?;
         self.checkpoint(
@@ -246,7 +277,7 @@ impl CancellationReleaseStore {
             port,
             hasher,
             CP::SourceVerified,
-            CancellationReleaseRequirement::Preserve,
+            ReleasePass::Preserve,
         )?;
         if identity.is_none() {
             identity = Some(self.write_proof(guard, &proof, port, hasher)?);
@@ -254,7 +285,14 @@ impl CancellationReleaseStore {
         let identity = identity.ok_or(Error::EvidenceChanged)?;
         self.sync_file(&path, &identity, hasher)?;
         sync_directory(&self.directory(operation))?;
-        self.move_material(guard, &proof, &identity, false, port, hasher)?;
+        self.move_material(
+            guard,
+            &proof,
+            &identity,
+            ReleasePass::Preserve,
+            port,
+            hasher,
+        )?;
         self.publish_index(guard, &proof, &identity, port, hasher)?;
         self.checkpoint(
             guard,
@@ -264,7 +302,7 @@ impl CancellationReleaseStore {
             port,
             hasher,
             CP::Ready,
-            CancellationReleaseRequirement::Preserve,
+            ReleasePass::Preserve,
         )?;
         Ok(proof)
     }
@@ -291,10 +329,14 @@ impl CancellationReleaseStore {
         if proof.operation_id() != operation {
             return Err(Error::EvidenceChanged);
         }
-        self.require_index(&proof, hasher)?;
+        let index = self.require_index(&proof, hasher)?;
         if path_exists(&self.active(ARCHIVE))? {
             return Err(Error::InvalidPhase);
         }
+        let pass = ReleasePass::Qualified {
+            initial: self.marker_location(operation)?,
+            index: &index,
+        };
         self.checkpoint(
             guard,
             &proof,
@@ -303,7 +345,7 @@ impl CancellationReleaseStore {
             port,
             hasher,
             CP::Begin,
-            CancellationReleaseRequirement::QualifiedSource,
+            pass,
         )?;
         self.verify_source_equivalence(&proof)?;
         self.checkpoint(
@@ -314,9 +356,9 @@ impl CancellationReleaseStore {
             port,
             hasher,
             CP::SourceVerified,
-            CancellationReleaseRequirement::QualifiedSource,
+            pass,
         )?;
-        self.move_material(guard, &proof, &identity, true, port, hasher)?;
+        self.move_material(guard, &proof, &identity, pass, port, hasher)?;
         self.checkpoint(
             guard,
             &proof,
@@ -325,7 +367,7 @@ impl CancellationReleaseStore {
             port,
             hasher,
             CP::Released,
-            CancellationReleaseRequirement::QualifiedSource,
+            pass,
         )?;
         if self.journal.store.load_guarded(guard)?.is_some() {
             return Err(Error::EvidenceChanged);
@@ -336,21 +378,19 @@ impl CancellationReleaseStore {
         &self,
         proof: &CancellationReleaseReceipt,
         hasher: &impl PreparationHasher,
-    ) -> Result<()> {
-        if self
+    ) -> Result<PreparationFileIdentity> {
+        let actual = self
             .history()
             .load_index(hasher)?
-            .as_ref()
-            .map(|v| &v.index)
-            != Some(
-                &self
-                    .history()
-                    .cancellation_index(&proof.encoded()?, hasher)?,
-            )
+            .ok_or(Error::EvidenceChanged)?;
+        if actual.index
+            != self
+                .history()
+                .cancellation_index(&proof.encoded()?, hasher)?
         {
             return Err(Error::EvidenceChanged);
         }
-        Ok(())
+        Ok(actual.identity)
     }
     #[allow(clippy::too_many_arguments)]
     fn checkpoint(
@@ -362,22 +402,65 @@ impl CancellationReleaseStore {
         port: &mut impl CancellationReleasePort,
         hasher: &impl PreparationHasher,
         point: CP,
-        requirement: CancellationReleaseRequirement,
+        pass: ReleasePass<'_>,
     ) -> Result<()> {
-        self.verify_live(guard, proof, identity, temporary, hasher)?;
-        let index = self.history().optional_file(
-            &self.journal.store.root.path.join(HISTORY).join(INDEX),
-            hasher,
-        )?;
+        let (requirement, expected_marker, pinned_index) = match pass {
+            ReleasePass::Preserve => (
+                CancellationReleaseRequirement::Preserve,
+                MarkerLocation::Active,
+                None,
+            ),
+            ReleasePass::Qualified { initial, index } => {
+                let marker = match point {
+                    CP::Begin
+                    | CP::SourceVerified
+                    | CP::BeforeMarkerMove
+                    | CP::MarkerFileSynced => initial,
+                    CP::MarkerMoved
+                    | CP::MarkerTargetSynced
+                    | CP::MarkerSourceSynced
+                    | CP::Released => MarkerLocation::History,
+                    _ => return Err(Error::InvalidPhase),
+                };
+                (
+                    CancellationReleaseRequirement::QualifiedSource,
+                    marker,
+                    Some(index),
+                )
+            }
+        };
+        let verify = || {
+            let index = self.verify_live(guard, proof, identity, temporary, hasher)?;
+            let archive_active = path_exists(&self.active(ARCHIVE))?;
+            match point {
+                CP::ArchiveMoved
+                | CP::ArchiveTargetSynced
+                | CP::ArchiveSourceSynced
+                | CP::BeforeIndexWrite
+                | CP::IndexCreated
+                | CP::IndexWritten
+                | CP::IndexFileSynced
+                    if archive_active =>
+                {
+                    return Err(Error::EvidenceChanged)
+                }
+                CP::IndexPublished | CP::IndexDirectorySynced | CP::Ready if index.is_none() => {
+                    return Err(Error::EvidenceChanged);
+                }
+                _ => {}
+            }
+            if pinned_index.is_some_and(|expected| index.as_ref() != Some(expected))
+                || self.marker_location(proof.operation_id())? != expected_marker
+            {
+                return Err(Error::EvidenceChanged);
+            }
+            Ok((index, archive_active))
+        };
+        let before = verify()?;
         if !port.confirm_authority_and_quiescence(proof, point, requirement) {
             return Err(Error::AuthorityNotProven);
         }
-        self.verify_live(guard, proof, identity, temporary, hasher)?;
-        if self.history().optional_file(
-            &self.journal.store.root.path.join(HISTORY).join(INDEX),
-            hasher,
-        )? != index
-        {
+        if verify()? != before {
             return Err(Error::EvidenceChanged);
         }
         Ok(())

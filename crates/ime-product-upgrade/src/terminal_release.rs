@@ -460,6 +460,18 @@ impl TerminalReleaseStore {
             .as_ref()
             .map(|value| self.history().resolve_index(&value.index, hasher))
             .transpose()?;
+        if let Some(LifecycleReleaseReceipt::Cancellation(proof)) = &result {
+            if fs::read_dir(&self.journal.store.state_directory)
+                .map_err(|_| Error::Io)?
+                .next()
+                .transpose()
+                .map_err(|_| Error::Io)?
+                .is_none()
+            {
+                self.history()
+                    .verify_current_cancellation_outer(proof, hasher)?;
+            }
+        }
         if self.history().load_index(hasher)? != index {
             return Err(Error::EvidenceChanged);
         }

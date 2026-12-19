@@ -127,6 +127,9 @@ impl CancellationArchiveReceipt {
         let binding = prep.binding();
         if self.format != "radishlex-cancellation-archive-v1"
             || self.source.phase() != CancellationSourcePhase::SourceReady
+            || prep
+                .previous_install_evidence()
+                .is_some_and(|p| *p != self.outer.previous_install_evidence())
             || self.directories.len() != 2
             || !self.expected_slots().starts_with(&self.moved)
             || self.previous_directories.is_some() != binding.previous_data_operation_id.is_some()

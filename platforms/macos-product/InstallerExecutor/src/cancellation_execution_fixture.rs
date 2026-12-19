@@ -3,7 +3,8 @@ use radishlex_ime_product_install::{
     InstallFailureCode, InstallOperationKind, InstallReceipt, VerifiedInstallRoot,
 };
 use radishlex_ime_product_upgrade::{
-    PreparationBinding, PreparationJournalStore, SourcePreparationCheckpoint,
+    PreparationBinding, PreparationDirectoryIdentity, PreparationFileIdentity,
+    PreparationInstallEvidence, PreparationJournalStore, SourcePreparationCheckpoint,
     SourcePreparationPort, UpgradeReceiptStore,
 };
 use radishlex_ime_userdb::{SelectionEventDraft, UserDb};
@@ -24,6 +25,23 @@ pub(super) struct Fixture {
 }
 impl Fixture {
     pub(super) fn new(stage: u8, new_outer: bool) -> Self {
+        Self::with_source(stage, new_outer, |path| {
+            let mut db = UserDb::open(path).unwrap();
+            db.record_selection(SelectionEventDraft::new(
+                "synthetic-cancel-execution",
+                "ci",
+                "词",
+                0,
+                1,
+            ))
+            .unwrap();
+        })
+    }
+    /// No pager or snapshot. Cancellation at Reserved must only inspect bytes.
+    pub(super) fn reserved_bytes(new_outer: bool) -> Self {
+        Self::with_source(0, new_outer, |path| put(path, b"synthetic source"))
+    }
+    fn with_source(stage: u8, new_outer: bool, initialize: impl FnOnce(&Path)) -> Self {
         let mut nonce = [0; 8];
         getrandom::getrandom(&mut nonce).unwrap();
         let path = fs::canonicalize(std::env::temp_dir())
@@ -34,16 +52,7 @@ impl Fixture {
                 u64::from_ne_bytes(nonce)
             ));
         DirBuilder::new().mode(0o700).create(&path).unwrap();
-        let mut db = UserDb::open(path.join("userdb.sqlite3")).unwrap();
-        db.record_selection(SelectionEventDraft::new(
-            "synthetic-cancel-execution",
-            "ci",
-            "词",
-            0,
-            1,
-        ))
-        .unwrap();
-        drop(db);
+        initialize(&path.join("userdb.sqlite3"));
         let owner = fs::metadata(&path).unwrap().uid();
         let install =
             InstallReceiptStore::open(VerifiedInstallRoot::verify(&path, owner).unwrap()).unwrap();
@@ -76,13 +85,13 @@ impl Fixture {
         let inner = data.acquire_guard().unwrap();
         let journal = PreparationJournalStore::attach(data, &inner).unwrap();
         use radishlex_ime_product_upgrade::PreparationHasher;
-        let digest = MacOsPreparationHasher
+        let digest: String = MacOsPreparationHasher
             .sha256(&mut &bytes[..])
             .unwrap()
             .iter()
             .map(|byte| format!("{byte:02x}"))
             .collect();
-        let prep = PreparationReceipt::new(
+        let mut prep = PreparationReceipt::new(
             PreparationBinding {
                 operation_id: NEW.into(),
                 previous_install_operation_id: Some(OLD.into()),
@@ -93,7 +102,7 @@ impl Fixture {
                     .unwrap(),
                 source_product_sha256: source.product_manifest_sha256().into(),
                 target_product_sha256: target.product_manifest_sha256().into(),
-                previous_install_receipt_sha256: Some(digest),
+                previous_install_receipt_sha256: Some(digest.clone()),
                 previous_data_receipt_sha256: None,
                 previous_inventory_sha256: None,
                 target_schema_version: UserDb::supported_schema_version(),
@@ -104,6 +113,31 @@ impl Fixture {
                 .observe_source_family(&inner, &MacOsPreparationHasher)
                 .unwrap(),
         )
+        .unwrap();
+        let directory = |p: &Path| {
+            let m = fs::symlink_metadata(p).unwrap();
+            PreparationDirectoryIdentity {
+                device_id: m.dev(),
+                inode: m.ino(),
+                owner_id: m.uid(),
+                mode: m.mode() & 0o7777,
+            }
+        };
+        let m = fs::symlink_metadata(old_dir.join("receipt.json")).unwrap();
+        prep.bind_previous_install(PreparationInstallEvidence {
+            state_directory: directory(&path.join(".radishlex-install-v1")),
+            history_root: directory(&history),
+            previous_directory: directory(&old_dir),
+            previous_receipt: PreparationFileIdentity {
+                device_id: m.dev(),
+                inode: m.ino(),
+                owner_id: m.uid(),
+                mode: m.mode() & 0o7777,
+                link_count: m.nlink(),
+                byte_len: m.len(),
+                sha256: digest,
+            },
+        })
         .unwrap();
         journal.persist(&inner, None, &prep).unwrap();
         if stage != 0 {

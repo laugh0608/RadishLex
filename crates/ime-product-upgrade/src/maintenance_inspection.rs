@@ -16,6 +16,8 @@ pub enum MaintenancePhase {
     CancellationFinishingSource,
     CancellationPreserving,
     CancellationAwaitingQualification,
+    /// Historical request location only. The last rename can outlive a failed
+    /// directory sync or qualification callback, with the same visible layout.
     CancellationReleased,
 }
 

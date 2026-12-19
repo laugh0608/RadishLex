@@ -194,19 +194,14 @@ pub(crate) fn verify_cancellation_outer(
             new.target_product().ok_or(rejected)?,
         )
         .map_err(|_| rejected)?;
-    } else {
-        let identity =
-            super::preparation_execution::outer::active_identity(store).map_err(|_| rejected)?;
-        if store
-            .load_for_recovery_inspection()
-            .map_err(|_| rejected)?
-            .as_ref()
-            != Some(&previous)
-            || super::preparation_execution::outer::active_identity(store).map_err(|_| rejected)?
-                != identity
-        {
-            return Err(rejected);
-        }
+    }
+    // Only the archive transition may leave a new outer in place or briefly
+    // leave the slot empty. The core also pins the restored file's identity.
+    if (evidence.new_bytes().is_none()
+        || observation.phase() != MaintenancePhase::CancellationPreserving)
+        && active.as_ref() != Some(&previous)
+    {
+        return Err(rejected);
     }
     let root = store.root_identity();
     if root.device_id() != binding.data_root.device_id

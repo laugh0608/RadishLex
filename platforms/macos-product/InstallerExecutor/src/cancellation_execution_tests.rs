@@ -8,6 +8,9 @@ use radishlex_macos_product_install_coordinator::CancellationSourceQualification
 mod fixture;
 use fixture::*;
 
+#[path = "cancellation_marker_tests.rs"]
+mod marker;
+
 #[derive(Default)]
 struct Observer {
     seen: Vec<ExecutionCheckpoint>,

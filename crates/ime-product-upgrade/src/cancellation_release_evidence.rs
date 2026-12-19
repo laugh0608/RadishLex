@@ -237,6 +237,35 @@ impl ReleaseHistory<'_> {
         }
         Ok(())
     }
+    /// Only the head of an otherwise idle lifecycle or a live release can
+    /// constrain today's outer. Ancestors keep their own historical originals.
+    pub(in super::super) fn verify_current_cancellation_outer(
+        &self,
+        proof: &CancellationReleaseReceipt,
+        hasher: &impl PreparationHasher,
+    ) -> Result<()> {
+        let archive = proof.archive();
+        let state = self.journal.store.root.path.join(OUTER_STATE);
+        if self.journal.history_directory(&state)? != archive.outer.state_directory {
+            return Err(Error::EvidenceChanged);
+        }
+        for entry in fs::read_dir(&state).map_err(|_| Error::Io)? {
+            if entry.map_err(|_| Error::Io)?.file_name() != RECEIPT_FILE_NAME {
+                return Err(Error::EvidenceChanged);
+            }
+        }
+        let identity = archive
+            .compatibility
+            .as_ref()
+            .unwrap_or(&archive.outer.active_identity);
+        self.verify_bytes(
+            &state.join(RECEIPT_FILE_NAME),
+            identity,
+            archive.outer.previous_bytes(),
+            hasher,
+        )
+    }
+
     fn verify_bytes(
         &self,
         path: &Path,
@@ -293,19 +322,22 @@ impl CancellationReleaseStore {
         identity: Option<&PreparationFileIdentity>,
         temporary: Option<(&Path, &PreparationFileIdentity)>,
         hasher: &impl PreparationHasher,
-    ) -> Result<()> {
+    ) -> Result<Option<PreparationFileIdentity>> {
         self.journal.verify_guard(guard)?;
-        self.verify_live_readonly(proof, identity, temporary, hasher)?;
-        Ok(self.journal.verify_guard(guard)?)
+        let index = self.verify_live_readonly(proof, identity, temporary, hasher)?;
+        self.journal.verify_guard(guard)?;
+        Ok(index)
     }
 
+    /// Return the exact index file if it names this proof. Before publication,
+    /// only the recorded predecessor (including its identity or absence) is legal.
     pub(super) fn verify_live_readonly(
         &self,
         proof: &CancellationReleaseReceipt,
         identity: Option<&PreparationFileIdentity>,
         temporary: Option<(&Path, &PreparationFileIdentity)>,
         hasher: &impl PreparationHasher,
-    ) -> Result<()> {
+    ) -> Result<Option<PreparationFileIdentity>> {
         self.journal.store.revalidate()?;
         self.validate_active()?;
         // The value cannot change during this call. Share only its pure
@@ -357,22 +389,8 @@ impl CancellationReleaseStore {
         if actual_rime != archive.rime {
             return Err(Error::EvidenceChanged);
         }
-        let outer_path = self.journal.store.root.path.join(OUTER_STATE);
-        for entry in fs::read_dir(&outer_path).map_err(|_| Error::Io)? {
-            if entry.map_err(|_| Error::Io)?.file_name() != RECEIPT_FILE_NAME {
-                return Err(Error::EvidenceChanged);
-            }
-        }
-        let compatibility = archive
-            .compatibility
-            .as_ref()
-            .unwrap_or(&archive.outer.active_identity);
-        self.history().verify_bytes(
-            &outer_path.join(RECEIPT_FILE_NAME),
-            compatibility,
-            archive.outer.previous_bytes.as_bytes(),
-            hasher,
-        )?;
+        self.history()
+            .verify_current_cancellation_outer(proof, hasher)?;
         let index_temp = temporary
             .filter(|v| v.0 == self.journal.store.root.path.join(HISTORY).join(INDEX_TEMP))
             .map(|v| v.1);
@@ -380,7 +398,7 @@ impl CancellationReleaseStore {
         let published = identity.is_some()
             && actual.as_ref().map(|v| &v.index)
                 == Some(&self.history().cancellation_index(&encoded, hasher)?);
-        if actual != proof.previous_index && !(identity.is_some() && published) {
+        if !published && actual != proof.previous_index {
             return Err(Error::EvidenceChanged);
         }
         if proof.previous_index.is_none() {
@@ -401,14 +419,15 @@ impl CancellationReleaseStore {
                 }
             }
         }
-        if path_exists(&directory.join(ARCHIVE))? && identity.is_none() {
-            return Err(Error::EvidenceChanged);
-        }
-        if path_exists(&directory.join(REQUEST))?
-            && (!published || path_exists(&self.active(ARCHIVE))? || identity.is_none())
+        if (path_exists(&directory.join(ARCHIVE))? && identity.is_none())
+            || (published && path_exists(&self.active(ARCHIVE))?)
         {
             return Err(Error::EvidenceChanged);
         }
-        Ok(self.journal.store.revalidate()?)
+        if !published && path_exists(&directory.join(REQUEST))? {
+            return Err(Error::EvidenceChanged);
+        }
+        self.journal.store.revalidate()?;
+        Ok(actual.filter(|_| published).map(|v| v.identity))
     }
 }
