@@ -39,7 +39,8 @@ python3 -I -B "${repo_root}/scripts/macos-imk/test_registration_isolation.py"
 python3 -I -B "${repo_root}/scripts/macos-imk/test_fresh_userdb.py"
 python3 -I -B "${repo_root}/scripts/macos-imk/test_restart_identity.py"
 python3 -I -B "${repo_root}/scripts/macos-imk/test_restart_capture.py" DarwinTests CaptureTests
-python3 -I -B "${repo_root}/scripts/macos-imk/test_restart_lifecycle.py" LifecycleTests RecordTests
+python3 -I -B "${repo_root}/scripts/macos-imk/test_restart_lifecycle.py" \
+  LifecycleTests RecordTests PlatformBoundaryTests PreservationTests
 python3 -I -B "${repo_root}/scripts/macos-imk/test_restart_handles.py" ReportTests GuardTests
 python3 -I -B "${repo_root}/scripts/macos-imk/test_restart_custody.py" CustodyTests InterruptionTests
 "${platform_dir}/build-bundle.sh" contract

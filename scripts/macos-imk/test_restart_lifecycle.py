@@ -20,7 +20,7 @@ import restart_files as files
 import restart_records as records
 import verify_origin as origin
 from restart_capture import handoff_bytes
-from restart_custody import enroll
+from restart_custody import Review, Status, enroll, review
 from restart_identity import Comparison, Phase, Rejected, Role
 from restart_lifecycle import WriteResult, advance, begin, resume
 from restart_records import Head, Journal
@@ -244,6 +244,131 @@ class LifecycleTests(BatchFixture):
             self.step(Phase.ROLLED_BACK)
 
 
+class PlatformBoundaryTests(BatchFixture):
+    """V2 describes the data while both program trees are present."""
+
+    def test_pre_copy_absence_is_not_v2_absent(self):
+        self.installed.rename(self.base / "not-installed")
+        support = os.open(self.root.parent, fresh.DIR_FLAGS)
+        self.addCleanup(os.close, support)
+        self.assertIsNone(fresh.baseline(support, sha(self.run.manifest)).root)
+        with self.assertRaisesRegex(Rejected, "baseline_failed"):
+            self.start()
+        self.assertEqual(review(self.journal), Review(Status.PENDING, Phase.ABSENT))
+        self.assertFalse(list(self.records.iterdir()))
+        self.assertFalse(self.root.exists())
+
+    def test_withdrawn_program_blocks_even_confirmed_data_rollback(self):
+        self.seeded()
+        self.step(Phase.CLOSED, normal_close)
+        before = fresh.version(self.db.stat())
+        self.installed.rename(self.base / "withdrawn")
+        self.authorize.reset_mock()
+        with self.assertRaisesRegex(Rejected, "observation_failed"):
+            self.step(Phase.ROLLED_BACK)
+        self.authorize.assert_not_called()
+        self.assertEqual(review(self.journal), Review(Status.CONFIRMED, Phase.CLOSED, self.head))
+        self.assertEqual(fresh.version(self.db.stat()), before)
+        self.assertTrue((self.root / "Rime").is_dir())
+
+    def test_disappeared_rime_is_not_an_earlier_seeded_phase(self):
+        self.seeded()
+        self.step(Phase.CLOSED, normal_close)
+        (self.root / "Rime").rename(self.base / "withdrawn-rime")
+        self.authorize.reset_mock()
+        with self.assertRaisesRegex(Rejected, "observation_failed"):
+            self.step(Phase.ROLLED_BACK)
+        self.authorize.assert_not_called()
+        self.assertEqual(review(self.journal), Review(Status.CONFIRMED, Phase.CLOSED, self.head))
+        self.assertEqual(os.listdir(self.root), [fresh.DB])
+
+    def test_data_terminal_does_not_certify_platform_exit(self):
+        self.seeded()
+        self.step(Phase.ROLLED_BACK)
+        self.assertFalse(self.root.exists())
+        self.assertTrue(self.installed.is_dir())
+        self.assertIs(resume(self.journal, self.head), Comparison.SAME_DEVICE)
+        self.installed.rename(self.base / "withdrawn")
+        self.assertEqual(review(self.journal), Review(Status.TERMINAL, Phase.ROLLED_BACK, self.head))
+        with self.assertRaisesRegex(Rejected, "observation_failed"):
+            resume(self.journal, self.head)
+        self.assertFalse(self.root.exists())
+
+
+class PreservationTests(ProgramFixture):
+    """Same-session file contracts only. No archive or platform executor."""
+
+    def setUp(self):
+        super().setUp()
+        self.support = os.open(self.root.parent, fresh.DIR_FLAGS)
+        self.addCleanup(os.close, self.support)
+        self.manifest_digest = sha(self.run.manifest)
+        initial = fresh.baseline(self.support, self.manifest_digest)
+        root = fresh.create_root(self.support, initial)
+        self.receipt = fresh.reserve_database(self.support, root)
+        self.db = self.root / fresh.DB
+        seed(self.db)
+        self.rime = self.root / "Rime"
+        (self.rime / "nested").mkdir(mode=0o700, parents=True)
+        (self.rime / "nested" / "sample").write_bytes(b"synthetic")
+
+    def test_moving_program_alone_does_not_free_the_data_root(self):
+        retain(self.db)
+        names = (fresh.DB, fresh.DB + "-wal", fresh.DB + "-shm", "Rime/nested/sample")
+        before = {name: fresh.version((self.root / name).lstat()) for name in names}
+        self.installed.rename(self.base / "kept-program")
+        with self.assertRaisesRegex(fresh.Rejected, "root_already_present"):
+            fresh.baseline(self.support, self.manifest_digest)
+
+        # A synthetic move in a new private directory models a second, separate step.
+        kept = self.base / "kept-data"
+        self.root.rename(kept)
+        self.assertEqual(fresh.identity(kept.lstat()), self.receipt.root)
+        initial = fresh.baseline(self.support, self.manifest_digest)
+        new = fresh.reserve_database(self.support, fresh.create_root(self.support, initial))
+        self.assertNotEqual(new.root, self.receipt.root)
+        self.assertNotEqual(new.database, self.receipt.database)
+        with self.assertRaisesRegex(fresh.Rejected, "root_changed"):
+            fresh.plan_removal(self.support, self.receipt, lambda: True)
+        self.assertEqual(before, {name: fresh.version((kept / name).lstat()) for name in names})
+        self.assertEqual(self.db.stat().st_size, 0)
+
+    def test_original_reservation_and_closed_version_survive_separate_withdrawal(self):
+        closed = fresh.version(self.db.stat()), sha(self.db.read_bytes())
+        self.installed.rename(self.base / "withdrawn")
+        with self.assertRaisesRegex(fresh.Rejected, "unexpected_contents"):
+            fresh.plan_removal(self.support, self.receipt, lambda: True)
+        kept = self.base / "kept-rime"
+        self.rime.rename(kept)
+        with self.assertRaisesRegex(fresh.Rejected, "not_quiet"):
+            fresh.plan_removal(self.support, self.receipt, lambda: False)
+        plan = fresh.plan_removal(self.support, self.receipt, lambda: True)
+        self.assertEqual((plan.database_version, plan.digest), closed)
+        fresh.remove(self.support, plan, lambda: True)
+        fresh.absent(self.support)
+        self.assertEqual((kept / "nested" / "sample").read_bytes(), b"synthetic")
+
+    def test_platform_absence_does_not_allow_removal_with_sidecars(self):
+        retain(self.db)
+        self.installed.rename(self.base / "withdrawn")
+        self.rime.rename(self.base / "kept-rime")
+        with self.assertRaisesRegex(fresh.Rejected, "unexpected_contents"):
+            fresh.plan_removal(self.support, self.receipt, lambda: True)
+        self.assertEqual(set(os.listdir(self.root)), {fresh.DB, fresh.DB + "-wal", fresh.DB + "-shm"})
+
+    def test_reservation_alone_does_not_prove_closed_contents(self):
+        closed = fresh.version(self.db.stat()), sha(self.db.read_bytes())
+        self.installed.rename(self.base / "withdrawn")
+        self.rime.rename(self.base / "kept-rime")
+        with connect(self.db) as db:
+            db.execute("UPDATE terms SET selections=1 WHERE code='shi'")
+            db.commit()
+        plan = fresh.plan_removal(self.support, self.receipt, lambda: True)
+        self.assertNotEqual(plan.database_version, closed[0])
+        self.assertNotEqual(plan.digest, closed[1])
+        self.assertTrue(self.db.exists())
+
+
 class RecordTests(BatchFixture):
     def test_only_exact_record_names_allowed(self):
         self.start()
@@ -426,4 +551,5 @@ class ProductSeedTests(BatchFixture):
 
 
 if __name__ == "__main__":
-    unittest.main(defaultTest=("LifecycleTests", "RecordTests"))
+    unittest.main(defaultTest=("LifecycleTests", "RecordTests",
+                               "PlatformBoundaryTests", "PreservationTests"))
