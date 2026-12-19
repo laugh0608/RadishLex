@@ -25,9 +25,9 @@ first install、repair 和 remove 在 `programs_committed` 后共用核心终态
 
 `authorize_source_preparation` 绑定已观察的合法旧 outer 终态、固定 root 与 source/target 双程序；`authorize_preparation_resume` 绑定精确准备记录。两者均要求四项当次确认，授权最长 5 分钟，可撤销且不能从持久记录续权。生产 `prepare_upgrade_source` 固定组合实际安装适配器、root/target manifest 绑定的双程序静止与容量预检，不公开合成 observer。
 
-新准备先核对历史 Product 与安装回执的完整身份、源库族元数据及最低空间。取得 outer → inner 双 guard 后确定真实数据前驱，封存前绑定源库族，封存后及 reservation 前复核其身份与摘要。旧 outer canonical 字节独占封存到 `.radishlex-install-history-v1/<previous-outer-operation>/receipt.json`；经文件/目录同步与回读后，将文件及目录身份作为 `previous_install_evidence` 绑定到首次 reservation。旧 outer 活动槽此时不变。只有完整取消生命周期证明可以复用已有封存原件；孤立目录、临时副本或单独存在的相同字节均不被认领。
+新准备核对历史 Product、数据前驱、源库族及最低空间。在 outer → inner 双 guard 下暂存旧 outer 与需要新建的清单，复核源库族与授权后先持久化 reservation，再按绑定身份依次发布数据清单和旧 outer。此前中断保留暂存且只允许新号重新准入，此后仅可用原操作号恢复。已释放前驱沿用原证明链。[检查点与失败处理](../../../docs/remediation/macos-wal-source-preparation-design.md#本机连续升级的准备与恢复)
 
-准备意图持久化后才创建同 ID、无程序 artifact 的新 `prepared` outer，然后接源库保护/维护、旧 data 私有槽保留与新 v1 handoff。每个核心检查点前后重新核验 outer、封存原件、程序实物、静止及任务授权。首次无 data、三类未释放旧终态、已释放 v1/v2 与取消前驱分别处理；取消 ID 不会冒充 data 前驱。已绑定中断重开后重新授权，只继续同一 operation；没有 reservation 的部分初始化保留阻断，不自动清理。
+准备意图持久化后才创建同 ID、无程序 artifact 的新 `prepared` outer，然后接源库保护/维护、旧 data 私有槽保留与新 v1 handoff。每个核心检查点前后重新核验 outer、封存原件、程序实物、静止及任务授权。首次无 data、三类未释放旧终态、已释放 v1/v2 与取消前驱分别处理；取消 ID 不会冒充 data 前驱。已绑定中断重开后重新授权，只继续同一 operation；旧版无绑定的正式槽及未知临时文件仍阻断，禁止自动清理。
 
 成功仅返回新的 `preflighted` 数据回执，outer 仍为 `prepared`，双程序未 staging/切换，startup gate 仍阻断。`load_preparation_for_operation` 可按精确 ID 读取活动准备或已封存 handoff 元数据供重开任务使用；它不授予执行权限，执行仍复验实物和数据等价。Bridge 已接新准备与续跑（`11/12`），取消保存（`13`）和交接后接续（`10`）分走独立任务。普通 bootstrap 继续只接受空 data 前驱。
 

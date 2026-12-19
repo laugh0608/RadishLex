@@ -34,7 +34,7 @@ receipt format 是 `radishlex-product-install-receipt-v1`。data root/状态目�
 
 产品身份只保存 release、bundle ID 与 ProductManifest/bundle tree/canonical code identity evidence 的 SHA-256，不保存绝对路径、Team ID 明文、签名输出或用户数据。
 
-每个 component 的事务目录固定为 `<target-parent>/.radishlex-install-<operation-id>/`，权限为 `0700`，只允许 `staged.app` 与 `source-backup.app`。程序根只接受目标 uid 所有、同设备、非 symlink 的 `0700`/`0755` 目录；source/backup 与 staged/installed 必须分别保持同一 inode。每次 rename 后依次同步目标目录和源目录，重试只接受 inode 位于预期两个槽位之一的现场。
+每个 component 的事务目录固定为 `<target-parent>/.radishlex-install-<operation-id>/`，权限为 `0700`，只允许 `staged.app` 与 `source-backup.app`。程序根只接受目标 uid 所有、同设备、非 symlink 的 `0700`/`0755` 目录；source/backup 与 staged/installed 必须分别保持同一 inode。备份、提交和两个回滚动作均用[独占改名](../ime-exclusive-rename/README.md)，目标被占用即停止。每次 rename 后依次同步目标目录和源目录，重试只接受 inode 位于预期两个槽位之一的现场。
 
 ## 准备取消的外层回执校验
 

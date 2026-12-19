@@ -76,13 +76,13 @@ M4-P02 要证明程序升级不会把用户数据置于只有新版本能打开�
 
 #### 旧事务 inventory 与保留接续
 
-新 reservation 前，`capture_previous_inventory` 核验旧 canonical receipt 和私有 artifact，分别绑定前一 outer/data operation；只接受首次无前驱或 `completed` / `aborted_preserved` / `rolled_back`，旧非终态、manual recovery、重复 ID、错误前驱、未知或无证明对象失败关闭。目录和文件身份及摘要以严格私有 `inventory.json` 保存在固定历史 operation 下；准备记录在首次持久化前绑定 inventory 文件身份，此后不可改认。每个准备 checkpoint 在 SQLite 写入前也核验这一实物关系，合成产品 port 不能免除核心检查。
+新 reservation 前，产品入口用 `stage_previous_inventory` 核验旧 canonical receipt 和私有 artifact，分别绑定前一 outer/data operation；只接受首次无前驱或 `completed` / `aborted_preserved` / `rolled_back`，旧非终态、manual recovery、重复 ID、错误前驱、未知或无证明对象失败关闭。需要新建清单时，先在按新操作号隔离的私有目录写入 `inventory.json`。首次准备记录耐久后再独占发布到旧数据操作的历史目录；准备记录在首次持久化前绑定 inventory 文件身份，此后不可改认。每个准备 checkpoint 在 SQLite 写入前也核验这一实物关系，合成产品 port 不能免除核心检查。
 
 `archive_previous_upgrade` 保持活动状态目录与 inner guard，逐项把旧 receipt 和实际仍在私有槽的 snapshot/candidate/backup/settings 移入历史 `data/`；每项先同步文件，rename 后按目标目录、源目录顺序 fsync，再持久化不可回退的 `archived_slots`。运行中的 DB/settings/Rime 不在清单内；正常学习造成的活动库长度/内容变化不按旧 receipt 否定，本次源库仍须符合 fresh 准备证据。
 
 只有精确的两槽互斥位置和有序移动前缀可以重放；最多一个移动可领先其持久位置证明，重放必须补做同步。冲突、缺失、inode/owner/mode/link/hash 漂移、未知对象和无证明临时记录保留并阻断。初始化产生的已有私有 operation 不认领；仅空共享父目录可重新核验并同步。首次无 data receipt 且无历史目录可用显式空清单；已释放历史前驱通过下述固定索引核验，缺少明确前驱时仍拒绝扫描猜测。
 
-原 v1 data receipt 编码与普通 reader 不变；新增准备字段只在使用时编码，旧严格准备 reader 拒绝它们。归档核心推进至 `previous_archived` 时，marker 和准备快照仍留在活动目录，之后必须经过独立 handoff。新准备 Executor 在 reservation 前独占封存前一 outer canonical 字节，并以可选 `previous_install_evidence` 固定其文件和目录身份；该证据不能在持久替换中追加、移除或改认。准备和取消任务均连续持有真实双 guard，终态封存已连接同锁产品执行，独立旧程序资格及实机验收仍未完成；仓库接线不能授权对冻结真实目录执行升级。
+原 v1 data receipt 编码与普通 reader 不变；新增准备字段只在使用时编码，旧严格准备 reader 拒绝它们。归档核心推进至 `previous_archived` 时，marker 和准备快照仍留在活动目录，之后必须经过独立 handoff。新准备 Executor 在 reservation 前独占暂存前一 outer canonical 字节，并以可选 `previous_install_evidence` 固定其文件和目录身份；该证据不能在持久替换中追加、移除或改认。准备和取消任务均连续持有真实双 guard，终态封存已连接同锁产品执行，独立旧程序资格及实机验收仍未完成；仓库接线不能授权对冻结真实目录执行升级。
 
 #### 新 v1 handoff 与准备证明封存
 
@@ -178,7 +178,7 @@ macOS 安装组合层提供 `abort_pre_switch_install_upgrade`，只接受数据
 | `Rime/` | 保留并验证根对象身份，不进入 userdb 候选切换 | Rime 部署与数据升级由独立产品边界管理 |
 | 其他对象 | 拒绝自动升级 | 不扫描、移动或删除未知内容 |
 
-原 v1 协调器支持在数据库不存在时记录 `absent` 并跳过数据 migration，由新版本在正常首次启动时创建数据库。[生产 WAL 新准备入口](macos-installer-app-boundary.md#新准备-executor-任务入口)尚不能证明从未建库，缺少主库时在封存旧安装回执前阻断。没有历史数据事务回执也不能证明从未建库。preflight 本身不得创建空库。空的现存 SQLite 文件则作为 schema 0 候选处理，必须经过隔离 migration 和双端验证。
+原 v1 协调器支持在数据库不存在时记录 `absent` 并跳过数据 migration，由新版本在正常首次启动时创建数据库。[生产 WAL 新准备入口](macos-installer-app-boundary.md#新准备-executor-任务入口)缺少主库时在暂存旧安装回执前阻断。已验证前驱记录过主库时返回 `MissingRecordedDatabase`，证据不足时返回 `UnprovenDatabaseAbsence`。孤立附属文件仍属完整性错误。新建空根的判断仅限本次独占创建窗口，不能留作今后无库升级凭据。preflight 本身不得创建空库。空的现存 SQLite 文件则作为 schema 0 候选处理，必须经过隔离 migration 和双端验证。
 
 ## 升级状态机
 

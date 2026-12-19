@@ -108,7 +108,7 @@ source evidence 必须在任何 rename 前持久化。这样中断恢复才能�
 3. upgrade/repair/remove 将 source 原 inode rename 到各自 `source-backup.app`；每次 rename 后同步目标目录与原目录，再记录 backup evidence。
 4. Manager 先把 staged 原 inode rename 到固定目标并记录 installed evidence，推进 `manager_committed`。
 5. InputMethod 再执行同样动作，推进 `programs_committed`；remove 则以固定目标不存在作为对应 committed 证据。
-6. 在回执和根身份仍可验证时，按 receipt evidence 与精确 inode 在 staged/backup/final 三个固定槽位中的位置续跑。中断后即使 rename 已可见，也要按目标目录、原目录的顺序重新同步，再推进回执。改名前、两次同步之间和最后同步后都复核目录与槽位。普通 rename 与最后一次查缺之间仍有竞争窗口，独占改名待实现。
+6. 在回执和根身份仍可验证时，按 receipt evidence 与精确 inode 在 staged/backup/final 三个固定槽位中的位置续跑。中断后即使 rename 已可见，也要按目标目录、原目录的顺序重新同步，再推进回执。改名前、两次同步之间和最后同步后都复核目录与槽位。程序的四类改名使用[父目录描述符与独占改名](../crates/ime-exclusive-rename/README.md)。即使查缺后出现空目录也不得覆盖，不支持独占语义时停止。
 
 rollback 对每个已经提交的 target 先把失败 target 原 inode 移回 `staged.app`，再把 source backup 原 inode恢复到固定目标；首次安装没有 source，恢复结果是固定目标不存在；remove 没有 target staging，恢复结果是 source backup 回到固定目标。若只提交了 Manager，旧 InputMethod 恢复后重试还须确认新 InputMethod 保留在原 staged 槽，旧程序已回固定目标且 backup 为空。只有两个 component 都达到各自 source 结果，外层 receipt 才能推进 `programs_restored`。
 

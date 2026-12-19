@@ -76,7 +76,7 @@ preflighted -> quiesced -> snapshot_ready -> candidate_migrated
 
 `observe_preparation_predecessor` 在 inner guard 下严格观察实际旧 data 终态或完整 lifecycle；不以旧源 DB 的历史长度限制后来的合法学习。观察不写入，随后仍须执行完整 inventory 捕获/实物核验。`load_preparation_for_operation` 按精确 ID 读取活动准备或封存 handoff 元数据，未知临时文件仍拒绝，不扫描猜测操作，不打开 SQLite，也不替代执行期物理/逻辑验证。
 
-`PreparationJournalStore` 提供该记录的持久化层：复用原 v1 状态目录 inode 和 `UpgradeProcessGuard`，只写固定 `source-preparation.json` / `.tmp`；严格校验 root/state 绑定、canonical bytes、前一记录与单步替换。写入经过独占创建、文件 fsync、身份复验、rename、目录 fsync 和回读；相同字节重放也补做文件及目录 fsync。无证明的临时记录、孤立准备快照、未知对象及身份漂移保留并阻断。普通 v1 store/startup reader 继续拒绝准备槽，专用入口不扩展原白名单。
+`PreparationJournalStore` 提供该记录的持久化层：复用原 v1 状态目录 inode 和 `UpgradeProcessGuard`，产品首次写入用新操作号的私有临时文件独占发布 `source-preparation.json`，后续更新继续使用固定 `.tmp`；严格校验 root/state 绑定、canonical bytes、前一记录与单步替换。写入经过独占创建、文件 fsync、身份复验、rename、目录 fsync 和回读；相同字节重放也补做文件及目录 fsync。无证明的临时记录、孤立准备快照、未知对象及身份漂移保留并阻断。普通 v1 store/startup reader 继续拒绝准备槽，专用入口不扩展原白名单。
 
 单独调用 journal 的读写方法只证明记录持久化，不认证记录中的 DB、快照、产品和归档。`observe_source_family` 从固定 `userdb.sqlite3` 及 sidecar 读取真实文件身份与摘要；`prepare_userdb_source` 则在匹配 inner guard、已持久化 reservation 和每个 checkpoint 的 `SourcePreparationPort` 确认下推进至 `source_prepared`。它先建立独立保护快照，再持久化 `maintenance_intent`，之后才调用 SQLite 维护；最终复验 DELETE、零 sidecar、原 inode、schema 和全量内容等价，并同步主文件及 data root。准备记录及保护快照保留，原 v1 私有槽不动，不能将 `source_prepared` 解释为已交接或允许启动。
 
@@ -90,7 +90,9 @@ preflighted -> quiesced -> snapshot_ready -> candidate_migrated
 
 ### 历史清单与旧私有槽接续
 
-`capture_previous_inventory` 在 reservation 前核验旧 v1 canonical receipt、终态、数据根和固定私有 artifact，分开绑定新 operation、前一 outer 和前一 data operation。历史清单固定保存在 `.radishlex-upgrade-history-v1/<old-data-operation>/inventory.json`，最大 256 KiB、严格 canonical JSON；目录身份、原 receipt 与各槽 inode/owner/mode/link/length/SHA-256、显式缺失一并封存。调用方仍须持有真实 outer guard 和 fresh 产品/静止授权；核心不通过调用方参数证明外层 receipt 已核验。
+产品入口通过 `stage_previous_inventory` 按新操作号暂存，`reserve_product` 先发布准备记录，再按物理证据调用 `publish_reserved_inventory`。只有在 `reserved` 时才接受绑定的暂存位置，已释放的历史仍只读。失败留下的未绑定临时文件原样保留且不复用。详见[恢复设计](../../docs/remediation/macos-wal-source-preparation-design.md#本机连续升级的准备与恢复)。
+
+独立调用 `capture_previous_inventory` 仍在 reservation 前核验旧 v1 canonical receipt、终态、数据根和固定私有 artifact，分开绑定新 operation、前一 outer 和前一 data operation。历史清单固定保存在 `.radishlex-upgrade-history-v1/<old-data-operation>/inventory.json`，最大 256 KiB、严格 canonical JSON；目录身份、原 receipt 与各槽 inode/owner/mode/link/length/SHA-256、显式缺失一并封存。调用方仍须持有真实 outer guard 和 fresh 产品/静止授权；核心不通过调用方参数证明外层 receipt 已核验。
 
 `previous_inventory_identity` 复验实物后返回清单文件身份，必须在首次准备记录持久化前通过 `bind_previous_inventory` 绑定，后续不能替换。准备链每个 checkpoint 都核验历史清单及私有材料；错误前驱或材料漂移在 SQLite 写入前即拒绝。旧终态中的运行库 identity 是历史事实，不要求活动库仍保持上次升级的长度/内容；本次 family 由 fresh 准备观察和保护快照证明。
 

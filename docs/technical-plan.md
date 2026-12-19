@@ -143,6 +143,8 @@ M4-P03 以未公证社区 ad-hoc DMG 内的独立用户域 Installer app 承担�
 
 ### ime-product-install
 
+程序切换与升级准备共用 [ime-exclusive-rename](../crates/ime-exclusive-rename/README.md)。两个事务核心分别持有程序证据与数据证据。InstallerExecutor 在首次准备记录发布后才把旧安装回执和需要新建的数据清单放到正式历史槽。[中断判定](remediation/macos-wal-source-preparation-design.md#本机连续升级的准备与恢复)不改变 v1 回执格式。
+
 `ime-product-install` 是独立于数据协调器的程序事务核心。它显式区分首次安装、升级、修复和默认程序移除，以 source/target ProductManifest、bundle tree 与 canonical code identity evidence 的 SHA-256 表达逻辑产品身份；receipt 不保存绝对路径、签名输出或用户数据。source、staged、backup 和 installed evidence 只能按 operation 阶段追加，首个程序目标提交后失败必须进入程序回滚。
 
 外层 receipt 固定在 `.radishlex-install-v1`，绑定 data-root identity、operation chain、程序逻辑/文件系统身份与稳定失败分类。两个程序目标各自在同文件系统私有目录执行 source preserve、逐端 rename/fsync 和精确 inode 回滚；Unix socket guard 拒绝同一 root 并发 operation。macOS install adapter 逐字节绑定 committed layout，严格复验 payload/product manifest、完整 bundle tree、strict ad-hoc code identity 与 sealed requirement 集合，使用 metadata-preserving copy 填充 staging，并在 source/installed/restored 阶段重复验证。

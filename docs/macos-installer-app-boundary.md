@@ -104,7 +104,9 @@ action `11/12` 要求历史 Product 与旧安装回执的[完整产品身份](ma
 
 新准备 `11` 只读选项检查要求固定主库存在，核对主库和存在的 WAL、SHM、Manager 设置均为同设备、同属主、单链接、权限 `0600` 的普通文件，拒绝残留 rollback journal。此时只查元数据，不打开 SQLite。执行时在创建缺失的内层状态前及双 guard 内检查最低可用空间（主库文件长度的六倍加设置长度及 64 MiB），后续仍按逻辑快照与主库长度较大值复算。进行中的 `12/13` 按绑定的准备或取消阶段检查，不能套用新准备条件。
 
-同一次调用连续持有 outer → inner guard，严格核对旧 data/lifecycle 前驱，在旧 outer 封存前记录源库族身份与摘要，封存后、写入 reservation 前分别复核。独占保存旧 outer canonical 字节并同步、回读后，绑定原件物理证据并持久化 reservation，再创建同 ID 的 artifact-free `prepared` outer，进入源库准备、旧槽保留和新 v1 handoff。固定封存槽为 `.radishlex-install-history-v1/<previous-outer-operation>/receipt.json`；首次 reservation 的 `previous_install_evidence` 固定状态目录、历史目录与文件身份，后续不能改认。只有完整取消生命周期证明允许复用已有原件；无意图的部分初始化、临时文件、冲突、身份漂移保留阻断。
+同一次调用连续持有 outer → inner guard，严格核对旧 data/lifecycle 前驱。新操作号只用于暂存旧回执、需要新建的数据清单与首次准备记录。反复核对源库族、程序与授权后，先独占发布 `reserved`，再按绑定身份依次发布数据清单、旧安装回执目录，最后创建同号 `prepared` outer。已有取消历史只能按原生命周期证明复用。固定封存槽仍为 `.radishlex-install-history-v1/<previous-outer-operation>/receipt.json`。
+
+未发布首次记录的暂存物原样保留，另行确认的新任务使用新号。已有 `reserved` 且历史仍待发布时只提供 `12`，期间不允许 `13`。旧版固定临时文件、正式槽冲突、目录顺序错误、缺失或替换均阻断。详见[恢复规则](remediation/macos-wal-source-preparation-design.md#本机连续升级的准备与恢复)。
 
 新 outer 创建前中断只允许 `reserved` 与精确旧终态接续；创建后必须保持同一个 `prepared` outer。每个检查点复核源/目标实物、双锁、当前授权、静止及封存材料，回调前后相同字节的 active outer 文件替换也拒绝。旧运行库在前次终态后的合法学习不受历史长度约束，旧私有材料仍逐件验证；无 data、未释放终态、v1/v2/取消前驱不混用。
 
@@ -216,7 +218,7 @@ Rust bridge 每次从 fresh status projection 重新授权 action，再进入 `I
 
 `ReleaseIdentity.json` format v2 固定 `community-adhoc-v1`，并记录 target 与全部历史 source 的 Manager/InputMethod exact requirement 有界集合；Installer 自身先通过 strict ad-hoc 结构验证。Installer 不在自身资源内绑定内容相关 `cdhash`。缺失、额外字段、非普通单链接文件、owner 漂移、集合乱序/重复/重叠或 payload signature/tree 漂移全部失败关闭。
 
-first install 的零写入 snapshot 允许固定 data root 尚不存在；只有用户显式确认后，platform adapter 才逐级验证既有 `Library` / `Application Support`，并以 `0700` 创建缺失的 `Applications`、`Library/Input Methods` 和 RadishLex data root。既有目录必须原样满足 owner、canonical path、symlink 和 mode 约束，bridge 不 chmod、不覆盖、不递归创建未知父链。
+first install 在本次判断为全新根时必须独占创建并复验空目录及身份，竞争创建即停。既有根不能据此证明从未建库。零写入 snapshot 允许固定 data root 尚不存在；只有用户显式确认后，platform adapter 才逐级验证既有 `Library` / `Application Support`，并以 `0700` 创建缺失的 `Applications`、`Library/Input Methods` 和 RadishLex data root。既有目录必须原样满足 owner、canonical path、symlink 和 mode 约束，bridge 不 chmod、不覆盖、不递归创建未知父链。
 
 ## 隔离执行器
 

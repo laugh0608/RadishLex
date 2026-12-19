@@ -22,6 +22,8 @@ RadishLex/
     ime-runtime/
     ime-ranker/
     ime-userdb/
+    ime-exclusive-rename/
+      README.md
     ime-product-upgrade/
       README.md
     ime-product-install/
@@ -199,6 +201,10 @@ SQLite 用户数据层：
 产品升级使用独立的只读 inspection、SQLite backup snapshot 和候选 migration/validation 接口。snapshot 在一个只读事务中纳入 WAL 可见内容，输出 standalone `DELETE` journal 文件，成功返回前显式检查连接关闭；migration/validation 的修改型入口只接受隔离候选，不能用运行时打开原地升级真实 Application Support 数据。
 
 `store/maintenance.rs` 承担独立的受控源库维护：调用方先持久化准备意图、证明静止并绑定保护快照，随后由 SQLite checkpoint/转换日志模式；`maintenance_compare.rs` 逐表校验 schema、rowid、storage class 与内容等价，`maintenance_recovery.rs` 只处理取得持久恢复身份的受限单库 journal。维护不执行 migration、不替代协调授权，失败可能已经改变物理文件。具体成功条件与恢复限制见[数据升级边界](macos-data-upgrade-coordinator.md#新升级的源库维护原语)。
+
+### ime-exclusive-rename
+
+[独占改名](../crates/ime-exclusive-rename/README.md)封装父目录描述符与系统原语。程序切换、准备记录和前驱目录发布共用这一能力，调用方负责检查身份、同步目录及推进事务。
 
 ### ime-product-upgrade
 
