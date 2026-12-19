@@ -409,6 +409,7 @@ IMK 构建与验收工具按职责分开，均在产品按键路径之外。
 | [跨重启文件身份](../scripts/macos-imk/restart_identity.py) | 对相同阶段的静止交接做[离线比较](remediation/macos-restart-identity.md)。只接收内存样本，不采集现场、迁移凭据或授予恢复资格。 |
 | [跨重启只读采集](../scripts/macos-imk/restart_capture.py) | 组合 [Darwin 属性](../scripts/macos-imk/restart_darwin.py)与[文件清单](../scripts/macos-imk/restart_files.py)，按独立交接摘要、现场检查及逐项读取授权比较两份采样。仅用于验收，无实机命令行或凭据写入口。 |
 | [验收凭据生命周期](../scripts/macos-imk/restart_lifecycle.py) | 仅在[隔离样本](remediation/macos-restart-identity.md#第四批隔离凭据生命周期)中演练初始缺失、排他预留、建库、运行、静止交接与回滚。[记录模块](../scripts/macos-imk/restart_records.py)分别保存操作意图、阶段记录和摘要，要求调用方独立提供最新序号与摘要。 |
+| [验收文件占用](../scripts/macos-imk/restart_handles.py) | 对[隔离样本](remediation/macos-restart-identity.md#第五批文件占用检查)逐项匹配登记的描述符和父子进程阳性对照。采集、写入与回滚分别复核，不检查真实程序退出状态或提供独占锁。 |
 
 `platforms/macos-product/UpgradePreflightHost/` 是 M4-P02 双 bundle 之外的只读升级平台端口。生产 executable 只接受无参数普通模式或唯一 `--cancellation-release` 模式，不接受路径，只解析用户域固定 `Application Support/RadishLex`；Manager/InputMethod bundle ID 从 `packaging/macos/product.json` 编译进入二进制。host 验证私有数据根和受控普通文件，查询卷级可用容量，并以 `NSRunningApplication` 与固定 `lsof` 检查双端进程和 SQLite/settings 打开句柄；只输出固定 JSON 状态，不创建目录、不停止进程、不修改文件。contract 使用合成目录验证容量、打开/关闭句柄、symlink 拒绝、两种严格响应及非法参数边界，生产 host 不在仓库门禁中对真实数据根执行。
 

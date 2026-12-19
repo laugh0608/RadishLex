@@ -276,6 +276,8 @@ build 41 安装前，旧程序与数据已[整体归档](macos-rev01-rev02-accep
 
 [V2 凭据演练](../remediation/macos-restart-identity.md#第四批隔离凭据生命周期)只操作仓库临时目录。演练中的 Rime 目录为空，保留 WAL 和 SHM 的阶段禁止直接回滚。真实用户域仍按下列原合同处理，设备号不符就停止，不能用演练入口补办凭据或绕过 R01B 的清理要求。
 
+隔离演练的[文件占用检查](../remediation/macos-restart-identity.md#第五批文件占用检查)逐个核对本次已打开的描述符和独立进程阳性对照。回滚时 `remove_open` 复用已核实的数据根描述符，避免额外打开目录。删除主库后若发现新占用，保留剩余目录，停止本次操作。真实进程退出、登记恢复和清理授权仍要分别确认。
+
 适用于 REV-03 / REV-04 原账号的 `Library/Application Support/RadishLex` 初始缺失场景。回滚目标是恢复缺失，保留 `Application Support`。R01B 的空目录原本就存在，继续按原合同保留。运行 `python3 -I -B scripts/macos-imk/test_fresh_userdb.py` 可在仓库临时目录演练[文件操作](../../scripts/macos-imk/fresh_userdb.py)。模块没有实机命令行入口，不查询系统或决定授权。
 
 1. **复制前。** 从控制台账号解析固定 home，逐级无链接打开并核对 `Library/Application Support`，记录祖先身份及签名候选完整清单摘要。`baseline` 只接受数据根缺失。现有文件、空目录、失效链接和无法观测一律停止。再次执行完整 `--status` 后才可按独立安装授权复制。
