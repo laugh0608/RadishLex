@@ -9,14 +9,20 @@ impl VerifiedDataRoot {
     /// use this to classify a maintenance journal during resume or cancellation.
     /// The physical size gives a lower bound. Recompute with the logical
     /// snapshot size during protected preparation.
-    pub fn inspect_preparation_source(&self) -> Result<SourcePreparationSpaceBudget> {
+    pub fn inspect_preparation_source(
+        &self,
+        predecessor: Option<&UpgradeReceipt>,
+    ) -> Result<SourcePreparationSpaceBudget> {
         self.revalidate()?;
         let source = self.path.join("userdb.sqlite3");
-        let bytes = self.preparation_file_metadata(&source)?.len();
+        let present = path_exists(&source)?;
         for suffix in ["-wal", "-shm"] {
             let path = sidecar(&source, suffix);
             if path_exists(&path)? {
                 self.preparation_file_metadata(&path)?;
+                if !present {
+                    return Err(Error::Maintenance(UserDbMaintenanceError::SidecarRemaining));
+                }
             }
         }
         if path_exists(&sidecar(&source, "-journal"))? {
@@ -24,6 +30,20 @@ impl VerifiedDataRoot {
         }
         let settings = self.preparation_settings_bytes()?;
         self.revalidate()?;
+        if !present {
+            return Err(
+                if predecessor.is_some_and(|r| {
+                    r.artifacts()
+                        .iter()
+                        .any(|a| a.slot() == crate::UpgradeArtifactSlot::SourceDatabase)
+                }) {
+                    Error::MissingRecordedDatabase
+                } else {
+                    Error::UnprovenDatabaseAbsence
+                },
+            );
+        }
+        let bytes = self.preparation_file_metadata(&source)?.len();
         SourcePreparationSpaceBudget::required(bytes, settings)
     }
 

@@ -189,11 +189,17 @@ fn source_precheck_rejects_drift_across_admission_and_sealing() {
             .join(".radishlex-install-history-v1")
             .join(OLD)
             .join("receipt.json");
-        if point == ExecutionPoint::Admission {
-            assert!(!original.exists());
-        } else {
-            assert_eq!(fs::read(original).unwrap(), f.previous.encode().unwrap());
-            assert!(inspect_source_preparation(&f.install(), &f.target).is_err());
+        assert!(!original.exists());
+        if point == ExecutionPoint::BeforeInventory {
+            let staged = f
+                .path
+                .join(".radishlex-install-history-v1")
+                .join(format!(".preparing-{NEW}"))
+                .join("receipt.json");
+            assert_eq!(fs::read(staged).unwrap(), f.previous.encode().unwrap());
+            assert!(!observe(&f)
+                .unwrap()
+                .offers(InstallerAction::ResumeSourcePreparation));
         }
     }
 }
@@ -231,5 +237,289 @@ fn source_precheck_includes_settings_and_allows_retry_before_reservation() {
         assert!(observe(&f)
             .unwrap()
             .offers(InstallerAction::ResumeSourcePreparation));
+    }
+}
+
+#[test]
+fn source_precheck_distinguishes_missing_recorded_database_from_unknown_absence() {
+    for previous in [
+        None,
+        Some(UpgradeState::Completed),
+        Some(UpgradeState::AbortedPreserved),
+        Some(UpgradeState::RolledBack),
+    ] {
+        let f = Fixture::without_database();
+        let reason = if let Some(state) = previous {
+            let db = f.path.join("userdb.sqlite3");
+            put(&db, b"synthetic");
+            f.legacy_metadata(state);
+            fs::rename(&db, f.path.join("retained")).unwrap();
+            SourcePreparationError::MissingRecordedDatabase
+        } else {
+            SourcePreparationError::UnprovenDatabaseAbsence
+        };
+        let before = tree(&f.path);
+        assert_eq!(
+            inspect_source_preparation(&f.install(), &f.target),
+            Err(Error::Preparation(reason))
+        );
+        assert_eq!(
+            f.run(&mut Observer::default()),
+            Err(Error::Preparation(reason))
+        );
+        assert_eq!(tree(&f.path), before);
+    }
+}
+
+const RETRY: &str = "cccccccccccccccccccccccccccccccc";
+struct RetryId;
+impl InstallerOperationIdSource for RetryId {
+    fn next_operation_id(&mut self) -> std::result::Result<String, crate::InstallerExecutionError> {
+        Ok(RETRY.into())
+    }
+}
+
+fn interrupted(point: ExecutionPoint) -> Observer {
+    Observer {
+        fail: Some(point),
+        ..Observer::default()
+    }
+}
+
+fn synthetic_source(legacy: bool) -> Fixture {
+    let f = Fixture::without_database();
+    put(&f.path.join("userdb.sqlite3"), b"synthetic");
+    if legacy {
+        f.legacy_metadata(UpgradeState::Completed);
+    }
+    f
+}
+
+#[test]
+fn publication_retries_unreserved_work_with_new_id_without_touching_abandoned_objects() {
+    for legacy in [false, true] {
+        for point in [
+            ExecutionPoint::HistoryDirectoryCreated,
+            ExecutionPoint::OriginalCreated,
+            ExecutionPoint::OriginalRenamed,
+            ExecutionPoint::BeforeReservation,
+        ] {
+            let f = synthetic_source(legacy);
+            let history = f.path.join(".radishlex-install-history-v1");
+            let data = f.path.join(".radishlex-upgrade-history-v1").join(DATA);
+            assert_eq!(
+                f.run(&mut interrupted(point)),
+                Err(Error::NativeObservation),
+                "{point:?}"
+            );
+            assert!(!history.join(OLD).exists() && !data.exists());
+            let before = tree(&f.path);
+            assert!(observe(&f)
+                .unwrap()
+                .offers(InstallerAction::BeginSourcePreparation));
+            assert!(f
+                .run(&mut interrupted(ExecutionPoint::OuterPersisted))
+                .is_err());
+            assert_eq!(tree(&f.path), before);
+            let abandoned = history.join(format!(".preparing-{NEW}"));
+            let original = tree(&abandoned);
+            let inventory = f.path.join(format!(".radishlex-inventory-{NEW}"));
+            let prior = inventory.exists().then(|| tree(&inventory));
+            let (auth, _control) = f.grant();
+            let mut stop = interrupted(ExecutionPoint::OuterPersisted);
+            assert_eq!(
+                execute(auth, &f.install(), &mut stop, &mut RetryId),
+                Err(Error::NativeObservation)
+            );
+            assert!(stop.seen.contains(&ExecutionPoint::OuterPersisted));
+            assert_eq!(f.install().load().unwrap().unwrap().operation_id(), RETRY);
+            assert_eq!(tree(&abandoned), original);
+            assert_eq!(inventory.exists().then(|| tree(&inventory)), prior);
+            assert_eq!(
+                fs::read(history.join(OLD).join("receipt.json")).unwrap(),
+                f.previous.encode().unwrap()
+            );
+            assert_eq!(data.join("inventory.json").exists(), legacy);
+        }
+    }
+}
+
+#[test]
+fn publication_reopens_reserved_stages_using_bound_inodes_and_fresh_resume_only() {
+    for legacy in [false, true] {
+        for point in [
+            ExecutionPoint::ReservationVisible,
+            ExecutionPoint::InventoryPublished,
+            ExecutionPoint::ReservationPersisted,
+        ] {
+            let f = synthetic_source(legacy);
+            assert_eq!(
+                f.run(&mut interrupted(point)),
+                Err(Error::NativeObservation)
+            );
+            let before = tree(&f.path);
+            let selection = observe(&f).unwrap();
+            assert!(selection.offers(InstallerAction::ResumeSourcePreparation));
+            assert!(!selection.offers(InstallerAction::BeginSourcePreparation));
+            assert_eq!(
+                selection.offers(InstallerAction::PreservePreparationCancellation),
+                point == ExecutionPoint::ReservationPersisted
+            );
+            let prep = f.preparation();
+            assert!(f
+                .run(&mut interrupted(ExecutionPoint::OuterPersisted))
+                .is_err());
+            assert_eq!(tree(&f.path), before);
+            let mut stop = interrupted(ExecutionPoint::OuterPersisted);
+            assert_eq!(f.resume(&mut stop), Err(Error::NativeObservation));
+            assert!(stop.seen.contains(&ExecutionPoint::OuterPersisted));
+            assert_eq!(f.preparation(), prep);
+            assert_eq!(
+                outer::verify_preparation(&f.install(), &prep).unwrap(),
+                f.previous
+            );
+            assert_eq!(f.install().load().unwrap().unwrap().operation_id(), NEW);
+            assert!(observe(&f)
+                .unwrap()
+                .offers(InstallerAction::PreservePreparationCancellation));
+            if legacy {
+                let path = f
+                    .path
+                    .join(".radishlex-upgrade-history-v1")
+                    .join(DATA)
+                    .join("inventory.json");
+                assert_eq!(
+                    fs::metadata(path).unwrap().ino(),
+                    prep.previous_inventory_identity().unwrap().inode
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn publication_rejects_duplicate_missing_replaced_and_unknown_staged_objects() {
+    for case in [
+        "outer_occupied",
+        "wrong_order",
+        "inventory_occupied",
+        "missing",
+        "replaced",
+        "extra",
+        "inventory_replaced",
+        "sidecar",
+        "journal_temp",
+    ] {
+        let f = synthetic_source(true);
+        assert_eq!(
+            f.run(&mut interrupted(ExecutionPoint::ReservationVisible)),
+            Err(Error::NativeObservation)
+        );
+        let history = f.path.join(".radishlex-install-history-v1");
+        let pending = history.join(format!(".preparing-{NEW}"));
+        let original = pending.join("receipt.json");
+        let inventory = f
+            .path
+            .join(format!(".radishlex-inventory-{NEW}"))
+            .join("inventory.json");
+        match case {
+            "outer_occupied" => fs::create_dir(history.join(OLD)).unwrap(),
+            "wrong_order" => fs::rename(&pending, history.join(OLD)).unwrap(),
+            "inventory_occupied" => {
+                fs::create_dir(f.path.join(".radishlex-upgrade-history-v1").join(DATA)).unwrap()
+            }
+            "missing" => fs::rename(original, f.path.join("retained")).unwrap(),
+            "replaced" | "inventory_replaced" => {
+                let slot = if case == "replaced" {
+                    original
+                } else {
+                    inventory
+                };
+                let bytes = fs::read(&slot).unwrap();
+                fs::rename(&slot, f.path.join("retained")).unwrap();
+                put(&slot, &bytes);
+            }
+            "extra" => put(&pending.join("extra"), b"unknown"),
+            "sidecar" => put(&f.path.join("userdb.sqlite3-wal"), b"unknown"),
+            "journal_temp" => put(
+                &f.path.join(format!(".radishlex-reserve-{NEW}.tmp")),
+                b"unknown",
+            ),
+            _ => unreachable!(),
+        }
+        let before = tree(&f.path);
+        assert!(
+            inspect_source_preparation(&f.install(), &f.target).is_err(),
+            "{case}"
+        );
+        let mut stop = interrupted(ExecutionPoint::OuterPersisted);
+        assert!(f.resume(&mut stop).is_err());
+        assert!(!stop.seen.contains(&ExecutionPoint::OuterPersisted));
+        assert_eq!(tree(&f.path), before, "{case}");
+    }
+}
+
+#[test]
+fn publication_reacquires_guards_after_process_exit_on_each_side_of_reservation() {
+    for point in [
+        ExecutionPoint::OriginalRenamed,
+        ExecutionPoint::ReservationVisible,
+        ExecutionPoint::InventoryPublished,
+    ] {
+        let f = synthetic_source(true);
+        let index = CRASH_POINTS.iter().position(|&p| p == point).unwrap();
+        let child = std::process::Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "preparation_execution::tests::preparation_task_crash_child",
+                "--ignored",
+                "--nocapture",
+            ])
+            .env("RADISHLEX_PREPARATION_TASK_TEST_ROOT", &f.path)
+            .env("RADISHLEX_PREPARATION_TASK_TEST_POINT", index.to_string())
+            .output()
+            .unwrap();
+        assert_eq!(
+            child.status.code(),
+            Some(79),
+            "{point:?}: {}",
+            String::from_utf8_lossy(&child.stderr)
+        );
+        let mut stop = interrupted(ExecutionPoint::OuterPersisted);
+        let id = if point == ExecutionPoint::OriginalRenamed {
+            assert!(observe(&f)
+                .unwrap()
+                .offers(InstallerAction::BeginSourcePreparation));
+            let (auth, _control) = f.grant();
+            assert_eq!(
+                execute(auth, &f.install(), &mut stop, &mut RetryId),
+                Err(Error::NativeObservation)
+            );
+            RETRY
+        } else {
+            assert!(observe(&f)
+                .unwrap()
+                .offers(InstallerAction::ResumeSourcePreparation));
+            assert_eq!(f.resume(&mut stop), Err(Error::NativeObservation));
+            NEW
+        };
+        assert!(stop.seen.contains(&ExecutionPoint::OuterPersisted));
+        assert_eq!(f.install().load().unwrap().unwrap().operation_id(), id);
+    }
+}
+
+#[test]
+fn publication_rejects_preexisting_scratch_before_staging_history() {
+    for scratch in [
+        format!(".radishlex-inventory-{NEW}"),
+        format!(".radishlex-reserve-{NEW}.tmp"),
+    ] {
+        let f = synthetic_source(true);
+        put(&f.path.join(scratch), b"foreign");
+        let before = tree(&f.path);
+        assert!(f
+            .run(&mut interrupted(ExecutionPoint::OuterPersisted))
+            .is_err());
+        assert_eq!(tree(&f.path), before);
     }
 }

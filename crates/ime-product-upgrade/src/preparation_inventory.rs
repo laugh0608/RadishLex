@@ -27,8 +27,10 @@ pub struct PreviousInventory {
     pub(super) directories: Option<[PreparationDirectoryIdentity; 3]>,
     pub(super) receipt: Option<UpgradeReceipt>,
     pub(super) files: [Option<crate::PreparationFileIdentity>; 5],
-    // Released inventories are projections of the sealed release, never a new
-    // inventory.json. This in-memory discriminator cannot be decoded from disk.
+    // Location comes from the guarded operation or a verified reservation.
+    // Neither the stage nor a release projection can be asserted by the JSON.
+    #[serde(skip)]
+    pub(super) staged: bool,
     #[serde(skip)]
     pub(super) released: Option<ReleasedInventoryEvidence>,
 }
@@ -67,6 +69,7 @@ impl PreviousInventory {
             directories: None,
             receipt: None,
             files: std::array::from_fn(|_| None),
+            staged: false,
             released: None,
         })
     }
@@ -103,7 +106,15 @@ impl PreviousInventory {
             return Err(Error::EvidenceChanged);
         }
         let root = store.store.root.path.join(HISTORY);
-        let operation = root.join(receipt.operation_id());
+        let operation = if self.staged {
+            let slot = root.join(receipt.operation_id());
+            if path_exists(&slot)? {
+                return Err(Error::EvidenceChanged);
+            }
+            store.staged_inventory_path(&self.operation_id)?
+        } else {
+            root.join(receipt.operation_id())
+        };
         let data = operation.join("data");
         Ok([root, operation, data])
     }
@@ -203,6 +214,30 @@ impl PreparationJournalStore {
         )
     }
 
+    /// Product entry. Keep the previous data ID free until the new reservation
+    /// durably identifies the inventory directory and file.
+    pub fn stage_previous_inventory(
+        &self,
+        guard: &UpgradeProcessGuard,
+        operation: &str,
+        previous_install: &str,
+        previous_data: Option<&str>,
+        hasher: &impl PreparationHasher,
+    ) -> Result<PreviousInventory> {
+        if path_exists(&self.staged_inventory_path(operation)?)? {
+            return Err(Error::EvidenceChanged);
+        }
+        self.capture_inventory(
+            guard,
+            operation,
+            Some(previous_install),
+            previous_data,
+            hasher,
+            &NoHistoryFaults,
+            true,
+        )
+    }
+
     fn capture_inventory_with_faults(
         &self,
         guard: &UpgradeProcessGuard,
@@ -211,6 +246,28 @@ impl PreparationJournalStore {
         previous_data: Option<&str>,
         hasher: &impl PreparationHasher,
         faults: &impl HistoryFaults,
+    ) -> Result<PreviousInventory> {
+        self.capture_inventory(
+            guard,
+            operation,
+            previous_install,
+            previous_data,
+            hasher,
+            faults,
+            false,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn capture_inventory(
+        &self,
+        guard: &UpgradeProcessGuard,
+        operation: &str,
+        previous_install: Option<&str>,
+        previous_data: Option<&str>,
+        hasher: &impl PreparationHasher,
+        faults: &impl HistoryFaults,
+        staged_inventory: bool,
     ) -> Result<PreviousInventory> {
         if self.load_guarded(guard)?.is_some() {
             return Err(Error::InvalidPhase);
@@ -273,6 +330,7 @@ impl PreparationJournalStore {
             return Ok(inventory);
         }
         self.verify_inventory_files(&inventory, hasher, None)?;
+        inventory.staged = staged_inventory;
         let paths = inventory.paths(self)?;
         // Fresh history root may be created; an existing root must already be
         // safe. The old operation directory always uses exclusive creation.
@@ -293,7 +351,11 @@ impl PreparationJournalStore {
         self.verify_guard(guard)?;
         self.create_history_directory(&paths[1])?;
         faults.hit(HistoryFault::DirectoryCreated(1))?;
-        sync_directory(&paths[0])?;
+        sync_directory(if inventory.staged {
+            &self.store.root.path
+        } else {
+            &paths[0]
+        })?;
         faults.hit(HistoryFault::DirectorySynced(1))?;
         let operation_identity = self.history_directory(&paths[1])?;
         self.create_history_directory(&paths[2])?;
@@ -302,7 +364,7 @@ impl PreparationJournalStore {
         faults.hit(HistoryFault::DirectorySynced(2))?;
         inventory.directories = Some([
             root_identity,
-            operation_identity,
+            operation_identity.clone(),
             self.history_directory(&paths[2])?,
         ]);
         self.verify_history_directories(&inventory, false, hasher)?;
@@ -334,7 +396,9 @@ impl PreparationJournalStore {
         if self.evidence(&staged, hasher)? != staged_identity || path_exists(&final_path)? {
             return Err(Error::EvidenceChanged);
         }
-        fs::rename(&staged, &final_path).map_err(|_| Error::Io)?;
+        let parent = (operation_identity.device_id, operation_identity.inode);
+        radishlex_ime_exclusive_rename::rename_exclusive(&staged, parent, &final_path, parent)
+            .map_err(|_| Error::Io)?;
         faults.hit(HistoryFault::InventoryRenamed)?;
         sync_directory(&paths[1])?;
         faults.hit(HistoryFault::InventoryDirectorySynced)?;

@@ -617,3 +617,60 @@ fn journal_crash_child() {
         .unwrap();
     panic!("fault point was not reached");
 }
+
+#[test]
+fn product_reservation_scratch_is_never_adopted_across_write_boundaries() {
+    for point in POINTS {
+        let fixture = Fixture::new();
+        let (store, guard) = fixture.start();
+        let reserved = record(&store);
+        let scratch = fixture.0.join(format!(
+            ".radishlex-reserve-{}.tmp",
+            reserved.binding().operation_id
+        ));
+        assert_eq!(
+            store.write_record(&guard, None, &reserved, &StopAt(point), true),
+            Err(Error::Io)
+        );
+        drop(guard);
+        let (reloaded, guard) = fixture.reload();
+        if matches!(
+            point,
+            FaultPoint::Created
+                | FaultPoint::Written
+                | FaultPoint::BeforeFileSync
+                | FaultPoint::FileSynced
+                | FaultPoint::BeforeRename
+        ) {
+            assert_eq!(reloaded.load_guarded(&guard).unwrap(), None);
+            let preserved = fs::read(&scratch).unwrap();
+            assert_eq!(
+                reloaded.write_record(&guard, None, &reserved, &NoFaults, true),
+                Err(Error::InterruptedWrite)
+            );
+            assert_eq!(fs::read(&scratch).unwrap(), preserved);
+            let mut next = reserved.binding().clone();
+            next.operation_id = "44444444444444444444444444444444".into();
+            let retry = PreparationReceipt::new(next, reserved.initial_source().clone()).unwrap();
+            reloaded
+                .write_record(&guard, None, &retry, &NoFaults, true)
+                .unwrap();
+            assert_eq!(reloaded.load_guarded(&guard).unwrap(), Some(retry));
+            assert_eq!(fs::read(scratch).unwrap(), preserved);
+        } else {
+            assert!(!scratch.exists());
+            assert_eq!(
+                reloaded.load_guarded(&guard).unwrap(),
+                Some(reserved.clone())
+            );
+            let original = fs::metadata(reloaded.path(JOURNAL)).unwrap().ino();
+            reloaded
+                .persist(&guard, Some(&reserved), &reserved)
+                .unwrap();
+            assert_eq!(
+                fs::metadata(reloaded.path(JOURNAL)).unwrap().ino(),
+                original
+            );
+        }
+    }
+}

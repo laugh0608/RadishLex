@@ -164,6 +164,24 @@ fn preserve_with_observer(
     };
     let archive = CancellationArchiveStore::open_existing(root()?)?;
     let inner_guard = archive.acquire_guard()?;
+    if current.phase() == MaintenancePhase::Preparing
+        && authorization.preparation.phase() == PreparationPhase::Reserved
+    {
+        // A staged predecessor can only be published by a fresh resume task.
+        crate::preparation_execution::outer::verify_preparation(
+            install,
+            &authorization.preparation,
+        )
+        .map_err(|_| CancellationExecutionError::InvalidBinding)?;
+        let journal =
+            radishlex_ime_product_upgrade::PreparationJournalStore::open_existing(root()?)
+                .map_err(SourcePreparationError::from)?;
+        if journal
+            .inspect_reserved_inventory(&authorization.preparation, &MacOsPreparationHasher)?
+        {
+            return Err(CancellationExecutionError::InvalidBinding);
+        }
+    }
     let operation = &authorization.preparation.binding().operation_id;
     let proof_path = install
         .data_root_path()

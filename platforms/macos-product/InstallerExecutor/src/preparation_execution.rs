@@ -238,7 +238,7 @@ fn execute(
             check_current(install, &outer_guard, previous)?;
             let data_root = verified()?;
             data_root
-                .inspect_preparation_source()?
+                .inspect_preparation_source(None)?
                 .require_available(available)?;
             let store = UpgradeReceiptStore::open(data_root)?;
             let guard = store.acquire_guard()?;
@@ -252,9 +252,6 @@ fn execute(
             }
             let available = observe(&authorization, observer, &root, ExecutionPoint::Admission)?;
             check_current(install, &outer_guard, previous)?;
-            verified()?
-                .inspect_preparation_source()?
-                .require_available(available)?;
             let operation = operation_ids
                 .next_operation_id()
                 .map_err(|_| Error::OperationId)?;
@@ -278,6 +275,9 @@ fn execute(
             }) {
                 return Err(Error::InvalidBinding);
             }
+            verified()?
+                .inspect_preparation_source(data.as_ref())?
+                .require_available(available)?;
             let reused = match &lifecycle {
                 Some(LifecycleReleaseReceipt::Cancellation(proof)) => {
                     if proof.legacy_outer_operation_id() != previous.operation_id() {
@@ -287,13 +287,19 @@ fn execute(
                 }
                 _ => None,
             };
-            // Seal consumes a unique history slot. Bind a valid source before
-            // touching that slot, then reject any change across the callbacks.
+            journal.require_unused_preparation_id(&inner_guard, &operation)?;
+            // No predecessor slot is consumed until reservation is durable.
+            let active = outer::active_identity(install)?;
             let family = journal.observe_source_family(&inner_guard, &MacOsPreparationHasher)?;
             authorization.require_active()?;
             check_current(install, &outer_guard, previous)?;
-            let evidence =
-                outer::seal(install, &outer_guard, previous, reused.as_ref(), |point| {
+            let evidence = outer::seal(
+                install,
+                &outer_guard,
+                previous,
+                &operation,
+                reused.as_ref(),
+                |point| {
                     // Outer metadata creation also runs under a freshly checked
                     // inner guard; a native callback cannot swap its directory
                     // or introduce a preparation and let sealing continue.
@@ -305,29 +311,28 @@ fn execute(
                         return Err(Error::InvalidBinding);
                     }
                     Ok(())
-                })?;
+                },
+            )?;
             observe(
                 &authorization,
                 observer,
                 &root,
                 ExecutionPoint::BeforeInventory,
             )?;
-            outer::verify(
-                install,
-                previous.operation_id(),
-                &evidence,
-                &previous.encode().map_err(|_| Error::InvalidBinding)?,
-            )?;
+            outer::verify_staging(install, previous, &operation, &evidence, reused.is_some())?;
+            if outer::active_identity(install)? != active {
+                return Err(Error::InvalidBinding);
+            }
             check_current(install, &outer_guard, previous)?;
             if journal.observe_source_family(&inner_guard, &MacOsPreparationHasher)? != family {
                 return Err(Error::InvalidBinding);
             }
             authorization.require_active()?;
             check_current(install, &outer_guard, previous)?;
-            let inventory = journal.capture_previous_inventory(
+            let inventory = journal.stage_previous_inventory(
                 &inner_guard,
                 &operation,
-                Some(previous.operation_id()),
+                previous.operation_id(),
                 data.as_ref().map(UpgradeReceipt::operation_id),
                 &MacOsPreparationHasher,
             )?;
@@ -375,9 +380,17 @@ fn execute(
                 ExecutionPoint::BeforeReservation,
             )?;
             check_current(install, &outer_guard, previous)?;
-            outer::verify_preparation(install, &prep)?;
-            if journal.observe_source_family(&inner_guard, &MacOsPreparationHasher)?
-                != *prep.initial_source()
+            outer::verify_staging(
+                install,
+                previous,
+                &prep.binding().operation_id,
+                prep.previous_install_evidence()
+                    .ok_or(Error::InvalidBinding)?,
+                reused.is_some(),
+            )?;
+            if outer::active_identity(install)? != active
+                || journal.observe_source_family(&inner_guard, &MacOsPreparationHasher)?
+                    != *prep.initial_source()
                 || journal
                     .previous_inventory_identity(&inner_guard, &inventory, &MacOsPreparationHasher)?
                     .as_ref()
@@ -385,7 +398,9 @@ fn execute(
             {
                 return Err(Error::InvalidBinding);
             }
-            journal.persist(&inner_guard, None, &prep)?;
+            authorization.require_active()?;
+            check_current(install, &outer_guard, previous)?;
+            journal.reserve_product(&inner_guard, &prep)?;
             (prep, previous.as_ref().clone())
         }
         TaskStart::Resume(expected) => {
@@ -397,7 +412,7 @@ fn execute(
             if &current != expected.as_ref() {
                 return Err(Error::InvalidBinding);
             }
-            let previous = outer::verify_preparation(install, &current)?;
+            let (previous, _) = outer::locate(install, &current)?;
             (current, previous)
         }
     };
@@ -406,6 +421,59 @@ fn execute(
         &authorization.target,
         &preparation.binding().operation_id,
     )?;
+    if preparation.phase() == PreparationPhase::Reserved
+        && install.load_guarded(&outer_guard)?.as_ref() == Some(&previous)
+    {
+        let active = outer::active_identity(install)?;
+        let verify = || -> Result<()> {
+            authorization.require_active()?;
+            check_current(install, &outer_guard, &previous)?;
+            if outer::active_identity(install)? != active
+                || journal.load_guarded(&inner_guard)?.as_ref() != Some(&preparation)
+                || journal.observe_source_family(&inner_guard, &MacOsPreparationHasher)?
+                    != *preparation.initial_source()
+                || outer::locate(install, &preparation)?.0 != previous
+            {
+                return Err(Error::InvalidBinding);
+            }
+            Ok(())
+        };
+        authorization.require_active()?;
+        check_current(install, &outer_guard, &previous)?;
+        let available = observe(
+            &authorization,
+            observer,
+            &root,
+            ExecutionPoint::ReservationVisible,
+        )?;
+        verify()?;
+        verified()?
+            .inspect_preparation_source(None)?
+            .require_available(available)?;
+        if journal.inspect_reserved_inventory(&preparation, &MacOsPreparationHasher)?
+            && !outer::locate(install, &preparation)?.1
+        {
+            return Err(Error::InvalidBinding);
+        }
+        journal.persist(&inner_guard, Some(&preparation), &preparation)?;
+        authorization.require_active()?;
+        check_current(install, &outer_guard, &previous)?;
+        journal.publish_reserved_inventory(&inner_guard, &preparation, &MacOsPreparationHasher)?;
+        verify()?;
+        observe(
+            &authorization,
+            observer,
+            &root,
+            ExecutionPoint::InventoryPublished,
+        )?;
+        verify()?;
+        if journal.inspect_reserved_inventory(&preparation, &MacOsPreparationHasher)? {
+            return Err(Error::InvalidBinding);
+        }
+        authorization.require_active()?;
+        outer::publish(install, &outer_guard, &previous, &preparation)?;
+        verify()?;
+    }
     let mut port = PreparationAuthority {
         authorization: &authorization,
         install,
@@ -433,6 +501,13 @@ fn execute(
             return Err(Error::InvalidBinding);
         }
         journal.persist(&inner_guard, Some(&preparation), &preparation)?;
+    }
+    if preparation.phase() == PreparationPhase::Reserved
+        && (journal.inspect_reserved_inventory(&preparation, &MacOsPreparationHasher)?
+            || journal.observe_source_family(&inner_guard, &MacOsPreparationHasher)?
+                != *preparation.initial_source())
+    {
+        return Err(Error::InvalidBinding);
     }
     authorization.require_active()?;
     outer::verify_preparation(install, &preparation)?;

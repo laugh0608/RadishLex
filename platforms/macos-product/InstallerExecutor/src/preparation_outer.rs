@@ -197,6 +197,23 @@ pub(crate) fn verify_preparation(
     install: &InstallReceiptStore,
     prep: &PreparationReceipt,
 ) -> Result<InstallReceipt> {
+    let (previous, staged) = locate(install, prep)?;
+    if staged {
+        return Err(Error::InvalidBinding);
+    }
+    Ok(previous)
+}
+
+fn staging_name(operation: &str) -> String {
+    format!(".preparing-{operation}")
+}
+
+/// Only the bound reserved receipt may identify a not-yet-published directory.
+/// Other consumers, including cancellation, must require the final location.
+pub(crate) fn locate(
+    install: &InstallReceiptStore,
+    prep: &PreparationReceipt,
+) -> Result<(InstallReceipt, bool)> {
     let b = prep.binding();
     if b.data_root != directory_identity(install) {
         return Err(Error::InvalidBinding);
@@ -208,15 +225,15 @@ pub(crate) fn verify_preparation(
     let evidence = prep
         .previous_install_evidence()
         .ok_or(Error::InvalidBinding)?;
-    let (_, bytes) = file(
-        &install
-            .data_root_path()
-            .join(HISTORY)
-            .join(previous)
-            .join("receipt.json"),
-        &b.data_root,
-    )?;
-    verify(install, previous, evidence, &bytes)?;
+    let history = install.data_root_path().join(HISTORY);
+    let pending = staging_name(&b.operation_id);
+    let staged = present(&history.join(&pending))?;
+    if staged && (prep.phase() != PreparationPhase::Reserved || present(&history.join(previous))?) {
+        return Err(Error::InvalidBinding);
+    }
+    let slot = if staged { &pending } else { previous };
+    let (_, bytes) = file(&history.join(slot).join("receipt.json"), &b.data_root)?;
+    verify(install, slot, evidence, &bytes)?;
     let value = InstallReceipt::decode(&bytes).map_err(|_| Error::InvalidBinding)?;
     if value.encode().map_err(|_| Error::InvalidBinding)? != bytes
         || value.operation_id() != previous
@@ -230,20 +247,61 @@ pub(crate) fn verify_preparation(
     {
         return Err(Error::InvalidBinding);
     }
-    Ok(value)
+    Ok((value, staged))
+}
+
+pub(super) fn publish(
+    install: &InstallReceiptStore,
+    guard: &InstallProcessGuard,
+    previous: &InstallReceipt,
+    prep: &PreparationReceipt,
+) -> Result<()> {
+    check_current(install, guard, previous)?;
+    let (bound, staged) = locate(install, prep)?;
+    if &bound != previous || prep.phase() != PreparationPhase::Reserved {
+        return Err(Error::InvalidBinding);
+    }
+    let history = install.data_root_path().join(HISTORY);
+    if staged {
+        let root = &prep
+            .previous_install_evidence()
+            .ok_or(Error::InvalidBinding)?
+            .history_root;
+        let id = (root.device_id, root.inode);
+        radishlex_ime_exclusive_rename::rename_exclusive(
+            &history.join(staging_name(&prep.binding().operation_id)),
+            id,
+            &history.join(previous.operation_id()),
+            id,
+        )
+        .map_err(|_| Error::Io)?;
+    }
+    // Both names belong to the same directory. Repeat the sync on replay.
+    if &verify_preparation(install, prep)? != previous {
+        return Err(Error::InvalidBinding);
+    }
+    sync(&history)?;
+    check_current(install, guard, previous)?;
+    verify_preparation(install, prep)?;
+    Ok(())
 }
 
 pub(super) fn seal(
     install: &InstallReceiptStore,
     guard: &InstallProcessGuard,
     previous: &InstallReceipt,
+    next: &str,
     reuse: Option<&PreparationInstallEvidence>,
     mut checkpoint: impl FnMut(ExecutionPoint) -> Result<()>,
 ) -> Result<PreparationInstallEvidence> {
     let root = directory_identity(install);
     let root_path = install.data_root_path();
     let history = root_path.join(HISTORY);
-    let operation = history.join(previous.operation_id());
+    let pending = staging_name(next);
+    let operation = history.join(&pending);
+    if present(&operation)? {
+        return Err(Error::InvalidBinding);
+    }
     let active = root_path.join(STATE).join("receipt.json");
     let bytes = previous.encode().map_err(|_| Error::InvalidBinding)?;
     let original = file(&active, &root)?;
@@ -266,9 +324,7 @@ pub(super) fn seal(
         verify(install, previous.operation_id(), evidence, &bytes)?;
         return Ok(evidence.clone());
     }
-    if present(&operation)? {
-        return Err(Error::InvalidBinding);
-    }
+    require_new_history_slot(install, previous.operation_id())?;
     let state_directory = directory(&root_path.join(STATE), &root)?;
     if !present(&history)? {
         DirBuilder::new()
@@ -352,7 +408,9 @@ pub(super) fn seal(
     if file(&staged, &root)?.0 != identity || present(&final_path)? {
         return Err(Error::InvalidBinding);
     }
-    fs::rename(&staged, &final_path).map_err(|_| Error::Io)?;
+    let parent = (previous_directory.device_id, previous_directory.inode);
+    radishlex_ime_exclusive_rename::rename_exclusive(&staged, parent, &final_path, parent)
+        .map_err(|_| Error::Io)?;
     let evidence = PreparationInstallEvidence {
         state_directory,
         history_root: history_root.clone(),
@@ -360,11 +418,37 @@ pub(super) fn seal(
         previous_receipt: identity,
     };
     checked_operation(ExecutionPoint::OriginalRenamed, &mut checkpoint)?;
-    verify(install, previous.operation_id(), &evidence, &bytes)?;
+    verify(install, &pending, &evidence, &bytes)?;
     sync(&operation)?;
     checked_operation(ExecutionPoint::OriginalDirectorySynced, &mut checkpoint)?;
-    verify(install, previous.operation_id(), &evidence, &bytes)?;
+    verify(install, &pending, &evidence, &bytes)?;
+    require_new_history_slot(install, previous.operation_id())?;
     Ok(evidence)
+}
+
+pub(super) fn verify_staging(
+    install: &InstallReceiptStore,
+    previous: &InstallReceipt,
+    next: &str,
+    evidence: &PreparationInstallEvidence,
+    reused: bool,
+) -> Result<()> {
+    let pending = staging_name(next);
+    let slot = if reused {
+        if present(&install.data_root_path().join(HISTORY).join(&pending))? {
+            return Err(Error::InvalidBinding);
+        }
+        previous.operation_id()
+    } else {
+        require_new_history_slot(install, previous.operation_id())?;
+        &pending
+    };
+    verify(
+        install,
+        slot,
+        evidence,
+        &previous.encode().map_err(|_| Error::InvalidBinding)?,
+    )
 }
 
 pub(crate) fn sync_active(install: &InstallReceiptStore, expected: &InstallReceipt) -> Result<()> {

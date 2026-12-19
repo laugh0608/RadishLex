@@ -455,8 +455,10 @@ fn tree(root: &std::path::Path) -> Vec<(std::path::PathBuf, u64, u32, Vec<u8>)> 
     result
 }
 
-const CRASH_POINTS: [ExecutionPoint; 8] = [
+const CRASH_POINTS: [ExecutionPoint; 10] = [
     ExecutionPoint::OriginalRenamed,
+    ExecutionPoint::ReservationVisible,
+    ExecutionPoint::InventoryPublished,
     ExecutionPoint::ReservationPersisted,
     ExecutionPoint::OuterPersisted,
     ExecutionPoint::Source(SourcePreparationCheckpoint::SourceRecorded),

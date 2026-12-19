@@ -7,6 +7,9 @@ mod inventory;
 pub use inventory::PreviousInventory;
 use inventory::{expected_private, matches_artifact, slot_name, HISTORY, INVENTORY, SLOTS};
 
+#[path = "preparation_publication.rs"]
+mod publication;
+
 #[path = "preparation_handoff.rs"]
 mod handoff;
 
@@ -248,8 +251,22 @@ impl PreparationJournalStore {
                 binding.previous_install_operation_id.as_deref(),
             );
         };
+        self.load_legacy_inventory(record, previous, false, hasher)
+    }
+
+    fn load_legacy_inventory(
+        &self,
+        record: &PreparationReceipt,
+        previous: &str,
+        staged: bool,
+        hasher: &impl PreparationHasher,
+    ) -> Result<PreviousInventory> {
         let root = self.store.root.path.join(HISTORY);
-        let operation = root.join(previous);
+        let operation = if staged {
+            self.staged_inventory_path(&record.binding().operation_id)?
+        } else {
+            root.join(previous)
+        };
         self.history_directory(&root)?;
         self.history_directory(&operation)?;
         let path = operation.join(INVENTORY);
@@ -260,7 +277,8 @@ impl PreparationJournalStore {
         if identity != *expected {
             return Err(Error::EvidenceChanged);
         }
-        let inventory = PreviousInventory::decode(&bytes)?;
+        let mut inventory = PreviousInventory::decode(&bytes)?;
+        inventory.staged = staged;
         inventory.verify_context(self, record)?;
         self.verify_history_directories(&inventory, true, hasher)?;
         Ok(inventory)

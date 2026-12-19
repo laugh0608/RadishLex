@@ -164,7 +164,7 @@ impl Fixture {
         let (auth, _control) = self.resume_grant();
         execute(auth, &self.install(), observer, &mut NoIds)
     }
-    pub(super) fn legacy(&self, state: UpgradeState) {
+    pub(super) fn legacy_metadata(&self, state: UpgradeState) {
         let store =
             UpgradeReceiptStore::open(VerifiedDataRoot::verify(&self.path, self.owner()).unwrap())
                 .unwrap();
@@ -250,6 +250,9 @@ impl Fixture {
             }
         }
         put(&at("receipt.json"), &receipt.encode().unwrap());
+    }
+    pub(super) fn legacy(&self, state: UpgradeState) {
+        self.legacy_metadata(state);
         let mut db = UserDb::open(self.path.join("userdb.sqlite3")).unwrap();
         for n in 0..20 {
             db.record_selection(SelectionEventDraft::new(

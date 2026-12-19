@@ -16,6 +16,8 @@ pub(super) enum ExecutionPoint {
     OriginalDirectorySynced,
     BeforeInventory,
     BeforeReservation,
+    ReservationVisible,
+    InventoryPublished,
     ReservationPersisted,
     OuterPersisted,
     Capacity,

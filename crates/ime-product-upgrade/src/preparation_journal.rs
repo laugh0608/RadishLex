@@ -124,12 +124,43 @@ impl PreparationJournalStore {
         self.persist_with_faults(guard, previous, next, &NoFaults)
     }
 
+    fn reservation_scratch(&self, operation: &str) -> PathBuf {
+        self.store
+            .root
+            .path
+            .join(format!(".radishlex-reserve-{operation}.tmp"))
+    }
+
+    /// Stage a new product reservation outside the active slot whitelist.
+    /// Its unique temporary bytes never authorize either recovery or cleanup.
+    pub fn reserve_product(
+        &self,
+        guard: &UpgradeProcessGuard,
+        next: &PreparationReceipt,
+    ) -> Result<()> {
+        if next.previous_install_evidence().is_none() || self.load_guarded(guard)?.is_some() {
+            return Err(Error::InvalidReplacement);
+        }
+        self.write_record(guard, None, next, &NoFaults, true)
+    }
+
     fn persist_with_faults(
         &self,
         guard: &UpgradeProcessGuard,
         previous: Option<&PreparationReceipt>,
         next: &PreparationReceipt,
         faults: &impl FaultInjector,
+    ) -> Result<()> {
+        self.write_record(guard, previous, next, faults, false)
+    }
+
+    fn write_record(
+        &self,
+        guard: &UpgradeProcessGuard,
+        previous: Option<&PreparationReceipt>,
+        next: &PreparationReceipt,
+        faults: &impl FaultInjector,
+        first_product_write: bool,
     ) -> Result<()> {
         self.verify_guard(guard)?;
         self.validate_entries()?;
@@ -151,7 +182,11 @@ impl PreparationJournalStore {
             return Err(Error::InvalidReplacement);
         }
 
-        let staged_path = self.path(STAGED_JOURNAL);
+        let staged_path = if first_product_write {
+            self.reservation_scratch(&next.binding().operation_id)
+        } else {
+            self.path(STAGED_JOURNAL)
+        };
         let mut staged = OpenOptions::new()
             .write(true)
             .create_new(true)
@@ -193,10 +228,27 @@ impl PreparationJournalStore {
         if self.read_record()? != current {
             return Err(Error::IdentityChanged);
         }
-        fs::rename(&staged_path, self.path(JOURNAL)).map_err(|_| Error::Io)?;
+        if first_product_write {
+            self.validate_entries()?;
+            self.reject_staged_record()?;
+            let root = self.data_root_identity();
+            let state = self.state_directory_identity();
+            radishlex_ime_exclusive_rename::rename_exclusive(
+                &staged_path,
+                (root.device_id, root.inode),
+                &self.path(JOURNAL),
+                (state.device_id, state.inode),
+            )
+            .map_err(|_| Error::Io)?;
+        } else {
+            fs::rename(&staged_path, self.path(JOURNAL)).map_err(|_| Error::Io)?;
+        }
         faults.checkpoint(FaultPoint::Renamed)?;
         faults.checkpoint(FaultPoint::BeforeDirectorySync)?;
         sync_directory(&self.store.state_directory)?;
+        if first_product_write {
+            sync_directory(&self.store.root.path)?;
+        }
         faults.checkpoint(FaultPoint::DirectorySynced)?;
         self.verify_guard(guard)?;
         self.validate_entries()?;
@@ -228,6 +280,9 @@ impl PreparationJournalStore {
         self.verify_path_identity(&path, current.identity)?;
         faults.checkpoint(FaultPoint::BeforeDirectorySync)?;
         sync_directory(&self.store.state_directory)?;
+        if current.receipt.phase() == PreparationPhase::Reserved {
+            sync_directory(&self.store.root.path)?;
+        }
         faults.checkpoint(FaultPoint::DirectorySynced)?;
         self.verify_guard(guard)?;
         self.validate_entries()?;

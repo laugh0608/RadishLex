@@ -18,6 +18,7 @@ type Result<T> = std::result::Result<T, Error>;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SourcePreparationObservation {
     start: PreparationStart,
+    publication_pending: bool,
     source: ProductArtifactIdentity,
     target: ProductArtifactIdentity,
 }
@@ -49,9 +50,10 @@ impl SourcePreparationObservation {
         match &self.start {
             PreparationStart::Begin(_) => view.with_source_preparation(false, false),
             PreparationStart::Existing(maintenance) => match maintenance.phase() {
-                MaintenancePhase::Preparing => {
-                    view.with_source_preparation(true, !maintenance.preparation().handoff_started())
-                }
+                MaintenancePhase::Preparing => view.with_source_preparation(
+                    true,
+                    !self.publication_pending && !maintenance.preparation().handoff_started(),
+                ),
                 MaintenancePhase::CancellationRequested
                 | MaintenancePhase::CancellationFinishingSource
                 | MaintenancePhase::CancellationPreserving => view.with_cancellation_preservation(),
@@ -66,6 +68,7 @@ impl SourcePreparationObservation {
                 MaintenancePhase::Preparing => {
                     action == InstallerAction::ResumeSourcePreparation
                         || (action == InstallerAction::PreservePreparationCancellation
+                            && !self.publication_pending
                             && !maintenance.preparation().handoff_started())
                 }
                 MaintenancePhase::CancellationRequested
@@ -119,6 +122,7 @@ pub fn inspect_source_preparation(
         {
             return Err(Error::InvalidBinding);
         }
+        let mut publication_pending = false;
         let previous = if let Some(binding) = current.cancellation_outer() {
             crate::maintenance_inspection::verify_cancellation_outer(install, current)
                 .map_err(|_| Error::InvalidBinding)?;
@@ -145,7 +149,28 @@ pub fn inspect_source_preparation(
                 .ok_or(Error::InvalidBinding)?;
             crate::maintenance_inspection::verify_outer(current, &current_outer)
                 .map_err(|_| Error::InvalidBinding)?;
-            outer::verify_preparation(install, current.preparation())?
+            let prep = current.preparation();
+            if current.phase() == MaintenancePhase::Preparing
+                && prep.phase() == radishlex_ime_product_upgrade::PreparationPhase::Reserved
+            {
+                let (previous, pending) = outer::locate(install, prep)?;
+                let journal = PreparationJournalStore::open_existing(VerifiedDataRoot::verify(
+                    install.data_root_path(),
+                    install.root_identity().owner_id(),
+                )?)?;
+                let inventory_pending =
+                    journal.inspect_reserved_inventory(prep, &MacOsPreparationHasher)?;
+                if inventory_pending && !pending {
+                    return Err(Error::InvalidBinding);
+                }
+                publication_pending = pending;
+                if publication_pending && current_outer != previous {
+                    return Err(Error::InvalidBinding);
+                }
+                previous
+            } else {
+                outer::verify_preparation(install, prep)?
+            }
         };
         let source = previous
             .installed_product()
@@ -156,6 +181,7 @@ pub fn inspect_source_preparation(
         }
         Some(SourcePreparationObservation {
             start: PreparationStart::Existing(Box::new(current.clone())),
+            publication_pending,
             source,
             target: target.clone(),
         })
@@ -186,7 +212,6 @@ pub fn inspect_source_preparation(
         }
         let root =
             VerifiedDataRoot::verify(install.data_root_path(), install.root_identity().owner_id())?;
-        root.inspect_preparation_source()?;
         let state = install.data_root_path().join(".radishlex-upgrade-v1");
         if outer::present(&state)? {
             let journal = PreparationJournalStore::open_existing(root)?;
@@ -198,6 +223,8 @@ pub fn inspect_source_preparation(
             {
                 return Err(Error::InvalidBinding);
             }
+            VerifiedDataRoot::verify(install.data_root_path(), install.root_identity().owner_id())?
+                .inspect_preparation_source(data.as_ref())?;
             if let Some(LifecycleReleaseReceipt::Cancellation(proof)) = lifecycle {
                 if proof.legacy_outer_operation_id() != previous.operation_id() {
                     return Err(Error::InvalidBinding);
@@ -212,6 +239,7 @@ pub fn inspect_source_preparation(
                 outer::require_new_history_slot(install, previous.operation_id())?;
             }
         } else {
+            root.inspect_preparation_source(None)?;
             if outer::present(
                 &install
                     .data_root_path()
@@ -224,6 +252,7 @@ pub fn inspect_source_preparation(
         Some(SourcePreparationObservation {
             source: source.clone(),
             start: PreparationStart::Begin(Box::new(previous)),
+            publication_pending: false,
             target: target.clone(),
         })
     };

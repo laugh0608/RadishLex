@@ -130,6 +130,28 @@ pub(super) fn inspection_stamp(
     Ok(entries)
 }
 
+// Refine only the error. Failed v1 validation must never enable a new task.
+fn classify_predecessor_error(
+    journal: &PreparationJournalStore,
+    hasher: &impl PreparationHasher,
+    error: UpgradeFilesystemError,
+) -> Error {
+    if error.code() != UpgradeFilesystemErrorCode::InvalidSwitchState {
+        return error.into();
+    }
+    let Ok((Some(previous), _)) = journal.inspect_preparation_predecessor(hasher) else {
+        return error.into();
+    };
+    match journal
+        .store
+        .root
+        .inspect_preparation_source(Some(&previous))
+    {
+        Err(Error::MissingRecordedDatabase) => Error::MissingRecordedDatabase,
+        _ => error.into(),
+    }
+}
+
 fn inspect_existing(
     journal: &PreparationJournalStore,
     hasher: &impl PreparationHasher,
@@ -220,7 +242,11 @@ fn inspect_existing(
                 cancellation_outer: None,
             }));
         }
-        journal.load_verified_previous_inventory(&record, hasher)?;
+        if record.phase() == PreparationPhase::Reserved {
+            journal.inspect_reserved_inventory(&record, hasher)?;
+        } else {
+            journal.load_verified_previous_inventory(&record, hasher)?;
+        }
         if record.snapshot_identity().is_some() {
             journal.verify_snapshot(&record, hasher)?;
         } else if path_exists(&journal.path(PREPARATION_SNAPSHOT))? {
@@ -280,10 +306,24 @@ fn inspect_existing(
         {
             return Err(Error::EvidenceChanged);
         }
-        if !path_exists(&journal.store.root.path.join(HISTORY))? {
+        let history = journal.store.root.path.join(HISTORY);
+        let has_history = path_exists(&history)?;
+        if has_history {
+            journal.history_directory(&history)?;
+        }
+        // A first legacy inventory can leave only the validated shared parent
+        // before reservation. Never treat an occupied history as empty.
+        if !has_history
+            || (path_exists(&journal.path(RECEIPT_FILE_NAME))?
+                && fs::read_dir(&history)
+                    .map_err(|_| Error::Io)?
+                    .next()
+                    .is_none())
+        {
             if journal
                 .store
-                .load_for_recovery_inspection()?
+                .load_for_recovery_inspection()
+                .map_err(|error| classify_predecessor_error(journal, hasher, error))?
                 .is_some_and(|receipt| receipt.previous_operation_id().is_some())
             {
                 return Err(Error::EvidenceChanged);

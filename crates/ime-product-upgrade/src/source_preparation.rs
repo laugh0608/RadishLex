@@ -118,6 +118,8 @@ pub trait SourcePreparationPort {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SourcePreparationError {
+    MissingRecordedDatabase,
+    UnprovenDatabaseAbsence,
     Journal(PreparationJournalError),
     Maintenance(UserDbMaintenanceError),
     InvalidPhase,
@@ -130,6 +132,8 @@ pub enum SourcePreparationError {
 impl fmt::Display for SourcePreparationError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
+            Self::MissingRecordedDatabase => "previously recorded source database is missing",
+            Self::UnprovenDatabaseAbsence => "source database absence cannot prove first use",
             Self::Journal(_) => "source preparation journal rejected",
             Self::Maintenance(_) => "source preparation maintenance rejected",
             Self::InvalidPhase => "source preparation phase rejected",
