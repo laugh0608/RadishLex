@@ -240,6 +240,7 @@ REQUIRED_FILES = [
     "scripts/linux-product/source_first_io.py",
     "scripts/linux-product/source_first_stage.py",
     "scripts/linux-product/test_source_first.py",
+    "scripts/linux-product/test_source_first_history.py",
     "scripts/linux-product/source_first_build.py",
     "scripts/linux-product/source_first_capture.py",
     "scripts/linux-product/source_first_process.py",
