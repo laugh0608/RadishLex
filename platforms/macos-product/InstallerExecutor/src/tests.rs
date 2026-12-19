@@ -787,3 +787,6 @@ fn stale_ordinary_intent_stops_before_mutation_when_maintenance_appears() {
         assert_eq!(fs::read_dir(&state).unwrap().count(), 1);
     }
 }
+
+#[path = "bootstrap_guard_tests.rs"]
+mod bootstrap_guard_tests;

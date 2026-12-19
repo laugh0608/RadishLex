@@ -14,7 +14,7 @@ use radishlex_ime_product_install::{
     ProgramSwitchErrorCode, ProgramSwitchStore,
 };
 pub use radishlex_ime_product_upgrade::UpgradeCoordinatorPort;
-use radishlex_ime_product_upgrade::{UpgradeReceipt, UpgradeReceiptStore};
+use radishlex_ime_product_upgrade::{UpgradeProcessGuard, UpgradeReceipt, UpgradeReceiptStore};
 use radishlex_macos_installer_driver::{AuthorizedInstallerIntent, InstallerAction};
 use radishlex_macos_product_install::{MacOsInstallAdapterErrorCode, MacOsProductInstallAdapter};
 use radishlex_macos_product_install_coordinator::{
@@ -230,6 +230,7 @@ impl InstallerProgramPort for MacOsProductInstallAdapter {
 pub struct InstallerUpgradeContext<'a, P> {
     install_store: &'a InstallReceiptStore,
     install_guard: &'a InstallProcessGuard,
+    upgrade_guard: &'a UpgradeProcessGuard,
     install_receipt: &'a mut InstallReceipt,
     manager: &'a ProgramSwitchStore,
     input_method: &'a ProgramSwitchStore,
@@ -276,18 +277,15 @@ where
         let InstallerUpgradeContext {
             install_store,
             install_guard,
+            upgrade_guard,
             install_receipt,
             manager,
             input_method,
             available_bytes,
             programs,
         } = context;
-        let upgrade_guard = self
-            .upgrade_store
-            .acquire_guard()
-            .map_err(|error| InstallerExecutionError::UpgradeFilesystem(error.code()))?;
         self.upgrade_store
-            .verify_current(&upgrade_guard, self.upgrade_receipt)
+            .verify_current(upgrade_guard, self.upgrade_receipt)
             .map_err(|error| InstallerExecutionError::UpgradeFilesystem(error.code()))?;
         if recovery::is_pre_switch_abort(self.upgrade_receipt) {
             return Err(InstallerExecutionError::InvalidIntent);
@@ -303,7 +301,7 @@ where
                 manager,
                 input_method,
                 self.upgrade_store,
-                &upgrade_guard,
+                upgrade_guard,
                 self.upgrade_receipt,
                 programs,
             )
@@ -317,7 +315,7 @@ where
             manager,
             input_method,
             self.upgrade_store,
-            &upgrade_guard,
+            upgrade_guard,
             self.upgrade_receipt,
             available_bytes,
             self.upgrade_port,
@@ -332,7 +330,7 @@ where
                 manager,
                 input_method,
                 self.upgrade_store,
-                &upgrade_guard,
+                upgrade_guard,
                 self.upgrade_receipt,
                 programs,
             )
@@ -467,7 +465,11 @@ where
 {
     reject_dedicated_action(intent.action())?;
     let data_root = data_root.as_ref();
-    maintenance_inspection::require_no_maintenance(install_store)?;
+    if data_root.as_os_str() != install_store.data_root_path().as_os_str()
+        || expected_owner_id != install_store.root_identity().owner_id()
+    {
+        return Err(InstallerExecutionError::InvalidIntent);
+    }
     if intent.action() == InstallerAction::AbortPreSwitchUpgrade {
         return recovery::execute_pre_switch_recovery(
             intent,
@@ -479,20 +481,6 @@ where
             upgrade_port,
         );
     }
-    // An existing preservation baseline belongs to the explicit recovery action.
-    // A stale ordinary Resume intent must not bypass its checks.
-    if intent.operation_kind() == Some(InstallOperationKind::Upgrade) && intent.resume_existing() {
-        let outer = install_store
-            .load_for_recovery_inspection()
-            .map_err(|error| InstallerExecutionError::InstallFilesystem(error.code()))?
-            .ok_or(InstallerExecutionError::InvalidState)?;
-        if radishlex_macos_product_install::PreSwitchRecoveryEvidence::load(data_root, &outer)
-            .map_err(InstallerExecutionError::RecoveryEvidence)?
-            .is_some()
-        {
-            return Err(InstallerExecutionError::InvalidIntent);
-        }
-    }
     if intent.operation_kind() != Some(InstallOperationKind::Upgrade) {
         return execute_authorized_intent(
             intent,
@@ -503,39 +491,89 @@ where
             &mut NoUpgradeExecution,
         );
     }
-    if intent.action() == InstallerAction::BeginUpgrade {
-        let summary = execute_authorized_intent(
+    // Ordinary v1 compatibility only. Production new upgrades enter the
+    // dedicated WAL preparation path. Never release the outer guard to
+    // create or reload a data receipt, or reacquire data after program work.
+    let (outer_guard, current) = lock_current(intent, install_store)?;
+    let begin = intent.action() == InstallerAction::BeginUpgrade;
+    let outer = if begin {
+        let previous = current
+            .as_ref()
+            .ok_or(InstallerExecutionError::InvalidIntent)?;
+        let planned = plan_operation(
             intent,
             install_store,
-            programs,
+            Some(previous),
+            programs.target_product(),
             preflight,
             operation_ids,
-            &mut NoUpgradeExecution,
         )?;
-        let outer = install_store
-            .load()
-            .map_err(|error| InstallerExecutionError::InstallFilesystem(error.code()))?
-            .ok_or(InstallerExecutionError::InvalidState)?;
-        bootstrap_upgrade_receipt(&outer, data_root, expected_owner_id)
-            .map_err(|error| InstallerExecutionError::UpgradeBootstrap(error.code()))?;
-        return Ok(summary);
+        install_store
+            .verify_current(&outer_guard, previous)
+            .map_err(|e| InstallerExecutionError::InstallFilesystem(e.code()))?;
+        planned
+    } else {
+        let receipt = resume_existing(intent, current)?;
+        if receipt.target_product() != Some(programs.target_product())
+            || radishlex_macos_product_install::PreSwitchRecoveryEvidence::load(data_root, &receipt)
+                .map_err(InstallerExecutionError::RecoveryEvidence)?
+                .is_some()
+        {
+            return Err(InstallerExecutionError::InvalidIntent);
+        }
+        receipt
+    };
+    let boot_error = |e: UpgradeBootstrapError| InstallerExecutionError::UpgradeBootstrap(e.code());
+    let (store, inner_guard) =
+        bootstrap::lock_data(install_store, &outer_guard, &outer).map_err(boot_error)?;
+    if begin {
+        if store
+            .load_guarded(&inner_guard)
+            .map_err(|e| InstallerExecutionError::UpgradeFilesystem(e.code()))?
+            .is_some()
+        {
+            return Err(InstallerExecutionError::InvalidState);
+        }
+        install_store
+            .persist(&outer_guard, &outer)
+            .map_err(|e| InstallerExecutionError::InstallFilesystem(e.code()))?;
     }
-    let outer = install_store
-        .load()
-        .map_err(|error| InstallerExecutionError::InstallFilesystem(error.code()))?
-        .ok_or(InstallerExecutionError::InvalidState)?;
-    let bootstrapped = bootstrap_upgrade_receipt(&outer, data_root, expected_owner_id)
-        .map_err(|error| InstallerExecutionError::UpgradeBootstrap(error.code()))?;
-    let (upgrade_store, mut upgrade_receipt) = bootstrapped.into_parts();
-    let mut bound = BoundUpgradeExecution::new(&upgrade_store, &mut upgrade_receipt, upgrade_port);
-    execute_authorized_intent(
-        intent,
+    let mut inner =
+        bootstrap::bootstrap_guarded(install_store, &outer_guard, &outer, &store, &inner_guard)
+            .map_err(boot_error)?;
+    if begin {
+        return summary(&outer);
+    }
+    if recovery::is_pre_switch_abort(&inner) {
+        return Err(InstallerExecutionError::InvalidIntent);
+    }
+    let mut bound = BoundUpgradeExecution::new(&store, &mut inner, upgrade_port);
+    resume_locked(
         install_store,
+        &outer_guard,
+        outer,
         programs,
         preflight,
-        operation_ids,
         &mut bound,
+        Some((&store, &inner_guard)),
     )
+}
+
+fn lock_current(
+    intent: AuthorizedInstallerIntent,
+    install_store: &InstallReceiptStore,
+) -> Result<(InstallProcessGuard, Option<InstallReceipt>), InstallerExecutionError> {
+    if intent.action() == InstallerAction::Refresh || !intent.requires_platform_preflight() {
+        return Err(InstallerExecutionError::InvalidIntent);
+    }
+    let guard = install_store
+        .acquire_guard()
+        .map_err(|error| InstallerExecutionError::InstallFilesystem(error.code()))?;
+    maintenance_inspection::require_no_maintenance(install_store)?;
+    let current = install_store
+        .load_guarded(&guard)
+        .map_err(|error| InstallerExecutionError::InstallFilesystem(error.code()))?;
+    Ok((guard, current))
 }
 
 pub fn execute_authorized_intent<P, F, I, U>(
@@ -553,60 +591,99 @@ where
     U: InstallerUpgradeExecution<P>,
 {
     reject_dedicated_action(intent.action())?;
-    if intent.action() == InstallerAction::Refresh || !intent.requires_platform_preflight() {
-        return Err(InstallerExecutionError::InvalidIntent);
+    // Without an inner store the generic entry cannot prove dual exclusion.
+    if intent.operation_kind() == Some(InstallOperationKind::Upgrade) {
+        return Err(InstallerExecutionError::UpgradeContextRequired);
     }
-    let guard = install_store
-        .acquire_guard()
-        .map_err(|error| InstallerExecutionError::InstallFilesystem(error.code()))?;
-    maintenance_inspection::require_no_maintenance(install_store)?;
-    let current = install_store
-        .load_guarded(&guard)
-        .map_err(|error| InstallerExecutionError::InstallFilesystem(error.code()))?;
-
+    let (guard, current) = lock_current(intent, install_store)?;
     if begins_new_operation(intent.action()) {
-        let receipt = begin_operation(
+        let receipt = plan_operation(
             intent,
             install_store,
-            &guard,
             current.as_ref(),
             programs.target_product(),
             preflight,
             operation_ids,
         )?;
+        install_store
+            .persist(&guard, &receipt)
+            .map_err(|e| InstallerExecutionError::InstallFilesystem(e.code()))?;
         return summary(&receipt);
     }
+    let receipt = resume_existing(intent, current)?;
+    resume_locked(
+        install_store,
+        &guard,
+        receipt,
+        programs,
+        preflight,
+        upgrade,
+        None,
+    )
+}
 
-    let mut receipt = resume_existing(intent, current)?;
+type LockedData<'a> = (&'a UpgradeReceiptStore, &'a UpgradeProcessGuard);
+
+fn verify_data_binding(
+    data: Option<LockedData<'_>>,
+    outer: &InstallReceipt,
+) -> Result<(), InstallerExecutionError> {
+    if let Some((store, guard)) = data {
+        let inner = store
+            .load_guarded(guard)
+            .map_err(|e| InstallerExecutionError::UpgradeFilesystem(e.code()))?
+            .ok_or(InstallerExecutionError::InvalidState)?;
+        bootstrap::verify_existing_upgrade_binding(outer, &inner, store)
+            .map_err(|e| InstallerExecutionError::UpgradeBootstrap(e.code()))?;
+    }
+    Ok(())
+}
+
+fn resume_locked<P, F, U>(
+    install_store: &InstallReceiptStore,
+    guard: &InstallProcessGuard,
+    mut receipt: InstallReceipt,
+    programs: &mut P,
+    preflight: &mut F,
+    upgrade: &mut U,
+    data: Option<LockedData<'_>>,
+) -> Result<InstallerExecutionSummary, InstallerExecutionError>
+where
+    P: InstallerProgramPort,
+    F: InstallerPreflightPort,
+    U: InstallerUpgradeExecution<P>,
+{
     if receipt.state() == InstallState::Prepared {
         let evidence = preflight.inspect_preflight(programs.target_product())?;
         if evidence.available_bytes() == 0 {
             return Err(InstallerExecutionError::PreflightNotProven);
         }
+        verify_data_binding(data, &receipt)?;
         receipt
             .advance(InstallState::Quiesced)
             .map_err(|_| InstallerExecutionError::InvalidState)?;
         install_store
-            .persist(&guard, &receipt)
+            .persist(guard, &receipt)
             .map_err(|error| InstallerExecutionError::InstallFilesystem(error.code()))?;
     }
 
     let evidence = preflight.inspect_preflight(programs.target_product())?;
+    verify_data_binding(data, &receipt)?;
     drive_operation(
         install_store,
-        &guard,
+        guard,
         &mut receipt,
         evidence.available_bytes(),
         programs,
         upgrade,
+        data,
     )?;
     summary(&receipt)
 }
 
-fn begin_operation<F, I>(
+fn plan_operation<F, I>(
     intent: AuthorizedInstallerIntent,
     install_store: &InstallReceiptStore,
-    guard: &InstallProcessGuard,
     current: Option<&InstallReceipt>,
     target_product: &ProductArtifactIdentity,
     preflight: &mut F,
@@ -638,7 +715,7 @@ where
     }
     preflight.inspect_preflight(target_product)?;
     let operation_id = operation_ids.next_operation_id()?;
-    let receipt = InstallReceipt::new(
+    InstallReceipt::new(
         operation_id,
         previous.map(|receipt| receipt.operation_id().to_owned()),
         operation_kind,
@@ -646,11 +723,7 @@ where
         source,
         target,
     )
-    .map_err(|_| InstallerExecutionError::InvalidState)?;
-    install_store
-        .persist(guard, &receipt)
-        .map_err(|error| InstallerExecutionError::InstallFilesystem(error.code()))?;
-    Ok(receipt)
+    .map_err(|_| InstallerExecutionError::InvalidState)
 }
 
 fn resume_existing(
@@ -681,6 +754,7 @@ fn drive_operation<P, U>(
     available_bytes: u64,
     programs: &mut P,
     upgrade: &mut U,
+    data: Option<LockedData<'_>>,
 ) -> Result<(), InstallerExecutionError>
 where
     P: InstallerProgramPort,
@@ -695,6 +769,7 @@ where
         receipt,
     )?;
     loop {
+        verify_data_binding(data, receipt)?;
         match receipt.state() {
             InstallState::Quiesced => {
                 for store in [&manager, &input_method] {
@@ -737,6 +812,9 @@ where
                 upgrade.resume_upgrade(InstallerUpgradeContext {
                     install_store,
                     install_guard: guard,
+                    upgrade_guard: data
+                        .ok_or(InstallerExecutionError::UpgradeContextRequired)?
+                        .1,
                     install_receipt: receipt,
                     manager: &manager,
                     input_method: &input_method,

@@ -4,10 +4,13 @@ use std::io::ErrorKind;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
-use radishlex_ime_product_install::{InstallOperationKind, InstallReceipt};
+use radishlex_ime_product_install::{
+    InstallOperationKind, InstallProcessGuard, InstallReceipt, InstallReceiptStore, InstallState,
+    VerifiedInstallRoot,
+};
 use radishlex_ime_product_upgrade::{
     ProductRelease, UpgradeArtifactIdentity, UpgradeArtifactSlot, UpgradeFilesystemErrorCode,
-    UpgradeReceipt, UpgradeReceiptStore, VerifiedDataRoot,
+    UpgradeProcessGuard, UpgradeReceipt, UpgradeReceiptStore, VerifiedDataRoot,
 };
 use radishlex_ime_userdb::{UserDb, UserDbSchemaCompatibility};
 
@@ -87,53 +90,112 @@ pub fn bootstrap_upgrade_receipt(
     data_root: impl AsRef<Path>,
     expected_owner_id: u32,
 ) -> Result<BootstrappedUpgradeReceipt, UpgradeBootstrapError> {
-    if install_receipt.operation_kind() != InstallOperationKind::Upgrade
-        || install_receipt.state().is_terminal()
+    let changed = || error(UpgradeBootstrapErrorCode::ReceiptBindingChanged);
+    let root = VerifiedInstallRoot::verify(data_root, expected_owner_id)
+        .map_err(|_| error(UpgradeBootstrapErrorCode::DataRootIdentityChanged))?;
+    if root.identity() != install_receipt.root_identity() {
+        return Err(error(UpgradeBootstrapErrorCode::DataRootIdentityChanged));
+    }
+    let outer = InstallReceiptStore::open_existing(root).map_err(|_| changed())?;
+    let guard = outer.acquire_guard().map_err(|_| changed())?;
+    outer
+        .verify_current(&guard, install_receipt)
+        .map_err(|_| changed())?;
+    super::maintenance_inspection::require_no_maintenance(&outer).map_err(|_| changed())?;
+    if radishlex_macos_product_install::PreSwitchRecoveryEvidence::load(
+        outer.data_root_path(),
+        install_receipt,
+    )
+    .map_err(|_| changed())?
+    .is_some()
+    {
+        return Err(changed());
+    }
+    let (store, inner) = lock_data(&outer, &guard, install_receipt)?;
+    let receipt = bootstrap_guarded(&outer, &guard, install_receipt, &store, &inner)?;
+    Ok(BootstrappedUpgradeReceipt { store, receipt })
+}
+
+/// Verify the actual outer root before opening even an empty state directory.
+/// Only a prepared operation can still be missing its initial data receipt.
+pub(super) fn lock_data(
+    outer: &InstallReceiptStore,
+    guard: &InstallProcessGuard,
+    receipt: &InstallReceipt,
+) -> Result<(UpgradeReceiptStore, UpgradeProcessGuard), UpgradeBootstrapError> {
+    if receipt.operation_kind() != InstallOperationKind::Upgrade
+        || receipt.state().is_terminal()
+        || receipt.root_identity() != outer.root_identity()
     {
         return Err(error(UpgradeBootstrapErrorCode::InvalidInstallReceipt));
     }
-    let source_product = install_receipt
-        .source_product()
-        .ok_or_else(|| error(UpgradeBootstrapErrorCode::InvalidInstallReceipt))?;
-    let target_product = install_receipt
-        .target_product()
-        .ok_or_else(|| error(UpgradeBootstrapErrorCode::InvalidInstallReceipt))?;
-    let verified_root =
-        VerifiedDataRoot::verify(data_root.as_ref(), expected_owner_id).map_err(map_filesystem)?;
-    let store = UpgradeReceiptStore::open(verified_root).map_err(map_filesystem)?;
-    verify_outer_root_binding(install_receipt, store.data_root_identity())?;
+    outer
+        .verify_guard(guard)
+        .map_err(|_| error(UpgradeBootstrapErrorCode::ReceiptBindingChanged))?;
+    let root = VerifiedDataRoot::verify(outer.data_root_path(), outer.root_identity().owner_id())
+        .map_err(map_filesystem)?;
+    verify_outer_root_binding(receipt, root.identity())?;
+    let store = if receipt.state() == InstallState::Prepared {
+        UpgradeReceiptStore::open(root)
+    } else {
+        UpgradeReceiptStore::open_existing(root)
+    }
+    .map_err(map_filesystem)?;
+    verify_outer_root_binding(receipt, store.data_root_identity())?;
+    let inner = store.acquire_guard().map_err(map_filesystem)?;
+    Ok((store, inner))
+}
 
-    let source_release = upgrade_release(source_product.release())?;
-    let target_release = upgrade_release(target_product.release())?;
-    let guard = store.acquire_guard().map_err(map_filesystem)?;
-    let receipt = match store.load_guarded(&guard).map_err(map_filesystem)? {
-        Some(current)
-            if persisted_receipt_binding_matches(
-                &current,
-                install_receipt,
-                store.data_root_identity(),
-                &source_release,
-                &target_release,
-            ) =>
-        {
+pub(super) fn bootstrap_guarded(
+    outer: &InstallReceiptStore,
+    outer_guard: &InstallProcessGuard,
+    install_receipt: &InstallReceipt,
+    store: &UpgradeReceiptStore,
+    guard: &UpgradeProcessGuard,
+) -> Result<UpgradeReceipt, UpgradeBootstrapError> {
+    let verify_outer = || {
+        outer
+            .verify_current(outer_guard, install_receipt)
+            .map_err(|_| error(UpgradeBootstrapErrorCode::ReceiptBindingChanged))
+    };
+    verify_outer()?;
+    verify_outer_root_binding(install_receipt, store.data_root_identity())?;
+    let receipt = match store.load_guarded(guard).map_err(map_filesystem)? {
+        Some(current) => {
+            verify_existing_upgrade_binding(install_receipt, &current, store)?;
             current
         }
-        Some(_) => return Err(error(UpgradeBootstrapErrorCode::ReceiptBindingChanged)),
-        None => {
+        None if install_receipt.state() == InstallState::Prepared => {
+            let invalid = || error(UpgradeBootstrapErrorCode::InvalidInstallReceipt);
             let expected = new_upgrade_receipt(
                 install_receipt,
-                data_root.as_ref(),
-                expected_owner_id,
-                &store,
-                source_release,
-                target_release,
+                outer.data_root_path(),
+                outer.root_identity().owner_id(),
+                store,
+                upgrade_release(
+                    install_receipt
+                        .source_product()
+                        .ok_or_else(invalid)?
+                        .release(),
+                )?,
+                upgrade_release(
+                    install_receipt
+                        .target_product()
+                        .ok_or_else(invalid)?
+                        .release(),
+                )?,
             )?;
-            store.persist(&guard, &expected).map_err(map_filesystem)?;
+            verify_outer()?;
+            store.persist(guard, &expected).map_err(map_filesystem)?;
             expected
         }
+        None => return Err(error(UpgradeBootstrapErrorCode::ReceiptBindingChanged)),
     };
-    drop(guard);
-    Ok(BootstrappedUpgradeReceipt { store, receipt })
+    verify_outer()?;
+    store
+        .verify_current(guard, &receipt)
+        .map_err(map_filesystem)?;
+    Ok(receipt)
 }
 
 fn new_upgrade_receipt(
