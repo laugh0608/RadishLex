@@ -6,8 +6,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use radishlex_ime_product_install::{
     record_program_source, record_staged_program, InstallFinalizationValidationStage,
-    ProductRelease, ProgramBundleIdentity, VerifiedInstallRoot, VerifiedProgramTarget,
-    INSTALL_PRODUCT_ID,
+    ProductRelease, ProgramBundleIdentity, VerifiedProgramTarget, INSTALL_PRODUCT_ID,
 };
 use radishlex_ime_product_upgrade::{
     ProductRelease as UpgradeProductRelease, UpgradeArtifactSlot, UpgradeCandidateValidationReport,
@@ -34,6 +33,7 @@ struct Fixture {
     data_root: PathBuf,
     owner_id: u32,
     store: InstallReceiptStore,
+    initial: radishlex_macos_installer_driver::InstallerViewSnapshot,
     programs: TestPrograms,
     preflight: TestPreflight,
     operation_ids: TestOperationIds,
@@ -52,20 +52,24 @@ impl Fixture {
         let manager_parent = root.join("Applications");
         let input_method_parent = root.join("Library/Input Methods");
         create_directory(&root, 0o700);
-        create_directory(&data_root, 0o700);
+        let owner_id = fs::metadata(&root).expect("owner metadata").uid();
+        let initial = inspect_installer_view(
+            &data_root,
+            owner_id,
+            InstallerProductSituation::NotInstalled,
+        );
+        create_directory(data_root.parent().unwrap(), 0o700);
         create_directory(&manager_parent, 0o755);
         create_directory(&input_method_parent, 0o755);
-        let owner_id = fs::metadata(&root).expect("owner metadata").uid();
-        let store = InstallReceiptStore::open(
-            VerifiedInstallRoot::verify(&data_root, owner_id).expect("verified install root"),
-        )
-        .expect("install receipt store");
+        let store = InstallReceiptStore::create_for_first_install(&data_root, owner_id)
+            .expect("install receipt store");
 
         Self {
             root,
             data_root,
             owner_id,
             store,
+            initial,
             programs: TestPrograms {
                 target_product,
                 manager_parent,
@@ -87,7 +91,13 @@ impl Fixture {
         situation: InstallerProductSituation,
         action: InstallerAction,
     ) -> AuthorizedInstallerIntent {
-        let snapshot = inspect_installer_view(&self.data_root, self.owner_id, situation);
+        let snapshot = if action == InstallerAction::BeginFirstInstall
+            && self.store.load().unwrap().is_none()
+        {
+            self.initial
+        } else {
+            inspect_installer_view(&self.data_root, self.owner_id, situation)
+        };
         authorize_installer_action(
             snapshot,
             action,
@@ -235,6 +245,32 @@ impl TestPrograms {
 }
 
 impl InstallerProgramPort for TestPrograms {
+    fn verify_first_install_material(
+        &self,
+        _: &InstallReceiptStore,
+        current: Option<&InstallReceipt>,
+        planned: Option<&InstallReceipt>,
+    ) -> Result<(), InstallerExecutionError> {
+        for component in [ProgramComponent::Manager, ProgramComponent::InputMethod] {
+            let target = self.target_path(component);
+            if (!current.is_some_and(|r| {
+                r.state() == InstallState::ManagerCommitted
+                    || r.state() == InstallState::ProgramsCommitted
+            }) && target.exists())
+                || planned.is_some_and(|next| {
+                    target
+                        .parent()
+                        .unwrap()
+                        .join(format!(".radishlex-install-{}", next.operation_id()))
+                        .exists()
+                })
+            {
+                return Err(InstallerExecutionError::InvalidState);
+            }
+        }
+        Ok(())
+    }
+
     fn verify_recovery_material(
         &mut self,
         manager: &ProgramSwitchStore,

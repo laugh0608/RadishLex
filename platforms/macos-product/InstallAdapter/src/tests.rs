@@ -34,6 +34,19 @@ struct Fixture {
 
 impl Fixture {
     fn new(version: &str, build: &str, marker: &str) -> Self {
+        let fixture = Self::without_data_root(version, build, marker);
+        create_directory(&fixture.data_root(), 0o700);
+        fixture
+    }
+
+    fn first_install() -> (Self, InstallReceiptStore) {
+        let f = Self::without_data_root("0.1.0", "35", "target");
+        let store =
+            InstallReceiptStore::create_for_first_install(f.data_root(), f.owner_id).unwrap();
+        (f, store)
+    }
+
+    fn without_data_root(version: &str, build: &str, marker: &str) -> Self {
         let container = fs::canonicalize(std::env::temp_dir())
             .expect("temp directory")
             .join(format!(
@@ -156,17 +169,12 @@ impl BundleCopier for FakeBundleCopier {
 
 #[test]
 fn first_install_binds_payload_staging_and_installed_targets() {
-    let fixture = Fixture::new("0.1.0", "35", "target");
+    let (fixture, receipt_store) = Fixture::first_install();
     let signature = Arc::new(SignatureState::default());
     let copy = Arc::new(CopyState::default());
     let mut adapter = fixture
         .adapter(signature, copy.clone())
         .expect("install adapter");
-    let receipt_store = InstallReceiptStore::open(
-        VerifiedInstallRoot::verify(fixture.data_root(), fixture.owner_id)
-            .expect("verified data root"),
-    )
-    .expect("receipt store");
     let guard = receipt_store.acquire_guard().expect("guard");
     let foreign_data_root = fixture.container.join("foreign-data-root");
     create_directory(&foreign_data_root, 0o700);
@@ -258,17 +266,12 @@ fn first_install_binds_payload_staging_and_installed_targets() {
 
 #[test]
 fn valid_staging_without_receipt_evidence_is_revalidated_without_copying_again() {
-    let fixture = Fixture::new("0.1.0", "35", "target");
+    let (fixture, receipt_store) = Fixture::first_install();
     let signature = Arc::new(SignatureState::default());
     let copy = Arc::new(CopyState::default());
     let adapter = fixture
         .adapter(signature, copy.clone())
         .expect("install adapter");
-    let receipt_store = InstallReceiptStore::open(
-        VerifiedInstallRoot::verify(fixture.data_root(), fixture.owner_id)
-            .expect("verified data root"),
-    )
-    .expect("receipt store");
     let guard = receipt_store.acquire_guard().expect("guard");
     let mut receipt = first_install_receipt(&adapter, &receipt_store);
     receipt_store
@@ -728,16 +731,11 @@ fn signature_rejection_and_identity_drift_never_reach_receipt_evidence() {
 
 #[test]
 fn partial_or_replaced_staging_is_preserved_and_not_overwritten() {
-    let fixture = Fixture::new("0.1.0", "35", "target");
+    let (fixture, receipt_store) = Fixture::first_install();
     let signature = Arc::new(SignatureState::default());
     let copy = Arc::new(CopyState::default());
     copy.fail_after_root.store(true, Ordering::SeqCst);
     let adapter = fixture.adapter(signature, copy.clone()).expect("adapter");
-    let receipt_store = InstallReceiptStore::open(
-        VerifiedInstallRoot::verify(fixture.data_root(), fixture.owner_id)
-            .expect("verified data root"),
-    )
-    .expect("receipt store");
     let guard = receipt_store.acquire_guard().expect("guard");
     let mut receipt = first_install_receipt(&adapter, &receipt_store);
     receipt_store
@@ -770,18 +768,13 @@ fn partial_or_replaced_staging_is_preserved_and_not_overwritten() {
 
 #[test]
 fn staged_quarantine_rejection_preserves_verified_staging_for_retry() {
-    let fixture = Fixture::new("0.1.0", "35", "target");
+    let (fixture, receipt_store) = Fixture::first_install();
     let signature = Arc::new(SignatureState::default());
     let copy = Arc::new(CopyState::default());
     copy.reject_staged_metadata.store(true, Ordering::SeqCst);
     let adapter = fixture
         .adapter(signature, copy.clone())
         .expect("install adapter");
-    let receipt_store = InstallReceiptStore::open(
-        VerifiedInstallRoot::verify(fixture.data_root(), fixture.owner_id)
-            .expect("verified data root"),
-    )
-    .expect("receipt store");
     let guard = receipt_store.acquire_guard().expect("guard");
     let mut receipt = first_install_receipt(&adapter, &receipt_store);
     receipt_store
@@ -937,6 +930,29 @@ fn home_alias_permissions_and_bundle_hardlinks_are_rejected() {
 }
 
 #[test]
+fn first_install_refuses_prior_roots_and_program_transactions() {
+    let fixture = Fixture::new("0.1.0", "35", "target");
+    let home = &fixture.home;
+    let available = || {
+        MacOsProductInstallAdapter::first_install_targets_are_absent(home, fixture.owner_id)
+            == Ok(true)
+    };
+    let accepted_existing_root = available();
+    fs::rename(fixture.data_root(), fixture.container.join("retained")).unwrap();
+    assert!(available());
+    let mut accepted = vec![accepted_existing_root];
+    for (index, parent) in [MANAGER_PARENT, INPUT_METHOD_PARENT].iter().enumerate() {
+        let pending = home
+            .join(parent)
+            .join(".radishlex-install-aabbccddeeff00112233445566778899");
+        create_directory(&pending, 0o700);
+        accepted.push(available());
+        fs::rename(pending, fixture.container.join(format!("saved-{index}"))).unwrap();
+    }
+    assert_eq!(accepted, [false; 3]);
+}
+
+#[test]
 fn first_install_layout_provisioning_creates_only_absent_fixed_directories() {
     let container = fs::canonicalize(std::env::temp_dir())
         .expect("temp directory")
@@ -956,7 +972,8 @@ fn first_install_layout_provisioning_creates_only_absent_fixed_directories() {
         MacOsProductInstallAdapter::first_install_targets_are_absent(&home, owner_id)
             .expect("read-only target inspection")
     );
-    prepare_user_layout(&home, owner_id).expect("prepare fixed layout");
+    let store = prepare_user_layout(&home, owner_id).expect("prepare fixed layout");
+    store.verify_first_publication().unwrap();
     for path in [
         home.join("Applications"),
         home.join("Library/Input Methods"),
@@ -969,16 +986,17 @@ fn first_install_layout_provisioning_creates_only_absent_fixed_directories() {
 
     let existing = fs::metadata(home.join(DATA_ROOT)).unwrap().ino();
     assert_eq!(
-        prepare_user_layout(&home, owner_id).unwrap_err().code(),
+        prepare_user_layout(&home, owner_id).err().unwrap().code(),
         MacOsInstallAdapterErrorCode::UnsafeTarget
     );
     assert_eq!(fs::metadata(home.join(DATA_ROOT)).unwrap().ino(), existing);
-    assert!(fs::read_dir(home.join(DATA_ROOT)).unwrap().next().is_none());
+    store.verify_first_publication().unwrap();
     fs::set_permissions(home.join(DATA_ROOT), fs::Permissions::from_mode(0o755))
         .expect("make existing root unsafe");
     assert_eq!(
         prepare_user_layout(&home, owner_id)
-            .expect_err("existing data root must not be chmodded")
+            .err()
+            .expect("existing data root must not be chmodded")
             .code(),
         MacOsInstallAdapterErrorCode::UnsafeTarget
     );
@@ -1014,7 +1032,6 @@ fn create_user_layout(home: &Path) {
     create_directory(&home.join("Library"), 0o700);
     create_directory(&home.join("Library/Input Methods"), 0o700);
     create_directory(&home.join("Library/Application Support"), 0o700);
-    create_directory(&home.join("Library/Application Support/RadishLex"), 0o700);
 }
 
 fn build_payload(root: &Path, version: &str, build: &str, marker: &str) {

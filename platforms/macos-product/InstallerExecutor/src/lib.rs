@@ -28,6 +28,7 @@ mod bootstrap;
 mod cancellation_authorization;
 mod cancellation_execution;
 mod cancellation_observation;
+mod first_install;
 mod maintenance_inspection;
 mod preparation_continuation;
 mod prepared_execution;
@@ -141,6 +142,13 @@ impl InstallerOperationIdSource for SystemInstallerOperationIdSource {
 pub trait InstallerProgramPort: InstallFinalizationPort + InstallProgramValidationPort {
     fn target_product(&self) -> &ProductArtifactIdentity;
 
+    fn verify_first_install_material(
+        &self,
+        store: &InstallReceiptStore,
+        current: Option<&InstallReceipt>,
+        planned: Option<&InstallReceipt>,
+    ) -> Result<(), InstallerExecutionError>;
+
     fn verify_recovery_material(
         &mut self,
         _manager: &ProgramSwitchStore,
@@ -176,6 +184,16 @@ pub trait InstallerProgramPort: InstallFinalizationPort + InstallProgramValidati
 }
 
 impl InstallerProgramPort for MacOsProductInstallAdapter {
+    fn verify_first_install_material(
+        &self,
+        store: &InstallReceiptStore,
+        current: Option<&InstallReceipt>,
+        planned: Option<&InstallReceipt>,
+    ) -> Result<(), InstallerExecutionError> {
+        self.verify_first_install_material(store, current, planned)
+            .map_err(|e| InstallerExecutionError::InstallAdapter(e.code()))
+    }
+
     fn target_product(&self) -> &ProductArtifactIdentity {
         self.target_product()
     }
@@ -571,9 +589,14 @@ fn lock_current(
         .map_err(|error| InstallerExecutionError::InstallFilesystem(error.code()))?;
     maintenance_inspection::require_no_maintenance(install_store)?;
     let current = install_store
-        .load_guarded(&guard)
+        .load_guarded_with_binding(&guard)
         .map_err(|error| InstallerExecutionError::InstallFilesystem(error.code()))?;
-    Ok((guard, current))
+    if intent.operation_kind() == Some(InstallOperationKind::FirstInstall)
+        && current.as_ref().map(|(_, binding)| *binding) != intent.first_install_binding()
+    {
+        return Err(InstallerExecutionError::InvalidIntent);
+    }
+    Ok((guard, current.map(|(receipt, _)| receipt)))
 }
 
 pub fn execute_authorized_intent<P, F, I, U>(
@@ -597,14 +620,26 @@ where
     }
     let (guard, current) = lock_current(intent, install_store)?;
     if begins_new_operation(intent.action()) {
-        let receipt = plan_operation(
-            intent,
-            install_store,
-            current.as_ref(),
-            programs.target_product(),
-            preflight,
-            operation_ids,
-        )?;
+        let receipt = if intent.operation_kind() == Some(InstallOperationKind::FirstInstall) {
+            first_install::plan(
+                intent,
+                install_store,
+                &guard,
+                current.as_ref(),
+                programs,
+                preflight,
+                operation_ids,
+            )?
+        } else {
+            plan_operation(
+                intent,
+                install_store,
+                current.as_ref(),
+                programs.target_product(),
+                preflight,
+                operation_ids,
+            )?
+        };
         install_store
             .persist(&guard, &receipt)
             .map_err(|e| InstallerExecutionError::InstallFilesystem(e.code()))?;
@@ -654,7 +689,8 @@ where
     U: InstallerUpgradeExecution<P>,
 {
     if receipt.state() == InstallState::Prepared {
-        let evidence = preflight.inspect_preflight(programs.target_product())?;
+        let evidence =
+            first_install::inspect_preflight(install_store, guard, &receipt, programs, preflight)?;
         if evidence.available_bytes() == 0 {
             return Err(InstallerExecutionError::PreflightNotProven);
         }
@@ -667,7 +703,8 @@ where
             .map_err(|error| InstallerExecutionError::InstallFilesystem(error.code()))?;
     }
 
-    let evidence = preflight.inspect_preflight(programs.target_product())?;
+    let evidence =
+        first_install::inspect_preflight(install_store, guard, &receipt, programs, preflight)?;
     verify_data_binding(data, &receipt)?;
     drive_operation(
         install_store,
@@ -895,10 +932,6 @@ fn action_for_new_operation(
     matches!(
         (kind, action, source_absent),
         (
-            InstallOperationKind::FirstInstall,
-            InstallerAction::BeginFirstInstall | InstallerAction::RetryOperation,
-            true
-        ) | (
             InstallOperationKind::Upgrade,
             InstallerAction::BeginUpgrade | InstallerAction::RetryOperation,
             false

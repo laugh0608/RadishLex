@@ -7,7 +7,7 @@ use radishlex_ime_product_install::{
     InstallFinalizationPort, InstallFinalizationValidationStage, InstallProcessGuard,
     InstallProgramValidationPort, InstallReceipt, InstallState, ProductArtifactIdentity,
     ProductRelease, ProgramBundleIdentity, ProgramComponent, ProgramSwitchStore,
-    VerifiedInstallRoot, INSTALL_PRODUCT_ID,
+    INSTALL_PRODUCT_ID,
 };
 use radishlex_ime_product_upgrade::{
     ProductRelease as UpgradeProductRelease, UpgradeCandidateValidationReport,
@@ -25,9 +25,19 @@ struct TestFixture {
     data_root: PathBuf,
     owner_id: u32,
     store: InstallReceiptStore,
+    initial: InstallerViewSnapshot,
     programs: PrepareOnlyPrograms,
     preflight: PassingPreflight,
     operation_ids: OneOperationId,
+}
+
+fn confirmed() -> InstallerUserAuthorization {
+    InstallerUserAuthorization {
+        explicit_action_confirmed: true,
+        data_retention_acknowledged: true,
+        neutral_input_source_selected: true,
+        manager_closed: true,
+    }
 }
 
 impl TestFixture {
@@ -40,17 +50,22 @@ impl TestFixture {
                 TEMP_SEQUENCE.fetch_add(1, Ordering::Relaxed)
             ));
         let data_root = root.join("Library/Application Support/RadishLex");
-        create_directory(&data_root, 0o700);
-        let owner_id = fs::metadata(&data_root).expect("root metadata").uid();
-        let store = InstallReceiptStore::open(
-            VerifiedInstallRoot::verify(&data_root, owner_id).expect("verified install root"),
-        )
-        .expect("install store");
+        create_directory(&root, 0o700);
+        let owner_id = fs::metadata(&root).expect("root metadata").uid();
+        let initial = inspect_installer_view(
+            &data_root,
+            owner_id,
+            InstallerProductSituation::NotInstalled,
+        );
+        create_directory(data_root.parent().unwrap(), 0o700);
+        let store = InstallReceiptStore::create_for_first_install(&data_root, owner_id)
+            .expect("install store");
         Self {
             root,
             data_root,
             owner_id,
             store,
+            initial,
             programs: PrepareOnlyPrograms {
                 target_product: product(),
             },
@@ -63,17 +78,26 @@ impl TestFixture {
         &mut self,
         action: InstallerAction,
     ) -> Result<InstallerBridgeDispatch, InstallerBridgeError> {
+        let authorization = confirmed();
+        let view = if action == InstallerAction::BeginFirstInstall
+            && self.store.load().unwrap().is_none()
+        {
+            self.initial
+        } else {
+            inspect_installer_view(
+                &self.data_root,
+                self.owner_id,
+                InstallerProductSituation::NotInstalled,
+            )
+        };
+        let previous = authorize_installer_action(view, action, authorization)
+            .map_err(InstallerBridgeError::Authorization)?;
         dispatch_installer_action(
             &self.data_root,
             self.owner_id,
             InstallerProductSituation::NotInstalled,
-            action,
-            InstallerUserAuthorization {
-                explicit_action_confirmed: true,
-                data_retention_acknowledged: true,
-                neutral_input_source_selected: true,
-                manager_closed: true,
-            },
+            previous,
+            authorization,
             &self.store,
             &mut self.programs,
             &mut self.preflight,
@@ -94,6 +118,20 @@ struct PrepareOnlyPrograms {
 }
 
 impl InstallerProgramPort for PrepareOnlyPrograms {
+    fn verify_first_install_material(
+        &self,
+        store: &InstallReceiptStore,
+        current: Option<&InstallReceipt>,
+        _: Option<&InstallReceipt>,
+    ) -> Result<(), InstallerExecutionError> {
+        if current.is_some_and(|r| r.state() != InstallState::Prepared) {
+            return Err(InstallerExecutionError::InvalidState);
+        }
+        store
+            .verify_install_only_root()
+            .map_err(|e| InstallerExecutionError::InstallFilesystem(e.code()))
+    }
+
     fn target_product(&self) -> &ProductArtifactIdentity {
         &self.target_product
     }
@@ -279,7 +317,16 @@ fn failed_dispatch_with_valid_receipt_is_visible_without_changing_progress() {
         &fixture.data_root,
         fixture.owner_id,
         InstallerProductSituation::NotInstalled,
-        InstallerAction::ConfirmQuiescence,
+        authorize_installer_action(
+            inspect_installer_view(
+                &fixture.data_root,
+                fixture.owner_id,
+                InstallerProductSituation::NotInstalled,
+            ),
+            InstallerAction::ConfirmQuiescence,
+            confirmed(),
+        )
+        .unwrap(),
         InstallerUserAuthorization {
             explicit_action_confirmed: true,
             neutral_input_source_selected: true,
@@ -715,3 +762,99 @@ fn source_preparation_actions_round_trip_without_changing_the_v1_pod() {
 
 #[path = "preparation_tests.rs"]
 mod preparation_actions;
+
+#[test]
+fn production_first_install_requires_a_missing_root_without_program_history() {
+    let fixture = TestFixture::new();
+    let contents = fixture.root.join("RadishLex Installer.app/Contents");
+    let executable = contents.join("MacOS/RadishLex Installer");
+    create_directory(executable.parent().unwrap(), 0o700);
+    create_directory(&contents.join("Resources"), 0o700);
+    fs::write(&executable, b"synthetic executable").unwrap();
+    let context =
+        InstallerBootstrapContext::discover_from(&executable, fixture.owner_id, &fixture.root)
+            .unwrap();
+    let requirements = CodeSignatureRequirements::community_ad_hoc(
+        vec![format!("cdhash H\"{}\"", hash('a'))],
+        vec![format!("cdhash H\"{}\"", hash('b'))],
+    )
+    .unwrap();
+    let inspect =
+        |status| inspect_product_situation(&context, requirements.clone(), &product(), status);
+    let status = || inspect_install_status(context.data_root(), context.owner_id());
+    let blocked = Err(InstallerStableError::ManualRecoveryRequired);
+    let state = fixture.data_root.join(".radishlex-install-v1");
+    let original = fs::metadata(&state).unwrap().ino();
+    assert_eq!(inspect(status()), blocked);
+    assert_eq!(fs::metadata(&state).unwrap().ino(), original);
+    assert!(fs::read_dir(&state).unwrap().next().is_none());
+
+    fs::rename(&state, fixture.root.join("saved-state")).unwrap();
+    assert_eq!(inspect(status()), blocked);
+    assert!(fs::read_dir(&fixture.data_root).unwrap().next().is_none());
+    let marker = fixture.data_root.join("synthetic-history");
+    fs::write(&marker, b"retained").unwrap();
+    assert_eq!(inspect(status()), blocked);
+    assert_eq!(fs::read(&marker).unwrap(), b"retained");
+    assert!(!state.exists());
+
+    fs::rename(&fixture.data_root, fixture.root.join("retained-root")).unwrap();
+    let absent = status();
+    assert_eq!(absent.decision(), InstallStatusDecision::ReadyFirstLaunch);
+    assert_eq!(inspect(absent), Ok(InstallerProductSituation::NotInstalled));
+    assert!(!fixture.data_root.exists());
+    let manager = fixture.root.join("Applications");
+    assert!(!manager.exists());
+    let transaction = manager.join(".radishlex-install-incomplete");
+    create_directory(&transaction, 0o700);
+    assert_eq!(inspect(absent), blocked);
+    assert!(transaction.is_dir());
+    fs::rename(transaction, fixture.root.join("old-transaction")).unwrap();
+    create_directory(&fixture.data_root, 0o700);
+    assert_eq!(inspect(absent), blocked);
+    assert!(fs::read_dir(&fixture.data_root).unwrap().next().is_none());
+}
+
+#[test]
+fn bridge_refuses_reauthorization_on_a_replaced_prepared_receipt() {
+    let mut fixture = TestFixture::new();
+    fixture
+        .dispatch(InstallerAction::BeginFirstInstall)
+        .unwrap();
+    let situation = InstallerProductSituation::NotInstalled;
+    let previous = authorize_installer_action(
+        inspect_installer_view(&fixture.data_root, fixture.owner_id, situation),
+        InstallerAction::ConfirmQuiescence,
+        confirmed(),
+    )
+    .unwrap();
+    let path = fixture.data_root.join(".radishlex-install-v1/receipt.json");
+    let original = fixture.root.join("retained-receipt");
+    fs::rename(&path, &original).unwrap();
+    fs::copy(&original, &path).unwrap();
+    let replacement = fs::metadata(&path).unwrap().ino();
+    let result = dispatch_installer_action(
+        &fixture.data_root,
+        fixture.owner_id,
+        situation,
+        previous,
+        confirmed(),
+        &fixture.store,
+        &mut fixture.programs,
+        &mut fixture.preflight,
+        &mut fixture.operation_ids,
+        &mut UnusedUpgradePort,
+    );
+    assert!(matches!(
+        result,
+        Err(InstallerBridgeError::Authorization(
+            InstallerAuthorizationError::ActionNotOffered
+        ))
+    ));
+    assert_eq!(fs::metadata(&path).unwrap().ino(), replacement);
+    assert_eq!(fs::read(&path).unwrap(), fs::read(&original).unwrap());
+    assert_eq!(
+        fixture.store.load().unwrap().unwrap().state(),
+        InstallState::Prepared
+    );
+}

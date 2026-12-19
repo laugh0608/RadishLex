@@ -162,7 +162,7 @@ impl MacOsProductInstallAdapter {
         Ok(())
     }
 
-    fn verify_continuation_inode(
+    pub(super) fn verify_continuation_inode(
         &self,
         path: &Path,
         evidence: Option<&radishlex_ime_product_install::InstallArtifactEvidence>,

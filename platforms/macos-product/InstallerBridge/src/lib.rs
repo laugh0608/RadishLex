@@ -6,7 +6,8 @@ use std::path::Path;
 
 use radishlex_ime_product_install::{
     inspect_install_status, InstallOperationKind, InstallReceipt, InstallReceiptStore,
-    InstallState, InstallStatusDecision, ProductArtifactIdentity, VerifiedInstallRoot,
+    InstallState, InstallStatusDecision, InstallStatusResult, ProductArtifactIdentity,
+    VerifiedInstallRoot,
 };
 use radishlex_ime_product_upgrade::{
     ProductRelease as UpgradeProductRelease, UpgradeCandidateValidationReport,
@@ -14,9 +15,9 @@ use radishlex_ime_product_upgrade::{
     UpgradeRollbackValidationEvidence,
 };
 use radishlex_macos_installer_driver::{
-    authorize_installer_action, InstallerAction, InstallerAuthorizationError,
-    InstallerManualPrompt, InstallerProductSituation, InstallerStableError,
-    InstallerUserAuthorization, InstallerViewPhase, InstallerViewSnapshot,
+    authorize_installer_action, AuthorizedInstallerIntent, InstallerAction,
+    InstallerAuthorizationError, InstallerManualPrompt, InstallerProductSituation,
+    InstallerStableError, InstallerUserAuthorization, InstallerViewPhase, InstallerViewSnapshot,
     INSTALLER_VIEW_CONTRACT_VERSION,
 };
 use radishlex_macos_installer_executor::{
@@ -58,7 +59,7 @@ pub fn dispatch_installer_action<P, F, I, U>(
     data_root: impl AsRef<Path>,
     expected_owner_id: u32,
     product_situation: InstallerProductSituation,
-    action: InstallerAction,
+    initial: AuthorizedInstallerIntent,
     authorization: InstallerUserAuthorization,
     install_store: &InstallReceiptStore,
     programs: &mut P,
@@ -73,12 +74,41 @@ where
     U: UpgradeCoordinatorPort,
 {
     let data_root = data_root.as_ref();
-    let snapshot = inspect_installer_view(data_root, expected_owner_id, product_situation);
-    let intent = authorize_installer_action(snapshot, action, authorization)
-        .map_err(InstallerBridgeError::Authorization)?;
-    if action == InstallerAction::Refresh {
-        return Ok(InstallerBridgeDispatch::Refreshed(snapshot));
-    }
+    let action = initial.action();
+    let intent = if action == InstallerAction::BeginFirstInstall
+        && initial.first_install_binding().is_none()
+    {
+        // The missing-root authorization was obtained before exclusive creation.
+        // An unreceipted root can never issue a second authorization. The
+        // executor requires the creator's pinned store under the outer guard.
+        if !authorization.explicit_action_confirmed
+            || product_situation != InstallerProductSituation::NotInstalled
+            || inspect_install_status(data_root, expected_owner_id).decision()
+                != InstallStatusDecision::ReadyNoInstallState
+        {
+            return Err(InstallerBridgeError::Authorization(
+                InstallerAuthorizationError::ActionNotOffered,
+            ));
+        }
+        initial
+    } else {
+        let snapshot = inspect_installer_view(data_root, expected_owner_id, product_situation);
+        let intent = authorize_installer_action(snapshot, action, authorization)
+            .map_err(InstallerBridgeError::Authorization)?;
+        if action == InstallerAction::Refresh {
+            return Ok(InstallerBridgeDispatch::Refreshed(snapshot));
+        }
+        if initial != intent
+            && [initial, intent]
+                .iter()
+                .any(|item| item.operation_kind() == Some(InstallOperationKind::FirstInstall))
+        {
+            return Err(InstallerBridgeError::Authorization(
+                InstallerAuthorizationError::ActionNotOffered,
+            ));
+        }
+        intent
+    };
     execute_authorized_intent_with_upgrade_bootstrap(
         intent,
         install_store,
@@ -247,7 +277,7 @@ fn production_perform(
         environment.context.data_root(),
         environment.context.owner_id(),
         environment.product_situation,
-        action,
+        intent,
         authorization,
         &store,
         &mut programs,
@@ -393,14 +423,15 @@ impl ProductionInstallerEnvironment {
                 snapshot: blocked,
             });
         }
-        let product_situation = inspect_product_situation(
-            &context,
-            requirements.clone(),
-            &target_product,
-            status.decision(),
-        )?;
+        let product_situation =
+            inspect_product_situation(&context, requirements.clone(), &target_product, status)?;
         let mut snapshot =
             inspect_installer_view(context.data_root(), context.owner_id(), product_situation);
+        if snapshot.operation_kind() == Some(InstallOperationKind::FirstInstall)
+            && inspect_install_status(context.data_root(), context.owner_id()) != status
+        {
+            return Err(InstallerStableError::RootIdentityChanged);
+        }
         // WAL preparation is the sole production upgrade entry. A missing or
         // invalid preparation prerequisite cannot expose the old bootstrap.
         if snapshot.offers(InstallerAction::BeginUpgrade)
@@ -480,57 +511,73 @@ fn inspect_product_situation(
     context: &InstallerBootstrapContext,
     requirements: CodeSignatureRequirements,
     target_product: &ProductArtifactIdentity,
-    status: InstallStatusDecision,
+    status: InstallStatusResult,
 ) -> Result<InstallerProductSituation, InstallerStableError> {
-    if matches!(
-        status,
-        InstallStatusDecision::ReadyFirstLaunch | InstallStatusDecision::ReadyNoInstallState
-    ) {
-        let absent = MacOsProductInstallAdapter::first_install_targets_are_absent(
-            context.user_home(),
-            context.owner_id(),
-        )
-        .map_err(|_| InstallerStableError::ProductIdentityUnavailable)?;
-        if status == InstallStatusDecision::ReadyNoInstallState {
-            MacOsProductInstallAdapter::load(
-                &context.payload_root(),
+    match status.decision() {
+        // Maintenance and handoff states were handled before this ordinary
+        // route. Never infer ownership of a prior empty or populated root.
+        InstallStatusDecision::ReadyNoInstallState => {
+            return Err(InstallerStableError::ManualRecoveryRequired);
+        }
+        InstallStatusDecision::ReadyFirstLaunch => {
+            let absent = MacOsProductInstallAdapter::first_install_targets_are_absent(
                 context.user_home(),
                 context.owner_id(),
-                requirements,
             )
             .map_err(|_| InstallerStableError::ProductIdentityUnavailable)?;
+            return if absent {
+                Ok(InstallerProductSituation::NotInstalled)
+            } else {
+                Err(InstallerStableError::ManualRecoveryRequired)
+            };
         }
-        return Ok(if absent {
-            InstallerProductSituation::NotInstalled
-        } else {
-            InstallerProductSituation::IdentityUnavailable
-        });
+        InstallStatusDecision::OperationInProgress
+            if status.operation_kind() != Some(InstallOperationKind::FirstInstall) =>
+        {
+            return Ok(InstallerProductSituation::IdentityUnavailable);
+        }
+        InstallStatusDecision::FailedClosed => return Err(InstallerStableError::InvalidReceipt),
+        _ => {}
     }
-    if status == InstallStatusDecision::OperationInProgress {
-        return Ok(InstallerProductSituation::IdentityUnavailable);
-    }
-    let adapter = MacOsProductInstallAdapter::load(
+    let mut adapter = MacOsProductInstallAdapter::load(
         &context.payload_root(),
         context.user_home(),
         context.owner_id(),
         requirements,
     )
     .map_err(|_| InstallerStableError::ProductIdentityUnavailable)?;
+    if adapter.target_product() != target_product {
+        return Err(InstallerStableError::ProductIdentityUnavailable);
+    }
     let store = adapter
         .open_install_store()
-        .map_err(|_| InstallerStableError::ProductIdentityUnavailable)?;
-    let receipt = store
-        .load()
-        .map_err(|_| InstallerStableError::ProductIdentityUnavailable)?;
-    let expected = receipt
-        .as_ref()
-        .and_then(|receipt| receipt.installed_product());
+        .map_err(|_| InstallerStableError::InvalidReceipt)?;
+    let receipt = if status.decision() == InstallStatusDecision::OperationInProgress {
+        store.load_for_recovery_inspection()
+    } else {
+        store.load()
+    }
+    .map_err(|_| InstallerStableError::InvalidReceipt)?
+    .ok_or(InstallerStableError::InvalidReceipt)?;
+    if Some(receipt.operation_kind()) != status.operation_kind()
+        || Some(receipt.state()) != status.receipt_state()
+    {
+        return Err(InstallerStableError::InvalidReceipt);
+    }
+    let expected = receipt.installed_product();
+    let Some(installed) = expected else {
+        adapter
+            .verify_first_install_material(&store, Some(&receipt), None)
+            .map_err(|_| InstallerStableError::ManualRecoveryRequired)?;
+        return Ok(if receipt.state().is_terminal() {
+            InstallerProductSituation::NotInstalled
+        } else {
+            InstallerProductSituation::IdentityUnavailable
+        });
+    };
     adapter
         .verify_installed_product(expected)
         .map_err(|_| InstallerStableError::ProductIdentityUnavailable)?;
-    let Some(installed) = expected else {
-        return Ok(InstallerProductSituation::NotInstalled);
-    };
     let installed_release = installed.release();
     let target_release = target_product.release();
     if installed_release == target_release {

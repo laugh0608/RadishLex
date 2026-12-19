@@ -6,7 +6,7 @@ use std::path::Path;
 
 use radishlex_ime_product_install::{
     inspect_install_status, InstallFailureCode, InstallOperationKind, InstallReceipt,
-    InstallStartupGateErrorCode, InstallState, InstallStatusDecision,
+    InstallReceiptBinding, InstallStartupGateErrorCode, InstallState, InstallStatusDecision,
 };
 
 pub const INSTALLER_VIEW_CONTRACT_VERSION: u32 = 1;
@@ -124,6 +124,13 @@ pub enum InstallerDataPolicy {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum IntentBinding {
+    None,
+    FirstInstall(InstallReceiptBinding),
+    Recovery(RecoveryIntentBinding),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct RecoveryIntentBinding {
     operation_id: [u8; 32],
     root: (u64, u64, u32, u32),
@@ -178,7 +185,7 @@ pub struct InstallerViewSnapshot {
     receipt_state: Option<InstallState>,
     failure_code: Option<InstallFailureCode>,
     progress_step: u8,
-    recovery_binding: Option<RecoveryIntentBinding>,
+    binding: IntentBinding,
     prepared_continuation: bool,
 }
 
@@ -208,7 +215,7 @@ impl InstallerViewSnapshot {
             return self;
         }
         self.phase = InstallerViewPhase::RecoveryAvailable;
-        self.recovery_binding = Some(binding);
+        self.binding = IntentBinding::Recovery(binding);
         self.manual_prompt = InstallerManualPrompt::SelectNeutralInputSourceAndCloseManager;
         if recovery_started {
             self.primary_action = InstallerAction::AbortPreSwitchUpgrade;
@@ -245,7 +252,7 @@ impl InstallerViewSnapshot {
         self.receipt_state = None;
         self.failure_code = None;
         self.progress_step = 0;
-        self.recovery_binding = None;
+        self.binding = IntentBinding::None;
         self.prepared_continuation = false;
         self
     }
@@ -281,7 +288,7 @@ impl InstallerViewSnapshot {
         self.receipt_state = Some(receipt.state());
         self.failure_code = receipt.failure_code();
         self.progress_step = progress_step(receipt.state());
-        self.recovery_binding = None;
+        self.binding = IntentBinding::None;
         self.prepared_continuation = true;
         self
     }
@@ -440,9 +447,10 @@ pub fn inspect_installer_view(
     product_situation: InstallerProductSituation,
 ) -> InstallerViewSnapshot {
     let status = inspect_install_status(data_root, expected_owner_id);
-    match status.decision() {
-        InstallStatusDecision::ReadyFirstLaunch | InstallStatusDecision::ReadyNoInstallState => {
-            ready_snapshot(product_situation)
+    let mut view = match status.decision() {
+        InstallStatusDecision::ReadyFirstLaunch => ready_snapshot(product_situation),
+        InstallStatusDecision::ReadyNoInstallState => {
+            blocked_snapshot(InstallerStableError::ManualRecoveryRequired)
         }
         InstallStatusDecision::OperationInProgress => {
             if status.error_code() == InstallStartupGateErrorCode::ActiveGuard {
@@ -512,7 +520,11 @@ pub fn inspect_installer_view(
                 InstallState::AbortedPreserved | InstallState::RolledBack => snapshot(
                     InstallerViewPhase::RecoveryAvailable,
                     InstallerAction::RetryOperation,
-                    InstallerAction::RemovePrograms,
+                    if kind == InstallOperationKind::FirstInstall {
+                        InstallerAction::None
+                    } else {
+                        InstallerAction::RemovePrograms
+                    },
                     InstallerStableError::None,
                     InstallerManualPrompt::None,
                     Some(kind),
@@ -525,7 +537,13 @@ pub fn inspect_installer_view(
         InstallStatusDecision::FailedClosed => {
             blocked_snapshot(map_status_error(status.error_code()))
         }
+    };
+    if view.operation_kind == Some(InstallOperationKind::FirstInstall) {
+        view.binding = status
+            .receipt_binding()
+            .map_or(IntentBinding::None, IntentBinding::FirstInstall);
     }
+    view
 }
 
 fn completed_snapshot(
@@ -635,7 +653,7 @@ fn snapshot(
         receipt_state,
         failure_code,
         progress_step: receipt_state.map_or(0, progress_step),
-        recovery_binding: None,
+        binding: IntentBinding::None,
         prepared_continuation: false,
     }
 }
@@ -662,14 +680,21 @@ pub struct AuthorizedInstallerIntent {
     operation_kind: Option<InstallOperationKind>,
     resume_existing: bool,
     requires_platform_preflight: bool,
-    recovery_binding: Option<RecoveryIntentBinding>,
+    binding: IntentBinding,
 }
 
 impl AuthorizedInstallerIntent {
+    pub const fn first_install_binding(self) -> Option<InstallReceiptBinding> {
+        match self.binding {
+            IntentBinding::FirstInstall(binding) => Some(binding),
+            _ => None,
+        }
+    }
+
     pub fn matches_recovery_receipt(self, receipt: &InstallReceipt) -> bool {
         self.action == InstallerAction::AbortPreSwitchUpgrade
-            && self.recovery_binding.is_some()
-            && self.recovery_binding == RecoveryIntentBinding::from_receipt(receipt)
+            && matches!(self.binding, IntentBinding::Recovery(binding)
+                if Some(binding) == RecoveryIntentBinding::from_receipt(receipt))
     }
     pub const fn action(self) -> InstallerAction {
         self.action
@@ -702,13 +727,15 @@ pub fn authorize_installer_action(
             operation_kind: snapshot.operation_kind,
             resume_existing: false,
             requires_platform_preflight: false,
-            recovery_binding: None,
+            binding: IntentBinding::None,
         });
     }
     if !authorization.explicit_action_confirmed {
         return Err(InstallerAuthorizationError::ExplicitConfirmationRequired);
     }
-    if action == InstallerAction::AbortPreSwitchUpgrade && snapshot.recovery_binding.is_none() {
+    if action == InstallerAction::AbortPreSwitchUpgrade
+        && !matches!(snapshot.binding, IntentBinding::Recovery(_))
+    {
         return Err(InstallerAuthorizationError::ActionNotOffered);
     }
     if action == InstallerAction::ContinuePreparedUpgrade && !snapshot.prepared_continuation {
@@ -770,10 +797,12 @@ pub fn authorize_installer_action(
                 | InstallerAction::PreservePreparationCancellation
         ),
         requires_platform_preflight: true,
-        recovery_binding: if action == InstallerAction::AbortPreSwitchUpgrade {
-            snapshot.recovery_binding
+        binding: if action == InstallerAction::AbortPreSwitchUpgrade
+            || operation_kind == Some(InstallOperationKind::FirstInstall)
+        {
+            snapshot.binding
         } else {
-            None
+            IntentBinding::None
         },
     })
 }

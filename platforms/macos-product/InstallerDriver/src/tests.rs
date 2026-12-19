@@ -189,8 +189,9 @@ fn no_receipt_uses_verified_product_situation_without_guessing_paths() {
 
 #[test]
 fn prepared_receipt_projects_manual_prompt_and_restart_action() {
-    let fixture = Fixture::new(true);
-    let store = fixture.store();
+    let fixture = Fixture::new(false);
+    let store = InstallReceiptStore::create_for_first_install(&fixture.data_root, fixture.owner_id)
+        .unwrap();
     let receipt = InstallReceipt::new(
         "00112233445566778899aabbccddeeff",
         None,
@@ -591,4 +592,28 @@ fn preparation_actions_require_each_fresh_confirmation_and_hide_old_receipt_prog
         blocked.with_source_preparation(true, true).stable_error(),
         InstallerStableError::OperationActive
     );
+}
+
+#[test]
+fn prior_root_without_receipt_never_offers_a_new_install() {
+    let fixture = Fixture::new(true);
+    let inspect = || {
+        let view = inspect_installer_view(
+            &fixture.data_root,
+            fixture.owner_id,
+            InstallerProductSituation::NotInstalled,
+        );
+        assert_eq!(view.phase(), InstallerViewPhase::Blocked);
+        assert_eq!(
+            view.stable_error(),
+            InstallerStableError::ManualRecoveryRequired
+        );
+        assert_eq!(view.primary_action(), InstallerAction::Refresh);
+        assert!(!view.offers(InstallerAction::BeginFirstInstall));
+    };
+    inspect();
+    assert!(fs::read_dir(&fixture.data_root).unwrap().next().is_none());
+    let store = fixture.store();
+    inspect();
+    assert!(store.load().unwrap().is_none());
 }

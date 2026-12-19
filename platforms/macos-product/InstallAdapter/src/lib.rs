@@ -24,6 +24,9 @@ use serde::Deserialize;
 mod codesign;
 mod continuation;
 mod copy;
+mod first_install;
+#[cfg(test)]
+use first_install::prepare_user_layout;
 mod manifest;
 mod recovery_evidence;
 
@@ -199,9 +202,16 @@ fn inspect_info_plist(bundle_path: &Path) -> Result<RunningInfoPlist, MacOsInsta
         .map_err(|_| error(MacOsInstallAdapterErrorCode::InvalidProductManifest))
 }
 
+enum InstallOrigin {
+    Existing,
+    // Hand the original, non-cloneable store to the executor exactly once.
+    Fresh(Option<InstallReceiptStore>),
+}
+
 pub struct MacOsProductInstallAdapter {
     payload: VerifiedInstallPayload,
     layout: VerifiedUserLayout,
+    origin: InstallOrigin,
     signature_verifier: Box<dyn MacOsCodeSignatureVerifier>,
     copier: Box<dyn BundleCopier>,
     target_product: ProductArtifactIdentity,
@@ -218,46 +228,6 @@ impl fmt::Debug for MacOsProductInstallAdapter {
 }
 
 impl MacOsProductInstallAdapter {
-    pub fn first_install_targets_are_absent(
-        authoritative_user_home: &Path,
-        expected_owner_id: u32,
-    ) -> Result<bool, MacOsInstallAdapterError> {
-        verify_directory(
-            authoritative_user_home,
-            expected_owner_id,
-            None,
-            MacOsInstallAdapterErrorCode::UnsafeUserHome,
-        )?;
-        let library = authoritative_user_home.join("Library");
-        verify_directory(
-            &library,
-            expected_owner_id,
-            None,
-            MacOsInstallAdapterErrorCode::UnsafeTarget,
-        )?;
-        verify_directory(
-            &library.join("Application Support"),
-            expected_owner_id,
-            None,
-            MacOsInstallAdapterErrorCode::UnsafeTarget,
-        )?;
-        verify_optional_directory(
-            &authoritative_user_home.join(MANAGER_PARENT),
-            expected_owner_id,
-        )?;
-        verify_optional_directory(
-            &authoritative_user_home.join(INPUT_METHOD_PARENT),
-            expected_owner_id,
-        )?;
-        let manager = authoritative_user_home
-            .join(MANAGER_PARENT)
-            .join(radishlex_ime_product_install::MANAGER_BUNDLE_NAME);
-        let input_method = authoritative_user_home
-            .join(INPUT_METHOD_PARENT)
-            .join(radishlex_ime_product_install::INPUT_METHOD_BUNDLE_NAME);
-        Ok(path_is_absent(&manager)? && path_is_absent(&input_method)?)
-    }
-
     pub fn inspect_payload_product(
         payload_root: &Path,
         requirements: CodeSignatureRequirements,
@@ -282,25 +252,6 @@ impl MacOsProductInstallAdapter {
             Box::new(CodesignCodeSignatureVerifier::new(requirements)),
             Box::new(DittoBundleCopier),
         )
-    }
-
-    pub fn prepare_first_install(
-        payload_root: &Path,
-        authoritative_user_home: &Path,
-        expected_owner_id: u32,
-        requirements: CodeSignatureRequirements,
-    ) -> Result<Self, MacOsInstallAdapterError> {
-        let created = prepare_user_layout(authoritative_user_home, expected_owner_id)?;
-        let product = Self::load(
-            payload_root,
-            authoritative_user_home,
-            expected_owner_id,
-            requirements,
-        )?;
-        if product.layout.data_root_identity != created {
-            return Err(error(MacOsInstallAdapterErrorCode::UnsafeTarget));
-        }
-        Ok(product)
     }
 
     #[cfg(feature = "qualification-harness")]
@@ -343,13 +294,33 @@ impl MacOsProductInstallAdapter {
         self.payload.upgrade_source_product_root(expected)
     }
 
-    pub fn open_install_store(&self) -> Result<InstallReceiptStore, MacOsInstallAdapterError> {
+    fn verified_install_root(&self) -> Result<VerifiedInstallRoot, MacOsInstallAdapterError> {
         self.layout.revalidate()?;
         let root =
             VerifiedInstallRoot::verify(self.layout.home.join(DATA_ROOT), self.layout.owner_id)
                 .map_err(|_| error(MacOsInstallAdapterErrorCode::UnsafeTarget))?;
-        InstallReceiptStore::open(root)
-            .map_err(|_| error(MacOsInstallAdapterErrorCode::CoreRejected))
+        self.verify_data_root(root.identity())?;
+        Ok(root)
+    }
+
+    /// A query or recovery must never supply missing installation state.
+    pub fn open_install_store(&mut self) -> Result<InstallReceiptStore, MacOsInstallAdapterError> {
+        match &mut self.origin {
+            InstallOrigin::Existing => {
+                InstallReceiptStore::open_existing(self.verified_install_root()?)
+                    .map_err(|_| error(MacOsInstallAdapterErrorCode::CoreRejected))
+            }
+            InstallOrigin::Fresh(created) => {
+                let store = created
+                    .take()
+                    .ok_or_else(|| error(MacOsInstallAdapterErrorCode::InvalidOperation))?;
+                self.verify_data_root(store.root_identity())?;
+                store
+                    .verify_first_publication()
+                    .map_err(|_| error(MacOsInstallAdapterErrorCode::UnsafeTarget))?;
+                Ok(store)
+            }
+        }
     }
 
     pub fn verify_installed_product(
@@ -411,10 +382,14 @@ impl MacOsProductInstallAdapter {
         if root != receipt.root_identity() || !self.layout.matches_data_root(root) {
             return Err(error(MacOsInstallAdapterErrorCode::InvalidOperation));
         }
-        ProgramSwitchStore::open(
-            self.layout.program_target(component)?,
-            receipt.operation_id(),
-        )
+        let target = self.layout.program_target(component)?;
+        if receipt.operation_kind() == InstallOperationKind::FirstInstall
+            && receipt.state() != InstallState::Quiesced
+        {
+            ProgramSwitchStore::open_existing(target, receipt.operation_id())
+        } else {
+            ProgramSwitchStore::open(target, receipt.operation_id())
+        }
         .map_err(|_| error(MacOsInstallAdapterErrorCode::CoreRejected))
     }
 
@@ -591,6 +566,7 @@ impl MacOsProductInstallAdapter {
         Ok(Self {
             payload,
             layout,
+            origin: InstallOrigin::Existing,
             signature_verifier,
             copier,
             target_product,
@@ -655,106 +631,11 @@ impl MacOsProductInstallAdapter {
     }
 }
 
-fn prepare_user_layout(
-    home: &Path,
-    owner_id: u32,
-) -> Result<DirectoryIdentity, MacOsInstallAdapterError> {
-    verify_directory(
-        home,
-        owner_id,
-        None,
-        MacOsInstallAdapterErrorCode::UnsafeUserHome,
-    )?;
-    let library = home.join("Library");
-    verify_directory(
-        &library,
-        owner_id,
-        None,
-        MacOsInstallAdapterErrorCode::UnsafeTarget,
-    )?;
-    let application_support = library.join("Application Support");
-    verify_directory(
-        &application_support,
-        owner_id,
-        None,
-        MacOsInstallAdapterErrorCode::UnsafeTarget,
-    )?;
-    ensure_private_directory(&home.join(MANAGER_PARENT), home, owner_id, None)?;
-    ensure_private_directory(&home.join(INPUT_METHOD_PARENT), &library, owner_id, None)?;
-    // Only an exclusive creation proves a fresh root. A preflight absence
-    // observation is not authority to adopt a root which appeared meanwhile.
-    let root = home.join(DATA_ROOT);
-    fs::DirBuilder::new()
-        .mode(0o700)
-        .create(&root)
-        .map_err(|e| {
-            error(if e.kind() == ErrorKind::AlreadyExists {
-                MacOsInstallAdapterErrorCode::UnsafeTarget
-            } else {
-                MacOsInstallAdapterErrorCode::Io
-            })
-        })?;
-    let verify = || {
-        verify_directory(
-            &root,
-            owner_id,
-            Some(0o700),
-            MacOsInstallAdapterErrorCode::UnsafeTarget,
-        )
-    };
-    let identity = verify()?;
-    sync_directory(&root)?;
-    sync_directory(&application_support)?;
-    if fs::read_dir(&root)
-        .map_err(|_| error(MacOsInstallAdapterErrorCode::Io))?
-        .next()
-        .is_some()
-        || verify()? != identity
-    {
-        return Err(error(MacOsInstallAdapterErrorCode::UnsafeTarget));
-    }
-    Ok(identity)
-}
-
-fn ensure_private_directory(
-    path: &Path,
-    parent: &Path,
-    owner_id: u32,
-    exact_mode: Option<u32>,
-) -> Result<(), MacOsInstallAdapterError> {
-    match fs::DirBuilder::new().mode(0o700).create(path) {
-        Ok(()) => sync_directory(parent)?,
-        Err(io_error) if io_error.kind() == ErrorKind::AlreadyExists => {}
-        Err(_) => return Err(error(MacOsInstallAdapterErrorCode::Io)),
-    }
-    verify_directory(
-        path,
-        owner_id,
-        exact_mode,
-        MacOsInstallAdapterErrorCode::UnsafeTarget,
-    )
-    .map(|_| ())
-}
-
 fn path_is_absent(path: &Path) -> Result<bool, MacOsInstallAdapterError> {
     match fs::symlink_metadata(path) {
         Err(io_error) if io_error.kind() == ErrorKind::NotFound => Ok(true),
         Ok(_) => Ok(false),
         Err(_) => Err(error(MacOsInstallAdapterErrorCode::Io)),
-    }
-}
-
-fn verify_optional_directory(path: &Path, owner_id: u32) -> Result<(), MacOsInstallAdapterError> {
-    match fs::symlink_metadata(path) {
-        Err(io_error) if io_error.kind() == ErrorKind::NotFound => Ok(()),
-        Err(_) => Err(error(MacOsInstallAdapterErrorCode::Io)),
-        Ok(_) => verify_directory(
-            path,
-            owner_id,
-            None,
-            MacOsInstallAdapterErrorCode::UnsafeTarget,
-        )
-        .map(|_| ()),
     }
 }
 
