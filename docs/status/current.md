@@ -132,4 +132,4 @@ Windows / Linux 原生兼容验收等目标设备具备后安排。移动模拟�
 - [Linux L6 Debian package matrix runbook](../runbooks/linux-l6-package-matrix.md)
 - [Linux L6 收敛与本地资产生命周期](../runbooks/linux-l6-asset-lifecycle.md)
 - [Linux P05C 独立实机验收方案](../runbooks/linux-p05c-acceptance.md)
-- [本周周志](../devlogs/2026-W50.md)
+- [本周周志](../devlogs/2026-W51.md)

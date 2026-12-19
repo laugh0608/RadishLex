@@ -2,6 +2,12 @@
 
 本文供构建和验收维护者使用，说明仓库入口、输入、失败保留与验证。合同见[设计](../remediation/linux-m5-source-first-contract.md)，当前资格与授权以[current](../status/current.md)为准。本文件不授权执行真实构建、安装、VM/网络/工具链或完整门禁；下面的ABS路径是待执行申请固定的参数，不能直接运行。
 
+## 当前版本与历史包对的检查
+
+仓库检查 `./scripts/check-linux-source-first.sh` 先核对当前产品元数据、版本和布局，再从完整 Git 历史核对冻结的 `40-3 → 40-4`。源提交 S 来自受摘要约束的声明，审阅提交 R 固定为 `1ac7e84`，目标提交 T 固定为 `1773cae`。[历史回归](../../scripts/linux-product/test_source_first_history.py)验证祖先关系、声明和基线字节、源构建输入及相邻版本关系。缺少历史会失败。随后仍执行原有合成准入和装配用例。
+
+下面的 `validate-candidate` 检查当前检出是否匹配指定包对。用 `41-1` 申请旧包对的准入时，检查应当拒绝。历史回归只读取仓库材料，不授予当前检出构建资格。
+
 ## 从冻结的 40-3 建立 40-4 候选
 
 新包对固定为 `26.7.1+40-3 → 26.7.1+40-4`。源包取自旧 T `fa3b2c5` 的原始交接目录。以下两条命令只读，第二条输出源包身份 JSON，可供后续 seed 归集使用。`HANDOFF` 指 11 月 14 日 D 批封存且含 `inventory.json` 的 readback 根目录。[候选声明](../../packaging/linux/source-first-40-4-candidate.json) · [D 批交接清单](/Users/luobo/VirtualMachines/datas/RadishLex/source-first/target-02-d-rebuild-01/readback/inventory.json)
