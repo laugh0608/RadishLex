@@ -44,7 +44,7 @@ IMK 的两个专项有独立入口。`hygiene` 检查必需文件是否存在，
 
 | 入口 | 可验证范围 |
 | --- | --- |
-| [check-macos-imk.sh](../../scripts/check-macos-imk.sh) | 独立身份的合同包、双入口链接与签名、AppKit 交互、来源核验的合成样本、登记离线比对和新数据根回滚演练。 |
+| [check-macos-imk.sh](../../scripts/check-macos-imk.sh) | 独立身份的合同包、双入口链接与签名、AppKit 交互、来源核验的合成样本、登记离线比对、新数据根回滚演练和[跨重启身份合成用例](../remediation/macos-restart-identity.md#离线核验)。 |
 | [check-macos-imk-native.sh](../../scripts/check-macos-imk-native.sh) | 使用[隔离 RimeData](macos-inputmethodkit-development.md#native-bundle-前提)构建正式身份的包，运行显式启用的原生 FFI 测试和使用包内动态库的合成客户端验证。 |
 
 两个专项都不安装输入法。真实输入源、运行来源、应用上屏与学习回读按[实机手册](macos-inputmethodkit-development.md#rev-03-与-rev-04-实机复验)单独验收。

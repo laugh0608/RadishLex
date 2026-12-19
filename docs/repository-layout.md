@@ -406,6 +406,7 @@ IMK 构建与验收工具按职责分开，均在产品按键路径之外。
 | [来源核验](../scripts/verify-macos-imk-origin.sh) | [verify_origin.py](../scripts/macos-imk/verify_origin.py) 核对冻结清单与文件身份，调用 `Tools/imk_origin.m` 和 `imk_origin_main.m` 核验签名。[实机模式](runbooks/macos-inputmethodkit-development.md#核对实际启动的输入法)另查运行进程、输入源和前台客户端。 |
 | [登记隔离回放](../scripts/macos-imk/registration_isolation.py) | 仅在内存中比较给定清单、登记顺序和恢复样本，不查询系统或打开 URL 指向的文件。 |
 | [新数据根归属](../scripts/macos-imk/fresh_userdb.py) | 仅处理[初始缺失的合成库](runbooks/macos-inputmethodkit-development.md#新数据根的归属与回滚)。通过目录描述符和分阶段凭据创建与复核，删除前重验静止条件和清单。无独立实机命令行入口。 |
+| [跨重启文件身份](../scripts/macos-imk/restart_identity.py) | 对已建库且保留 WAL、SHM 的静止交接做[离线比较](remediation/macos-restart-identity.md)。只接收内存样本，不采集现场、迁移凭据或授予恢复资格。 |
 
 `platforms/macos-product/UpgradePreflightHost/` 是 M4-P02 双 bundle 之外的只读升级平台端口。生产 executable 只接受无参数普通模式或唯一 `--cancellation-release` 模式，不接受路径，只解析用户域固定 `Application Support/RadishLex`；Manager/InputMethod bundle ID 从 `packaging/macos/product.json` 编译进入二进制。host 验证私有数据根和受控普通文件，查询卷级可用容量，并以 `NSRunningApplication` 与固定 `lsof` 检查双端进程和 SQLite/settings 打开句柄；只输出固定 JSON 状态，不创建目录、不停止进程、不修改文件。contract 使用合成目录验证容量、打开/关闭句柄、symlink 拒绝、两种严格响应及非法参数边界，生产 host 不在仓库门禁中对真实数据根执行。
 

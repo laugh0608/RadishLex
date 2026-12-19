@@ -38,9 +38,10 @@ Windows / Linux 原生兼容验收等目标设备具备后安排。移动模拟�
 
 ## 接下来的事项
 
-1. macOS REV-03 / REV-04 保留 [build 41 与两次学习](../devlogs/2026-W50.md#2026-12-13-build-41-数字选词与学习回读)，`shi` 可能重排。复核来源与等价起点后，在 TextEdit [实测分段](../runbooks/macos-inputmethodkit-development.md#rev-03-与-rev-04-实机复验)。`lanlvzhou` 首屏共六项且第 5、6 项为「兰」「兰铝轴」才按 5。应只确认「兰」，保留剩余预编辑。Esc 后文稿为空，学习零增量。
-2. 再验其余选词、隐私切换及普通与争锁时的上屏延迟。各组及回滚另授权。晋级前对同一候选补常规质量与适用的 macOS 恢复专项，每轮独立授权。
-3. 过期选择被拒、有效提交不重复、隐私切换不学习且无持续卡顿时，记录收益与误伤，转 REV-09 的 Manager 导入、预览与错误提示。仅凭压力样本不启动排序器重写。
+1. macOS REV-03 / REV-04 [跨重启身份](../remediation/macos-restart-identity.md)仅完成合成验证。先做验收用只读采集器和隔离验证，再评审新起点。
+2. 重新准入并核实来源与等价起点后，在 TextEdit [实测 `lanlvzhou` 分段与取消](../runbooks/macos-inputmethodkit-development.md#rev-03-与-rev-04-实机复验)。保留两次学习，`shi` 可能重排。
+3. 再验其余选词、隐私切换及普通与争锁时的上屏延迟。各组及回滚另授权。晋级前对同一候选补常规质量与适用的 macOS 恢复专项，每轮独立授权。
+4. 过期选择被拒、有效提交不重复、隐私切换不学习且无持续卡顿时，记录收益与误伤，转 REV-09 的 Manager 导入、预览与错误提示。仅凭压力样本不启动排序器重写。
 
 ## 冻结基线与固定边界
 
@@ -60,6 +61,7 @@ Windows / Linux 原生兼容验收等目标设备具备后安排。移动模拟�
 
 ## 停止线
 
+- build 41 设备号变化，旧凭据缺历史卷身份。冻结候选、安装副本、合成库、附属文件及凭据，禁止回填、继续输入或清理。
 - `target/imk-verify.LSMIT0/src/` 已清理，保留父目录记录及撤出证据。
 - 保留 `target/` 下 `imk-identity.bxm2u_nx/`、`imk-visibility.coc0snq_/`、`imk-retire.z90eso9w/`。清理授权已用完。
 - [R 记录](../devlogs/2026-W46.md#2026-11-13-source-seed-所有者审阅与-r-锚点)固定 S `c038602`。原连续 L6 和 `upgrade_quiesced` 专机均已退役，旧终态及 S0/S1/S2 磁盘已清理，包对和取证记录保留。
@@ -116,7 +118,7 @@ Windows / Linux 原生兼容验收等目标设备具备后安排。移动模拟�
 
 ## 验证入口
 
-- PR #15 的新版 CI 首跑及宿主恢复专项均通过。[晋级记录](../devlogs/2026-W50.md) · [验证手册](../runbooks/repository-validation.md#ci-触发与聚合)
+- [PR #16](../devlogs/2026-W51.md) 的 CI 与宿主恢复专项通过，仅覆盖 `ac0f1f68`。[验证手册](../runbooks/repository-validation.md#ci-触发与聚合)
 
 旧 T `fa3b2c5` 的[验证记录](../devlogs/2026-W46.md#2026-11-14-t40-3-日终回顾与批次结果)仅覆盖 `40-3`。
 
