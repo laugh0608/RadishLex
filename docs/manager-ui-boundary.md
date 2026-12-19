@@ -139,9 +139,9 @@ M2 本地管理能力应优先覆盖：
 
 管理端应通过 `ime-ffi` 或后续受控 bridge 调用 Rust 能力，不直接读写 Rust 内部结构。
 
-macOS 正常产品启动在 native `applicationWillFinishLaunching` 最前依次调用 ABI v9 外层 install gate 与数据 upgrade gate，早于 Flutter delegate、settings、userdb 和所有 Manager 业务初始化。外层运行身份由 FFI 从当前 executable 的固定 bundle 形成；任一 gate 的 active guard、非终态/损坏 receipt、中断 artifact、未知对象、身份漂移、FFI 失败或未知 result 都失败关闭，不能由 Flutter 错误页、demo mode 或创建空目录绕过。
+macOS 正常启动时，[应用委托](../apps/radishlex-manager/macos/Runner/AppDelegate.swift)在 `applicationWillFinishLaunching` 中先检查安装、再检查数据。两层门禁都允许后，才在[既有主窗口](../apps/radishlex-manager/macos/Runner/MainFlutterWindow.swift)中创建 Flutter、注册插件和运行通道，再转发父类启动通知。主窗口加载时不启动 Flutter。外层回执可运行时仅核验当前组件，缺根或无安装状态的兼容结果不能证明程序来源。占锁、回执损坏或非终态、身份漂移、未知结果、FFI 失败及窗口异常均阻断启动。两条专用 smoke 各自处理后退出。[启动合同](runbooks/ffi-platform-call-contract.md)要求 settings、userdb 和业务初始化均晚于两层门禁。
 
-bundle 内无参数 `Contents/Helpers/RadishLexUpgradeValidationHost` 只供升级协调器读取固定 candidate/settings backup 并执行真实管理查询与 settings format v1 兼容检查。该 helper 不进入 `ManagerBridge` 或 Dart binding，不启动 Flutter，不接受任意路径，也不能直接写 receipt；协调核心必须在 guard 下复验证据后才能推进状态。
+bundle 内的 `Contents/Helpers/RadishLexUpgradeValidationHost` 只供升级协调器执行管理查询与 settings format v1 兼容检查。[无参数模式](ffi-product-upgrade-reference.md#产品数据库-validation)核对迁移候选与设置备份，`--post-switch` 核对最终数据库与产品设置。该 helper 不进入 `ManagerBridge` 或 Dart binding，不启动 Flutter，不接受任意路径，也不能直接写 receipt。协调核心必须在 guard 下复验证据后才能推进状态。
 
 当前 Flutter 工程已抽出 `ManagerBridge`，UI 依赖 snapshot 加载、词条删除、explicit restore、词库导入检查/导入/导出、设置草案保存、诊断报告预览/导出，以及隔离的本地合成同步资格 run。现有 `FixtureManagerBridge` 只在显式 demo 与测试中使用合成数据验证调用边界和 UI 状态，不能执行资格网络链；真实 Dart FFI bridge 已覆盖本地 userdb、学习、rank explain、sync preflight、status-only 产品 backend 摘要、非 secret settings、脱敏诊断和资格 start/poll/cancel/free。产品 bootstrap 还通过受控平台 bridge 解析固定路径、收紧文件权限并读写输入 runtime 的隐私偏好。Dart 绑定层通过当前 ABI v9 复制 native view/snapshot 后释放 handle，只把固定数值产品摘要映射为 `DeviceSecuritySummary`；资格 token/CA 在一次调用后覆写，不进入 snapshot/settings/diagnostics。manager Release dylib 中的 Apple validation ABI 仍只由原生产品自检路径使用，Dart 不直接绑定。
 

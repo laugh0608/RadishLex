@@ -51,9 +51,11 @@ RadishLex Manager 是萝卜词核的 Flutter 本地管理端。macOS 正常构�
 
 ### macOS
 
-macOS 正常 product mode 在 `applicationWillFinishLaunching` 最前先执行 ABI v9 `radishlex_product_install_startup_gate`，再执行兼容保留的数据 `radishlex_product_upgrade_startup_gate`。平台层只从用户域解析固定 `Application Support/RadishLex` 和当前 effective uid；外层运行身份由 FFI 从当前 executable 的固定 bundle 形成。两层检查都发生在 Flutter delegate、settings、userdb 和所有 Manager 业务初始化之前。
+[主窗口](macos/Runner/MainFlutterWindow.swift)从 `MainMenu` 加载时只设置 `umask(0077)` 并调用父类的 `awakeFromNib`。正常启动在 `applicationWillFinishLaunching` 内依次调用 ABI v9 的 `radishlex_product_install_startup_gate` 和 `radishlex_product_upgrade_startup_gate`。平台只提供固定用户域数据根和当前有效 uid。
 
-data root 不存在、两层状态目录/receipt 不存在，或两层 receipt 均处于允许启动的终态时才可继续。active guard、非终态或损坏 receipt、中断 artifact、未知对象、unsafe root/state、identity drift、completed remove、FFI 失败或未知 result 都直接退出，不能通过创建目录、修改权限、删除 receipt/sidecar 或切换到 demo fixture 绕过。失败日志只包含稳定 decision/error/state 数值，不输出路径或数据内容。
+两层都明确允许后，[应用委托](macos/Runner/AppDelegate.swift)才从 `mainFlutterWindow` 取得主窗口，创建 Flutter 控制器、注册插件和运行通道，最后调用父类启动回调。窗口缺失、类型不符、已有内容控制器或重复启动都会退出。门禁失败只记录稳定数值，窗口异常只输出固定错误，不记录路径和数据内容。
+
+缺根或无状态的兼容结果不证明安装归属。遇占锁、非终态、损坏、身份变化、程序已移除或未知结果均停止，不通过创建目录、更改权限、删除事务材料或切换到 demo 继续。详见[启动判定](../../docs/macos-installation-transaction.md#startup-decision)。
 
 Apple P-256 与 Secure Enclave key-agreement 的显式 gated product smoke 是独立的早退出自检模式，不进入普通 Manager bootstrap；它们不能作为绕过 startup gate 启动产品 UI 的入口。
 

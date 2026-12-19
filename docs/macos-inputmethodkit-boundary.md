@@ -41,7 +41,7 @@ InputMethodKit 薄壳负责：
 
 正常 InputMethod executable 必须先从用户域解析固定 `Application Support/RadishLex` 和 effective uid，依次调用 ABI v9 `radishlex_product_install_startup_gate` 与数据 `radishlex_product_upgrade_startup_gate`。外层运行身份只能由当前 executable 的固定 bundle 形成，不能由调用方自报。任一 gate 阻断、失败或返回未知结果时都不得创建 `IMKServer`；检查不得创建目录、修改权限、删除 receipt/sidecar 或打开 userdb。
 
-候选升级验证由 bundle 内无参数 `Contents/Helpers/RadishLexUpgradeValidationHost` 承担，不进入 controller 或普通输入热路径。helper 固定读取 migration candidate 和本 bundle RimeData/schema，以 privacy mode personalized runtime 读取合成候选信号；不选择、不提交、不学习，并在退出前证明 candidate 字节不变、sidecar 零残留和临时 Rime data 已清理。summary 只能交给持有 guard 的升级协调器，不能由平台壳直接推进 receipt。
+升级验证由 bundle 内的 `Contents/Helpers/RadishLexUpgradeValidationHost` 承担，不进入 controller 或普通输入热路径。[验证助手](../platforms/macos-product/UpgradeValidationHosts/Sources/RLXUpgradeValidationSupport.m)无参数时读取迁移候选，`--post-switch` 时读取最终路径的数据库，不接受其他参数。两种模式都从本 bundle 加载 RimeData/schema，用隐私模式读取合成候选信号，不选择、不提交、不学习。退出前须证明受检数据库字节不变、sidecar 零残留且临时 Rime 数据已清理。summary 只能交给持有 guard 的升级协调器，不能由平台壳直接推进 receipt。
 
 ## Runtime 与 session 生命周期
 

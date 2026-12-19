@@ -97,13 +97,14 @@ Installer 只管理以下当前用户对象，不写 `/Applications` 或系统�
 ```
 
 - 全新首装须先确认数据根、两个固定程序目标及两处程序事务均不存在。创建数据根后先持久化 `prepared`，提示用户手动切换到中立输入源并关闭 Manager。用户再次确认后才执行双 bundle 切换。安装完成后，用户仍需在系统设置中手动添加并选择 RadishLex 输入源。
-- repair 只接受已安装的同一 release，重新复验并替换程序 bundle，不把它当作升级，也不删除 Application Support。
-- upgrade 只在发布 payload 显式携带当前已安装 release 的历史 assembly 时可用。首发 payload 没有伪造的上一版本；缺少精确 source 时会在写 receipt 或切换程序前阻断。
+- repair 要求已安装版本与目标版本相同，重新核验并替换程序，保留 Application Support。修复、移除或接续前须另核[原 Installer 与操作绑定](../remediation/macos-restart-identity.md#恢复前逐项判断)。仅凭同版本或可用按钮不能确认装配相同。
+- upgrade 须由目标 Installer 显式携带与当前回执的[完整产品身份](../macos-installation-transaction.md#macos-manifest-bound-adapter)一致的前驱。用原目标 Installer 恢复中断的升级，不能换用前驱 Installer。
+- **保存取消请求与材料后，本次升级无法继续，本版也不能完成取消。** 看到“取消请求已归档，结果待核实”时保留现场，暂勿启动旧版本。普通升级验收不要选择保存取消请求。
 - “移除程序”默认只移除 Manager 和 InputMethod，保留 userdb、settings、Rime 数据、receipt、staging、backup 与历史 operation。用户应先在系统设置中手动移除输入源；删除个人数据不是该动作的一部分。
 - 保留数据重装只接受移除前的原装配。须核对移除回执、两份原程序备份和两个空目标。同版本重打包、跨版本和降级均阻断。需要更新时先用原装配重装，再按正常路径升级。
 - Installer 被关闭或异常退出后，应重新打开同一冻结 artifact，按显示的“继续”或“重试”从已持久化状态恢复。若已有根缺安装回执，即使目录为空也停止普通首装并保留现场。不要手工删除 receipt、`.radishlex-install-*`、staging、backup 或 Application Support 来绕过门禁。
 
-`product_identity_unavailable` 表示当前 Installer/payload/sealed identity 缺失或漂移，应重新核对载体与发布来源；`driver_unavailable` 常见于请求升级但 payload 没有匹配的历史 source。有效非终态按 snapshot 提供继续或恢复动作；active guard、损坏 receipt、未知对象或身份漂移会失败关闭。具体条件见[首装与保留数据重装](../macos-installation-transaction.md#首装与保留数据重装)和[Installer 边界](../macos-installer-app-boundary.md)。日志只输出稳定 `phase/action/error/state`，不会提供可安全复制执行的底层路径修复命令。
+`product_identity_unavailable` 可能来自载体、装配或新准备所需的双版本宿主核验失败。旧普通升级入口查不到匹配的历史装配时返回 `driver_unavailable`。两者都须重新核对原件及发布来源，不能改走其他升级入口。有效非终态按 snapshot 提供继续或恢复动作；active guard、损坏 receipt、未知对象或身份漂移会失败关闭。具体条件见[首装与保留数据重装](../macos-installation-transaction.md#首装与保留数据重装)和[Installer 边界](../macos-installer-app-boundary.md)。日志只输出稳定 `phase/action/error/state`，不会提供可安全复制执行的底层路径修复命令。
 
 ## 升级与失败关闭
 

@@ -139,7 +139,7 @@ WAL 源库准备使用独立 `PreparationReceipt` / `PreparationJournalStore`，
 
 该 crate 不进入输入热路径，不承载安装器 UI、SQLite migration SQL、macOS 进程控制或调用方自定义路径。完整边界见 [macOS 数据升级协调器](macos-data-upgrade-coordinator.md)。
 
-M4-P03 以未公证社区 ad-hoc DMG 内的独立用户域 Installer app 承担程序安装事务；Manager、InputMethod 和 Application Support 分别固定到 current-user home 下的 `Applications`、`Library/Input Methods` 与 `Library/Application Support/RadishLex`。`InstallPayloadManifest.json` format v2 绑定 committed layout、target ProductManifest 与显式历史 source assembly 集合；production upgrade 只从外层 receipt 精确 release 选取旧版本 validation/rollback host。`.radishlex-install-v1` 外层 receipt/guard 负责两处程序切换和数据协调的一致性。非终态程序事务必须进入双端 startup gate，不能让旧程序在数据切换后重新启动。完整决策见 [ADR 0008](adr/0008-macos-installation-carrier.md)。
+M4-P03 以未公证社区 ad-hoc DMG 内的独立用户域 Installer app 承担程序安装事务；Manager、InputMethod 和 Application Support 分别固定到 current-user home 下的 `Applications`、`Library/Input Methods` 与 `Library/Application Support/RadishLex`。`InstallPayloadManifest.json` format v2 绑定 committed layout、target ProductManifest 与显式历史 source assembly 集合。生产升级按[外层回执的完整产品身份](macos-installation-transaction.md#macos-manifest-bound-adapter)选择旧版本验证与回滚宿主。产品标识、版本与构建号、清单摘要、两个程序各自的文件树和签名身份都须匹配。`.radishlex-install-v1` 外层 receipt/guard 负责两处程序切换和数据协调的一致性。非终态程序事务必须进入双端 startup gate，不能让旧程序在数据切换后重新启动。完整决策见 [ADR 0008](adr/0008-macos-installation-carrier.md)。
 
 ### ime-product-install
 
@@ -147,9 +147,9 @@ M4-P03 以未公证社区 ad-hoc DMG 内的独立用户域 Installer app 承担�
 
 `ime-product-install` 是独立于数据协调器的程序事务核心。它显式区分首次安装、升级、修复和默认程序移除，以 source/target ProductManifest、bundle tree 与 canonical code identity evidence 的 SHA-256 表达逻辑产品身份；receipt 不保存绝对路径、签名输出或用户数据。source、staged、backup 和 installed evidence 只能按 operation 阶段追加，首个程序目标提交后失败必须进入程序回滚。
 
-外层 receipt 固定在 `.radishlex-install-v1`，绑定 data-root identity、operation chain、程序逻辑/文件系统身份与稳定失败分类。两个程序目标各自在同文件系统私有目录执行 source preserve、逐端 rename/fsync 和精确 inode 回滚；Unix socket guard 拒绝同一 root 并发 operation。macOS install adapter 逐字节绑定 committed layout，严格复验 payload/product manifest、完整 bundle tree、strict ad-hoc code identity 与 sealed requirement 集合，使用 metadata-preserving copy 填充 staging，并在 source/installed/restored 阶段重复验证。
+外层 receipt 固定在 `.radishlex-install-v1`，绑定 data-root identity、operation chain、程序逻辑/文件系统身份与稳定失败分类。两个程序目标各自在同文件系统私有目录执行 source preserve、逐端 rename/fsync 和精确 inode 回滚。macOS 同时使用 Unix socket 和状态目录非阻塞锁。写入时加独占锁，启动检查时加共享锁。macOS install adapter 逐字节绑定 committed layout，严格复验 payload/product manifest、完整 bundle tree、strict ad-hoc code identity 与 sealed requirement 集合，使用 metadata-preserving copy 填充 staging，并在 source/installed/restored 阶段重复验证。
 
-独立 macOS install coordinator 同时持有外层与数据 guard，以同一 operation ID、data-root inode 和 source/target release 绑定 M4-P02 receipt。每个数据 quiescence checkpoint 同时复验 installed target；数据失败必须先达到 `aborted_preserved` / `rolled_back`，再恢复并复验 source 双程序，外层才能进入 `rolled_back`。两个核心不互相依赖或解释对方 receipt。只读 startup decision 除阻止 active/non-terminal/损坏现场外，还要求当前运行 Manager/InputMethod 身份匹配 `completed` target 或 `aborted_preserved` / `rolled_back` source。完整字段、状态与停止线见 [macOS 程序安装事务](macos-installation-transaction.md)。
+独立 macOS install coordinator 同时持有外层与数据 guard，以同一 operation ID、data-root inode 和 source/target release 绑定 M4-P02 receipt。每个数据 quiescence checkpoint 同时复验 installed target；数据失败必须先达到 `aborted_preserved` / `rolled_back`，再恢复并复验 source 双程序，外层才能进入 `rolled_back`。两个核心不互相依赖或解释对方 receipt。启动门禁阻断占锁、非终态和损坏现场。外层有可运行终态时，按当前组件核对 `completed` 的目标或 `aborted_preserved` / `rolled_back` 的来源。缺根、缺状态的兼容分支不能证明安装归属。受管首装只认本次独占创建的空根，移除后[重装须核对原装配和双备份](macos-installation-transaction.md#首装与保留数据重装)。完整字段、状态与停止线见 [macOS 程序安装事务](macos-installation-transaction.md)。
 
 ### ime-ranker
 

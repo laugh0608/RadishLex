@@ -21,7 +21,7 @@
 
 ABI 使用固定整数 enum、POD snapshot 与三个已绑定 symbol。Objective-C 只做已知值映射；未知版本、action、error、state、prompt 或进度失败关闭。Rust 隔离 dispatch 已把 fresh snapshot 授权接入 restartable executor，UI controller 不含文件操作。
 
-App 嵌入完整 `InstallPayload` format v2。Rust bridge 从当前 executable 和系统用户数据库固定形成 current-user bootstrap，不读取 `HOME`；普通开发构建不含 `ReleaseIdentity.json`，因此稳定返回 `product_identity_unavailable`。社区发布构建的 Installer strict ad-hoc identity、sealed resource 和 payload 通过后，四类 operation 都进入真实 restartable mutation port；upgrade 只按外层 receipt release 选择内嵌 `UpgradeSources`，缺失 source 在写入前返回 `driver_unavailable`，错误身份失败关闭。
+App 嵌入完整 `InstallPayload` format v2。Rust bridge 从当前 executable 和系统用户数据库固定形成 current-user bootstrap，不读取 `HOME`；普通开发构建不含 `ReleaseIdentity.json`，因此稳定返回 `product_identity_unavailable`。社区构建先核验 Installer 的 ad-hoc 签名、密封资源和 payload。升级从内嵌 `UpgradeSources` 中查找与外层回执[完整产品身份](../../../docs/macos-installation-transaction.md#macos-manifest-bound-adapter)相符的前驱。普通旧入口和[新准备任务](../../../docs/macos-installer-app-boundary.md#新准备-executor-任务入口)各有准入与错误投影。来源缺失或身份漂移时不能继续升级。
 
 社区发布候选构建入口为 `./scripts/build-macos-release-installer.sh`。它负责嵌套 strict ad-hoc 签名、manifest 重冻结、release identity 生成与最终封存；不读取 Developer ID、Keychain、timestamp 或 notary 凭据。
 

@@ -48,7 +48,7 @@
 | 主要归属 | 子专题 / 原来源 | 接续任务与关闭依据 |
 | --- | --- | --- |
 | 安装、升级与产品载体 | [M5 基线审计](remediation/linux-m5-delivery-baseline-audit.md)、[source-first 合同](remediation/linux-m5-source-first-contract.md) | B1–B6、S/R/T 与 V1–V5。装配与收证见 [source-first runbook](runbooks/linux-source-first-assembly.md)，实际执行顺位见 [current](status/current.md#下一阶段linux-m5-交付收口) |
-| 安装、升级与产品载体 | [macOS WAL 升级恢复](remediation/macos-wal-upgrade-recovery-2026-09.md)、[源库准备](remediation/macos-wal-source-preparation-design.md)、[取消兼容](remediation/macos-preparation-cancellation-compatibility.md) | 程序 / 数据恢复与 action 10–13 的原范围、B 段及最终取消缺口；[联合验收](runbooks/macos-rev01-rev02-acceptance.md)与周志，不设置为 Linux M5 的新增退出前置 |
+| 安装、升级与产品载体 | [载体、运行来源与恢复准入](remediation/macos-restart-identity.md#签名载体留存运行来源与恢复准入)、[macOS WAL 升级恢复](remediation/macos-wal-upgrade-recovery-2026-09.md)、[源库准备](remediation/macos-wal-source-preparation-design.md)、[取消兼容](remediation/macos-preparation-cancellation-compatibility.md) | [本机连续升级](roadmap.md#macos-本机连续升级)、受管首装、前驱材料和动作 10–13。旧程序资格、最终取消与[联合验收](runbooks/macos-rev01-rev02-acceptance.md)各自取证，不增加 Linux M5 退出条件 |
 | 安装、升级与产品载体 | [source39 资格](remediation/macos-source39-qualification-plan.md)、[schema 观察](remediation/macos-source-schema-observation-contract.md)、[资格 reader](remediation/macos-cancellation-qualification-reader-contract.md) | Q2、F0、W0、catalog / issuer 与真实程序资格各自满足原条件；合成结果和方案不能解除当前冻结现场与最终取消关闭状态 |
 | 质量、供应链与发布 | [产品审阅 REV](remediation/product-review-2026-09.md) | 跨输入、隐私、数据、安装和工具链的整合审阅；每项关闭条件在原专题，具体修复由对应能力主线承担，不复制第二张状态表 |
 | 质量、供应链与发布 | [CI 精简](remediation/ci-critical-path-optimization.md) | 以 PR #12 的测量为基线，验证 macOS 前置作业、长测试并行及覆盖对照 |

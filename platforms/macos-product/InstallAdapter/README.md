@@ -9,7 +9,8 @@ adapter 在 `ime-product-install` 的路径无关事务核心与 macOS 产品之
 - 要求 authoritative current-user home、两个目标父目录和 Application Support data root 为 canonical、非 symlink、目标 uid 所有的稳定目录；
 - 内嵌 committed `install-layout.json`，严格复验 InstallPayloadManifest、ProductManifest、双 component 映射和许可证记录；
 - 对 bundle 内全部普通文件与内部相对 symlink 形成 `radishlex-bundle-tree-v1`；
-- 使用 `codesign --verify --deep --strict -R=<designated requirement>` 验证发布要求，并把固定 code identity 字段散列为 receipt 可保存的 SHA-256；
+- [签名核验](src/codesign.rs)先执行 `codesign --verify --deep --strict`，再解析签名，核对组件标识、签名类型和密封集合中的 designated requirement。回执只保存规定字段的 SHA-256。
+- [历史来源查找](src/manifest.rs)按回执中的完整 `ProductArtifactIdentity` 比较产品标识、版本、构建号、清单摘要、两端程序树及签名身份。仅版本相同不能选作前驱。
 - 使用 `ditto` 保留 macOS metadata 地填充核心固定 `staged.app`，同步完整 tree 后才记录 staged evidence；
 - 在 source、installed target 和 restored source 阶段重新验证 tree/code identity。
 - 实现 `InstallProgramValidationPort`，供独立协调组合层在每个数据 checkpoint 和程序恢复后复验双 bundle。

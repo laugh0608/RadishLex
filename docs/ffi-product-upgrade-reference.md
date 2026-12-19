@@ -19,7 +19,9 @@ RadishLexProductInstallStartupGateResult {
 }
 ```
 
-request/result version 均为 v1。接口不接受 component、bundle path、release、manifest/tree/code hash 或其他运行 identity；macOS 实现从当前 executable 反向绑定固定用户域 bundle，并以 Info.plist、完整 tree、strict ad-hoc code identity 与 sealed requirement 集合形成 `RunningProgramIdentity`。active guard、非终态 receipt 与 completed remove 在读取运行身份前直接阻断；终态 identity 漂移、损坏 receipt、中断写、未知对象和未知结果均失败关闭。
+request/result version 均为 v1。接口不接受 component、bundle path、release、manifest/tree/code hash 或其他运行身份。占锁、非终态回执和完成移除均在读取运行身份前阻断。缺根与无安装状态的兼容结果不调用身份检查。
+
+存在可运行终态时，[macOS FFI](../crates/ime-ffi/src/product_install.rs) 将当前可执行文件路径限定在固定用户域 bundle 的 `Contents/MacOS/` 直属层。[平台适配器](../platforms/macos-product/InstallAdapter/src/lib.rs)读取 Info.plist、复核程序树和磁盘签名，形成 `RunningProgramIdentity`。安装核心核对回执中的发布版本及当前组件身份。安装时另由 Installer 核对密封的签名要求集合。终态身份漂移、损坏回执、中断写、未知对象或未知结果均阻断。实际进程与另一程序仍须[单独验证](remediation/macos-restart-identity.md#正常启动与实际进程)。
 
 允许常量仅为 `RADISHLEX_INSTALL_GATE_ALLOWED_FIRST_LAUNCH`、`RADISHLEX_INSTALL_GATE_ALLOWED_NO_INSTALL_STATE` 和 `RADISHLEX_INSTALL_GATE_ALLOWED_TERMINAL_RECEIPT`。前两者还必须同时满足 `error_code = RADISHLEX_STARTUP_GATE_ERROR_NONE`、`receipt_state = 0`；终态允许只接受具名的 `COMPLETED`、`ABORTED_PRESERVED` 或 `ROLLED_BACK` state。Manager/InputMethod 必须先消费该结果，再调用数据 gate；任何未知 status/version/decision/error/state 或不一致组合都不得继续初始化。
 
@@ -96,15 +98,15 @@ ABI v9 兼容保留 ABI v8 的 `candidate_path` 字段名；它表示本次受�
 
 validation summary 不能直接持久化进 receipt，也不能由 UI 拼装。持有 upgrade guard 的协调核心必须再次复验：
 
-- 当前 persisted receipt 仍为同一 operation 和 `candidate_migrated`；
-- candidate identity、目标 schema 与 sidecar 状态未漂移；
+- [记录双端验证结果](../crates/ime-product-upgrade/src/validation.rs)时，持久化回执必须仍与本次操作的回执完全一致。验证迁移候选时要求 `candidate_migrated`，切换后要求 `switched`。
+- 对应路径下的数据库身份、目标 schema 与 sidecar 状态未漂移。
 - Manager/InputMethod summary version 和各自固定 check bit 精确匹配。
 
 candidate 阶段双端通过后，协调核心再次以 read-only current-schema connection 打开 candidate，才推进 `candidate_verified`；端点失败进入 `aborted_preserved`。post-switch 阶段核心改为复验最终路径的 candidate inode：双端通过先推进 `post_switch_verified`，端点失败或证据漂移进入 `rollback_required`；独立完成动作再次复验 current schema，失败同样进入 rollback。receipt 只保存状态结论，不保存 summary、host stdout/stderr、路径、正文或内容 hash。
 
 ## 调用顺序与验证
 
-正常产品启动顺序和平台 wrapper 失败处理见 [FFI 平台调用契约](runbooks/ffi-platform-call-contract.md)。产品 host 的固定路径、参数拒绝和临时目录边界见 [macOS 产品升级宿主](../platforms/macos-product/README.md)。
+正常产品启动顺序和平台 wrapper 失败处理见 [FFI 平台调用契约](runbooks/ffi-platform-call-contract.md)。产品 host 的固定路径、参数限制和临时目录边界见 [macOS 产品升级宿主](../platforms/macos-product/README.md)。
 
 ```bash
 cargo test -p radishlex-ime-ffi --all-targets

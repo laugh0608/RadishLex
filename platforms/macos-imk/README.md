@@ -11,7 +11,7 @@
 - `Sources/RadishLexRuntime.*`：创建独立 Rime session；进程退出时先释放全部 session，再调用 `radishlex_rime_runtime_shutdown`。
 - `Sources/main.m`：在创建 `IMKServer`、`NSApplication` 和 Rime runtime 前依次执行外层 install 与数据 upgrade startup gate；任一失败时不进入输入法事件循环。
 - `../../packaging/rime/`：产品自有 `default.yaml`、`radishlex_pinyin` schema、固定 Apache 词典、来源锁与逐资产许可证；不读取或继承用户 Rime 配置。
-- `../macos-product/UpgradeValidationHosts/`：构建进 bundle 的无参数候选验证 helper，复用本 bundle 的 native Rime/RimeData 和固定 migration candidate。
+- `../macos-product/UpgradeValidationHosts/`：嵌入 bundle 的升级验证助手，复用本 bundle 的 native Rime/RimeData，分别核对迁移候选与切换后的最终数据库。
 - `build-bundle.sh`：构建 contract 或显式 native-rime 开发 bundle，不安装 bundle。
 - `Tests/contract_smoke.m`：使用合成 demo engine 复验当前 ABI v9、完整按键映射、display/engine index、个人化/学习状态、Unicode cursor、候选选择结果和生命周期，不读取 Rime 目录。
 - `Tests/candidate_panel_contract.m`：创建真实 AppKit panel/control，复验视觉与 accessibility selection、appearance、anchor fallback、owner 接管和完整隐藏。
@@ -19,7 +19,7 @@
 - `Tests/cleanup_user_install_contract.sh`：在隔离仓库、`HOME` 和工作目录中，以参数级命令 stub、双槽假 TIS 与假进程状态动态复验路径状态、清理前后 TIS 迁移和数据保留边界，不查询真实 TIS、不终止真实进程。
 - `Tests/privacy_mode_contract.sh`、`Tests/r01b_test_userdb_cleanup_*_contract.sh` 与 `Tests/m2_manager_test_data_cleanup_*_contract.sh`：复验 privacy absent/false 精确恢复，以及 R01B/M2 两个固定数据 profile 的 receipt、文件白名单、关闭证明和失败恢复边界。
 - `Tools/tis_source_status.m`：使用公开 TIS API 按精确 Bundle ID 查询 parent/mode 状态，或以通知和 CFRunLoop 实时输出精确 current source；不启用、停用或选择输入源。
-- `Tools/imk_origin.m` 与 `Tools/imk_origin_main.m` 在独立进程核对静态签名、运行路径、进程实例、前台 TextEdit 和精确拼音模式，不链接进输入法。
+- `Tools/imk_origin.m` 与 `Tools/imk_origin_main.m` 在独立进程核对签名、运行路径、进程实例、前台 TextEdit 和精确拼音模式，不链接进输入法。现有[来源工具](../../docs/runbooks/macos-inputmethodkit-development.md#核对实际启动的输入法)仅支持 Apple Development 候选，不能为社区 ad-hoc 装配提供运行证明。
 - `ValidationHost/`：构建固定 unknown/P0 两个普通/secure 文本宿主；默认门禁只构建和检查，不启动 GUI。
 - `cleanup-user-install.sh`：在系统设置已人工移除且取得授权后，清理正式开发 bundle、`Rime` 运行目录和精确进程，并要求 TIS 零残留；默认保留 `userdb.sqlite3`。
 - `privacy-mode.sh`、`cleanup-r01b-test-userdb.sh` 与 `cleanup-m2-manager-test-data.sh`：前者精确保存/恢复产品布尔键；后两者按独立 receipt 删除各验收批次的固定白名单数据，不提供通用数据删除。
@@ -31,7 +31,7 @@
 
 data root 不存在、两层状态目录/receipt 不存在，或两层 receipt 均处于允许启动的终态时才可继续。active guard、非终态或损坏 receipt、中断 artifact、未知对象、unsafe root/state、identity drift、completed remove、FFI 失败和未知 result 均返回非零，不能进入事件循环。门禁不创建目录、不 chmod、不删除 receipt/sidecar，也不打开 userdb；首次启动所需目录只能在两层门禁允许后由正常 runtime 创建。
 
-bundle 内 `Contents/Helpers/RadishLexUpgradeValidationHost` 只供升级协调器执行。它拒绝参数，固定读取 `.radishlex-upgrade-v1/migration-candidate.sqlite3`，从自身只读 `Resources/RimeData` 和 schema 创建短生命周期隔离 Rime user data；锁定 YAML 的部署产物只写入该临时目录，不写回 bundle 或 Application Support。helper 随后以 privacy mode personalized runtime 读取固定合成候选信号，不选择、不提交、不学习；必须删除临时 Rime data，并证明 candidate 全字节不变且没有 WAL/SHM/journal，才能返回成功。
+bundle 内 `Contents/Helpers/RadishLexUpgradeValidationHost` 只供升级协调器执行。[参数解析](../macos-product/UpgradeValidationHosts/Sources/RLXUpgradeValidationSupport.m)只接受两种形式。无参数时读取 `.radishlex-upgrade-v1/migration-candidate.sqlite3`，`--post-switch` 读取最终路径的 `userdb.sqlite3`，不接受外部路径。两种模式均从自身只读 `Resources/RimeData` 和 schema 创建短生命周期隔离 Rime user data；锁定 YAML 的部署产物只写入该临时目录，不写回 bundle 或 Application Support。helper 随后以 privacy mode personalized runtime 读取固定合成候选信号，不选择、不提交、不学习；必须删除临时 Rime data，并证明受检数据库全字节不变且没有 WAL/SHM/journal，才能返回成功。
 
 startup gate 是产品普通启动边界，validation helper 是协调器的候选验证边界，两者不能互相替代。完整平台宿主说明见 [macOS 产品升级宿主](../macos-product/README.md)，跨语言调用规则见 [FFI 平台调用契约](../../docs/runbooks/ffi-platform-call-contract.md)。
 
@@ -98,6 +98,8 @@ M2 入口同样不接受调用方路径或额外参数：
 | 冻结清单、程序来源与会话核对 | `python3 -I -B scripts/macos-imk/test_verify_origin.py` |
 | 登记顺序、磁盘覆盖与恢复样本的离线比较 | `python3 -I -B scripts/macos-imk/test_registration_isolation.py` |
 | 临时目录中新数据根的独占创建、归属和回滚 | `python3 -I -B scripts/macos-imk/test_fresh_userdb.py` |
+
+完整专项还按[验证手册](../../docs/runbooks/repository-validation.md)选取 `test_restart_*` 的跨重启身份、采集、隔离凭据、静止与保管用例。部分生命周期用例会操作临时合成 SQLite 库。真实卷探测、原生句柄查询、跨进程保管与产品建库测试均有各自边界，不随上表定向命令执行。
 
 完整专项包含上述测试，须逐轮授权。涉及登记冲突时按[手册](../../docs/runbooks/macos-inputmethodkit-development.md#不安装输入法的合同验证)核对前后结果。
 

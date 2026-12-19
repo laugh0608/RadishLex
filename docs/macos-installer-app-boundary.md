@@ -119,7 +119,9 @@ action `11/12` 要求历史 Product 与旧安装回执的[完整产品身份](ma
 
 `rebind_prepared_upgrade` 由已经持有 outer guard 的调用方使用，取得并返回 inner guard，绑定精确 preparation 与已存在的 v1 链。它不创建 receipt、不补同步、不打开 SQLite，也不赋予 mutation 权限；未知或部分终态释放材料交由后续专用流程，不能被重绑认领。首个 v1 mutation 前仍须 fresh 任务授权、程序/静止观察及 handoff 持久化重验。完整交接或终态封存关系可提供 `preparing_source + continue_prepared_upgrade`；部分交接或取消状态须按下文专用准入判断可用动作，普通 intent 仍阻断。ABI v1 POD/symbol/version 不变。
 
-### 专用接续准入与待开放动作合同
+<a id="专用接续准入与待开放动作合同"></a>
+
+### 专用接续准入与动作 10
 
 `authorize_prepared_continuation` 绑定精确新 outer 与 `HandoffReady` preparation，要求四项当次确认、最多 5 分钟且可撤销的任务授权。当前准入范围严格为无程序 artifact 的 outer `prepared` 与原始 data `preflighted`；已推进、取消、部分交接、错误产品/root/前驱均不进入此入口。旧 `authorize_preparation_resume` 不能代替接续授权。
 
@@ -215,7 +217,7 @@ AppKit 已静态链接 `radishlex-macos-installer-bridge` ABI v1，并通过三�
 
 Installer 必须提供标准 Application 菜单和“退出”命令，`⌘Q` 与关闭最后一个窗口都应终止当前 Installer 进程。正常退出不等价于取消事务：UI 不删除 receipt、guard、staging、backup 或历史 operation，也不把内存 snapshot 写回磁盘；重新打开后始终从持久化 receipt 和 fresh status projection 恢复。若 mutation 正在同步执行，UI 不伪造取消完成或绕过 executor 的持久化边界，异常终止仍由既有 restartable executor 语义接管。
 
-Rust bridge 在每次执行请求内重新查询并授权。已有首装、重试或重装在分派时再比对同一份授权与回执身份。全新首装只沿用此次调用创建根之前的授权。预检程序装配在创建根前核验，真实静止和容量检查仍在持锁后执行。隔离门禁已证明 `prepared` 持久化、重启投影、stale action 和 active guard。真实用户域 bootstrap 使用 `geteuid/getpwuid_r` 取得 authoritative home，只从当前 executable 固定反推 Installer resources，并复验 sealed `ReleaseIdentity.json` 与内嵌 InstallPayload；不读取 `HOME`、UI 路径或调用方身份。普通开发构建因缺失 identity resource 返回 `product_identity_unavailable`；社区发布构建通过后四类 operation 进入真实 mutation port。upgrade 先复验历史 ProductManifest、完整 tree、strict ad-hoc identity 和 source/target host adapter；缺失 source 在写入前返回 `driver_unavailable`。
+Rust bridge 在每次执行请求内重新查询并授权。已有首装、重试或重装在分派时再比对同一份授权与回执身份。全新首装只沿用此次调用创建根之前的授权。预检程序装配在创建根前核验，真实静止和容量检查仍在持锁后执行。隔离门禁已证明 `prepared` 持久化、重启投影、stale action 和 active guard。真实用户域 bootstrap 使用 `geteuid/getpwuid_r` 取得 authoritative home，只从当前 executable 固定反推 Installer resources，并复验 sealed `ReleaseIdentity.json` 与内嵌 InstallPayload；不读取 `HOME`、UI 路径或调用方身份。普通开发构建因缺失 identity resource 返回 `product_identity_unavailable`；社区发布构建通过后四类 operation 进入真实 mutation port。升级按[完整产品身份](macos-installation-transaction.md#macos-manifest-bound-adapter)复验旧清单、双程序树、签名与双版本宿主。旧普通升级路径查不到匹配来源时返回 `driver_unavailable`。新准备及续跑遵循[独立准入](#新准备-executor-任务入口)，不能借普通路径启动。
 
 `ReleaseIdentity.json` format v2 固定 `community-adhoc-v1`，并记录 target 与全部历史 source 的 Manager/InputMethod exact requirement 有界集合；Installer 自身先通过 strict ad-hoc 结构验证。Installer 不在自身资源内绑定内容相关 `cdhash`。缺失、额外字段、非普通单链接文件、owner 漂移、集合乱序/重复/重叠或 payload signature/tree 漂移全部失败关闭。
 
@@ -245,6 +247,6 @@ cargo test --locked -p radishlex-ime-product-install --all-targets
 ./scripts/check-repo.sh
 ```
 
-门禁覆盖 absent root 零写入、显式 first-install 固定目录 provisioning、active/stale guard、非终态重启投影、completed receipt 与后续 operation、产品情况分支、fresh reauthorization、四类执行、preflight 阻断、程序 staging、upgrade receipt bootstrap 与 `final_verified` 重启续跑、历史 source 成功/缺失/重复/内容漂移/receipt release 选择、移除数据保留授权、ABI enum 映射、未知 snapshot/action/authorization bits、原生 bundle metadata、固定 layout、完整内嵌 payload、Installer/双 component release identity 失败关闭、已绑定 Rust symbol、标准退出菜单和 UI 源码禁止边界。普通门禁不启动 GUI、不访问真实用户目录或系统输入源；`⌘Q`、关闭窗口和重启恢复仍需在冻结候选上做人工 UX 复验。
+门禁覆盖 absent root 零写入、显式 first-install 固定目录 provisioning、active/stale guard、非终态重启投影、completed receipt 与后续 operation、产品情况分支、fresh reauthorization、四类执行、preflight 阻断、程序 staging、upgrade receipt bootstrap 与 `final_verified` 重启续跑、按回执中的完整产品身份选源、历史 source 缺失/重复/内容漂移、移除数据保留授权、ABI enum 映射、未知 snapshot/action/authorization bits、原生 bundle metadata、固定 layout、完整内嵌 payload、Installer/双 component release identity 失败关闭、已绑定 Rust symbol、标准退出菜单和 UI 源码禁止边界。普通门禁不启动 GUI、不访问真实用户目录或系统输入源；`⌘Q`、关闭窗口和重启恢复仍需在冻结候选上做人工 UX 复验。
 
 真实用户域负向验收、人工输入源交互、静止检查和回退顺序见 [macOS Installer 真实用户域验收 Runbook](runbooks/macos-installer-user-domain-acceptance.md)。

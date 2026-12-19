@@ -164,4 +164,6 @@ target/macos-install-payload/<version>-<build>/
 
 任何需要安装输入法、修改系统设置、使用 Developer ID、提交公证或操作真实 Application Support 数据的后续步骤，都必须进入对应专用 runbook 并另行取得授权。
 
+开发装配会在[社区 Installer 构建](../../scripts/build-macos-release-installer.sh)时复制、重新签名并重建清单。下一版的 `--upgrade-source-product-root` 须使用前一版最终签名的 `Product/`。保留原 Installer 供对应版本重装或接续，独立核对[原件和前驱](../remediation/macos-restart-identity.md#每版要能找回哪份原件)。
+
 社区 Installer 已冻结后，DMG、SHA-256 evidence 与人工放行步骤见 [macOS 社区 ad-hoc DMG Runbook](macos-release-carrier.md)；普通产品装配不得把 ad-hoc 结果表述为 Apple 签名或公证证据。

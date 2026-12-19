@@ -214,7 +214,7 @@ SQLite 用户数据层：
 - 严格、版本化且无敏感内容的 receipt
 - 固定逻辑槽位的文件身份与阶段证据
 - 私有状态目录内的原子 receipt 存储、严格加载与逐状态替换
-- 绑定固定数据根身份的跨进程 Unix socket guard
+- 绑定固定数据根身份的跨进程 Unix socket guard，以及 macOS 内层状态目录锁
 - 固定 userdb 源/目标、保守空间预算、SQLite snapshot 编排与阶段故障注入
 - 固定 settings 保留副本与隔离 migration candidate 编排
 - 完全只读的 startup gate 与终态/非终态恢复判断
@@ -226,13 +226,13 @@ SQLite 用户数据层：
 - 稳定失败分类和中断恢复判断
 - 独立 `PreparationReceipt` / `PreparationJournalStore`、源 family 摘要、保护快照、受控 SQLite 准备及受限 journal 恢复
 - 旧终态 inventory 与逐槽保留接续、新 v1 handoff、终态封存/释放索引及已释放前驱的连续准备
-- 独立取消请求、源库维护收尾、材料封存与受控 outer 兼容投影；`source_ready` / `preserved` 保持启动阻断，完整取消及真实产品接线仍另需资格
+- 独立取消请求、源库维护收尾、材料封存与受控 outer 兼容投影。`source_ready` / `preserved` 保持启动阻断，独立资格与最终释放仍待接入。
 
 该 crate 的既有 v1 路径已闭合固定布局内从 `preflighted` 到终态的核心调度与数据恢复，但仍不停止进程、不定位或启动产品 host，也不提供安装载体；API、副作用与验证入口见 [ime-product-upgrade 组件说明](../crates/ime-product-upgrade/README.md)，macOS 完整状态机见 [数据升级协调器边界](macos-data-upgrade-coordinator.md)。
 
-`preparation_inventory.rs` / `preparation_history.rs` 管理旧终态清单与私有槽位置；`preparation_handoff*` 负责新 v1 回执交接和准备证明封存；`terminal_release*` 负责真实数据终态保留、外层结果确认及绑定祖先核验，`lifecycle_index.rs` 负责唯一释放索引的严格 v1/v2 编码，`lifecycle_release.rs` 区分真实终态与准备取消的生命周期结果，`preparation_released_predecessor.rs` 只读消费已释放前驱。业务 DB/settings/Rime 不移入历史槽，真实 outer/程序授权仍由产品组合层提供。
+`preparation_inventory.rs` 与 `preparation_history.rs` 管理旧终态清单与私有槽位置，[preparation_publication.rs](../crates/ime-product-upgrade/src/preparation_publication.rs) 核对已预留的清单并独占发布。`preparation_handoff*` 负责新 v1 回执交接和准备证明封存；`terminal_release*` 负责真实数据终态保留、外层结果确认及绑定祖先核验，`lifecycle_index.rs` 负责唯一释放索引的严格 v1/v2 编码，`lifecycle_release.rs` 区分真实终态与准备取消的生命周期结果，`preparation_released_predecessor.rs` 只读消费已释放前驱。业务 DB/settings/Rime 不移入历史槽，真实 outer/程序授权仍由产品组合层提供。
 
-`maintenance_inspection.rs` 提供准备/取消六类只读状态，复用严格实物与祖先核验，不创建文件、取得 guard 或打开 SQLite；Executor 交叉核验实际 outer 后投影到 Driver/Bridge/AppKit，普通 v1 写入口重新拒绝维护状态。
+`maintenance_inspection.rs` 提供准备与取消的只读状态。在 macOS 上持有状态目录共享锁，前后复核 socket 与材料身份，不取得写锁、不创建文件、不打开 SQLite。Executor 交叉核验实际外层回执后投影到 Driver、Bridge 和 AppKit。普通 v1 写入口拒绝维护状态。
 
 `preparation_cancellation*` 保存独立不可撤回请求，`cancellation_source*` 分担源库收尾、严格记录、持久化与受限 journal 恢复，`cancellation_archive*` 保留取消材料并受控恢复 outer 兼容投影，`cancellation_release*` 负责完整不可变证明、实物解析、索引发布与受资格约束的最后 marker 协调；不回用普通准备入口，不修改双层 v1 失败码，也不以 `source_ready` 或 `preserved` 解除启动门禁。完整合同见组件说明和当前激活设计。
 
@@ -243,7 +243,8 @@ SQLite 用户数据层：
 - `first_install`、`upgrade`、`repair`、`remove_programs` 的显式 source/target 关系；
 - ProductManifest、bundle tree 与 canonical code identity evidence 组成的无路径产品身份；
 - staged/backup/installed evidence 只追加状态机，以及程序提交后的显式 rollback；
-- `.radishlex-install-v1` 私有 receipt、原子替换、root identity 与跨进程 Unix socket guard；
+- `.radishlex-install-v1` 私有回执、根身份、Unix socket 与 macOS 状态目录锁。
+- 全新首装只允许本次独占创建空根的调用方发布[首份回执](../crates/ime-product-install/src/filesystem/first_install.rs)。重装与首装重试须绑定原装配。
 - 终态 operation chain 与当前运行 Manager/InputMethod 身份 startup decision。
 
 该 crate 不依赖 `ime-product-upgrade`，不读取 bundle、验证签名、停止进程、复制/删除程序或接受安装路径。当前已形成外层事务状态、双目标 staging/rename/fsync、精确恢复、只读 current/binding 校验和 startup decision；M4-P02 结果映射由平台组合 crate 承担。API 与验证入口见 [ime-product-install 组件说明](../crates/ime-product-install/README.md)，完整边界见 [macOS 程序安装事务](macos-installation-transaction.md)。
@@ -352,6 +353,7 @@ apps/radishlex-manager/
 边界要求：
 
 - `bridge` 复制 native borrowed data 后再释放 handle。
+- macOS 的 `MainFlutterWindow` 在界面加载时设置权限掩码。[AppDelegate](../apps/radishlex-manager/macos/Runner/AppDelegate.swift) 在安装和数据门禁通过后才创建 Flutter 并注册插件与运行通道。
 - macOS method channel 只解析固定产品路径、收紧本地文件权限和读写 InputMethodKit 隐私偏好；不承载 userdb、排序、同步或密钥真相源。
 - `models` 不重新实现 Rust 排序、合并或隐私规则。
 - `screens` 只编排用户交互和展示结构化状态。
@@ -365,7 +367,7 @@ apps/radishlex-manager/
 
 仓库根 `version.json` 是产品版本与 Flutter build number 的唯一人工真相源。`packaging/macos/product.json` format v3 是其 macOS 镜像，并固定最低系统、bundle ID、FFI ABI、userdb schema、manifest 版本、数据布局与 `community-adhoc-v1`；`packaging/macos/install-layout.json` 固定 DMG + 独立用户域 Installer、两个 component-to-target 映射、Application Support、安装事务状态和移除语义。`packaging/rime/product-rime-data.json` 绑定产品 schema、Apache 词典来源 commit/hash、运行时路径和逐资产许可证；`scripts/rime-product/product_data.py` 负责离线校验与装配。
 
-`scripts/macos-product/product_manifest.py` 校验版本镜像与源码声明，生成/复验无绝对路径的 ProductManifest v3；`install_layout.py` 以 committed layout、target 与显式历史 source assembly 生成 InstallPayloadManifest v2；`release_identity.py` 固定双 component strict ad-hoc requirement 集合；`community_release.py` 生成/复验 DMG SHA-256 evidence。四层证据都不保存签名凭据、公证上传或用户数据；具体产品构建见 [macOS 产品装配 Runbook](runbooks/macos-product-assembly.md)，用户安装与发布载体见 [macOS 社区 ad-hoc DMG Runbook](runbooks/macos-release-carrier.md)。
+`scripts/macos-product/product_manifest.py` 校验版本镜像与源码声明，生成/复验无绝对路径的 ProductManifest v3；`install_layout.py` 以 committed layout、target 与显式历史 source assembly 生成 InstallPayloadManifest v2；`release_identity.py` 固定双 component strict ad-hoc requirement 集合；`community_release.py` 依赖当前版本元数据生成和复验 DMG 摘要，现有入口的[历史载体限制](runbooks/macos-release-carrier.md#发布前复验)仍适用。四层证据都不保存签名凭据、公证上传或用户数据；具体产品构建见 [macOS 产品装配 Runbook](runbooks/macos-product-assembly.md)，用户安装与发布载体见 [macOS 社区 ad-hoc DMG Runbook](runbooks/macos-release-carrier.md)。
 
 `packaging/linux/` 保存 format v1 Linux product mirror、`debian-system-v1` component layout、Debian control/artifact contract、desktop/icon source 和 `debian-local-deb-v1` identity；不保存生成的 `.deb`、rootfs 构建物、apt repository metadata、签名凭据或用户数据。`scripts/linux-product/product_metadata.py` 负责格式与派生值，`source_contract.py` 交叉验证 version/build、ABI/schema、RimeData lock、dependency/font profile 与源码身份，`rootfs.py` 从显式 Manager/addon 输入离线装配临时 `DESTDIR` 并生成 canonical product manifest；`deb_artifact.py` 生成和重验 canonical ar/USTAR、control、md5sums 与 SHA-256 evidence，`shlibdeps_diagnostics.py` 精确核验私有未版本库和 Debian 13 ARM64 libc6 usrmerge 诊断。Rust/Cargo 与 C++ 产品构建路径映射为稳定 identity，强门禁扫描全部 ELF 的 repo/home/staging 泄漏；真实 Debian 13.6 ARM64 载荷与重复 `.deb` 构建已通过。以上入口不写真实 `/usr`、`/var`、dpkg database 或 XDG，也不把载体生成称为安装完成。完整边界见 [Linux 安装维护边界](linux-installation-maintenance-boundary.md)。
 
@@ -424,13 +426,19 @@ IMK 构建与验收工具按职责分开，均在产品按键路径之外。
 
 `platforms/macos-product/UpgradeCoordinatorAdapter/` 是实现 `UpgradeCoordinatorPort` 的 Rust 平台组合层。它只从 source/target 产品根的严格 `ProductManifest.json` 解析固定双 bundle 与 helper，逐次复验 helper 长度和 SHA-256；所有 checkpoint 使用 target Manager preflight，candidate/final 使用 target 双端 validation，回滚恢复使用 source 双端 validation。仅测试 feature 可把这些真实 helper 重定向到 canonical temp 根下的私有合成 user home，并覆盖成功、端点失败、静止丢失、回滚和重启恢复；生产 runner 清除该覆盖。该 crate 不解释 SQLite 内容、不接收数据路径、不进入输入热路径，也不替代 M4-P03 的 code signature 与安装来源验证。
 
-`platforms/macos-product/InstallAdapter/` 是 M4-P03 的 manifest-bound 程序平台组合层。它内嵌 committed install layout，严格解析 payload v2、target 与全部历史 source ProductManifest，按完整文件与内部 symlink 形成 bundle tree 身份，并把 strict ad-hoc `TeamIdentifier=not set`、CodeDirectory/CDHash、designated requirement 与 sealed requirement 集合转换为脱敏 code identity SHA-256。adapter 只从 authoritative current-user home 形成固定双目标，按外层 receipt release 暴露只读历史 source lookup，使用 metadata-preserving `ditto` 填充核心 staging，递归同步后记录 evidence，并在 source、installed 和 restored 阶段重新复验 tree/code identity。普通门禁只使用合成 verifier/copy port，不访问真实用户目录或签名凭据。
+`platforms/macos-product/InstallAdapter/` 内嵌安装布局，校验 payload v2、目标与各历史 ProductManifest。逐件核对程序树、内部链接、签名和所属组件的密封要求，按[外层回执的完整产品身份](macos-installation-transaction.md#macos-manifest-bound-adapter)查找升级前驱。适配器从系统确认的用户主目录定位双目标，用 `ditto` 保留元数据填充暂存目录，递归同步后记录证据，并在来源、安装和恢复阶段重验。普通门禁使用合成验证与复制端口，不访问真实用户目录或签名凭据。
 
 `platforms/macos-product/InstallCoordinatorAdapter/` 是 M4-P03 的跨核心组合层。它不接管两个 receipt 的字段或文件操作，只在同时持有 install/upgrade guard 时验证同一 operation ID、data-root identity、source/target release 和双 `ProgramSwitchStore` binding。M4-P02 每个 quiescence checkpoint 同时消费 `InstallAdapter` 提供的 target 双 bundle 身份结果；数据失败只有在 data terminal、source 双程序精确恢复并重复复验后才把外层推进到 `rolled_back`。9 项合成测试覆盖成功、两类数据失败、静止/身份暂不可得、重启续跑、未持久化双 receipt 状态和绑定拒绝。
 
-其中 `cancellation_release.rs` 将准备取消完整证明绑定到真实 outer guard、活动旧终态、两代产品及独立旧程序资格，资格返回后复验产品/静止。`InstallerExecutor/src/cancellation_observation.rs` 复用安装适配器执行同 root 的程序实物核验，`cancellation_authorization.rs` 提供可撤销/到期的任务授权并组合专用 native root/双程序静止观察；`cancellation_execution.rs` 连续持有双 guard，连接取消请求、源库收尾、材料封存和证明发布，最终释放另用 proof 授权与显式资格提供者。`preparation_execution.rs` 接新准备任务与精确重开，`preparation_outer.rs` 负责 reservation 前旧 outer canonical 封存与物理身份，`preparation_authority.rs` 在连续双锁下提供 fresh 程序/静止/任务授权。`preparation_rebinding.rs` 严格连接交接证明和现存 v1 链，`preparation_continuation.rs` 接初始授权、持久化重验和保留双锁的准入任务；`prepared_execution.rs` 与 `prepared_authority.rs` 接同锁程序/data/终态执行、进展态重授权和逐检查点观察。完整交接/封存的只读投影可提供 action `10`，Bridge 的 `prepared.rs` 独立重读并授权；新准备/取消 dispatch 尚未开放，旧程序资格接口无默认放行实现。实现与合成验证边界见各组件 README 和当前设计。
+`InstallCoordinatorAdapter/src/cancellation_release.rs` 在持有外层锁时核对旧终态、两代产品和独立资格。`InstallerExecutor/src/cancellation_observation.rs` 与 `cancellation_authorization.rs` 复核同一根、程序、静止条件和授权。`cancellation_execution.rs` 在双锁内保存请求、收尾源库、封存材料并发布证明。最终释放需要独立旧程序资格和对应授权，产品尚未开放。
 
-`platforms/macos-product/InstallerDriver/` 把外层 receipt/guard 和平台已验证的 installed-product situation 投影为 snapshot v1，不创建状态目录、不解释路径或执行 mutation。它固定 operation、phase、action、稳定 error、receipt progress、manual prompt 与保留数据策略，并在形成 authorized intent 前拒绝 stale action 和缺失确认。`InstallerExecutor/` 在 guard 内重取证并执行可续跑事务，upgrade 还从外层 receipt 与固定 data root bootstrap/rebind 数据 receipt。`InstallerBridge/` 固定 AppKit 使用的整数 enum、POD snapshot 和版本化 native ABI，并从系统用户数据库、当前 executable、sealed community ad-hoc identity 和内嵌 InstallPayload 形成 user-domain bootstrap；四类 operation 都已接真实 platform mutation port，upgrade 在 dispatch 前按 receipt 精确选择并构造历史 source/target coordinator，缺失或漂移 source 在写入前阻断。`InstallerApp/` 只展示 snapshot、固定目标与脱敏摘要，不在 UI 中实现复制、rename、删除、receipt 或 TIS 操作。普通开发构建因缺失 sealed identity 返回 `product_identity_unavailable`。
+`InstallerExecutor/src/preparation_execution.rs` 编排新准备和原号恢复，`preparation_outer.rs` 区分旧安装回执的暂存与正式发布。首次准备记录发布后，先发布本次新建的数据清单，再发布旧安装回执目录。`preparation_authority.rs` 复核授权、程序与静止条件。`preparation_rebinding.rs`、`preparation_continuation.rs` 复验交接与双锁准入，`prepared_execution.rs`、`prepared_authority.rs` 负责交接后程序、数据和终态执行。
+
+Bridge 的 [preparation.rs](../platforms/macos-product/InstallerBridge/src/preparation.rs) 已接入开始准备、继续准备和保存取消请求（动作 11、12、13）。准备交接后须另行确认，才由 [prepared.rs](../platforms/macos-product/InstallerBridge/src/prepared.rs) 接续升级（动作 10）。[动作 13](macos-installer-app-boundary.md#取消-executor-任务入口)只保存请求与材料，归档位置不能证明取消已完成。
+
+`platforms/macos-product/InstallerDriver/` 只读投影安装状态、动作和错误，按当前快照检查确认。`InstallerExecutor/` 持锁后再核对程序和回执。[首装执行器](../platforms/macos-product/InstallerExecutor/src/first_install.rs)区分本次新根、保留数据重装和已有事务。普通 v1 升级恢复从同一外层锁接续到数据锁，不能替代源库准备。
+
+`InstallerBridge/` 固定 AppKit 使用的整数 enum、POD snapshot 和版本化 native ABI。从系统用户数据库、当前 executable、密封的社区签名要求和内嵌 InstallPayload 确定运行环境。普通开发构建缺少发布身份时返回 `product_identity_unavailable`。`InstallerApp/` 只展示快照、固定目标与脱敏摘要，不在 UI 中实现文件操作或控制输入源。
 
 R01B 实机与回滚遵循 [专用 runbook](runbooks/macos-r01b-personalization-acceptance.md) 的授权 A/B：授权 A 才允许签名、安装、系统设置、人工交互和保留 userdb 的普通清理；授权 B 只在 receipt 归属、设置恢复和数据库关闭条件满足后删除本轮四个固定 SQLite 文件并把预存空父目录恢复为 `0755`，不得删除父目录。该 runbook 现在作为关闭证据与回归边界保留。副屏和 VoiceOver 仍按平台边界文档的已知限制处理，自动 contract 不能替代对应实机证据。`platforms/android-ime/keystore-bridge/` 只是 Android Keystore 算法与 JNI 能力验证工程，不是完整 Android IME。
 

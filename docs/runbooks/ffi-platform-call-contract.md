@@ -36,7 +36,9 @@ radishlex_product_install_startup_gate(request_v1, result_v1, error_out)
 radishlex_product_upgrade_startup_gate(request_v1, result_v1, error_out)
 ```
 
-外层 install gate 必须先于数据 upgrade gate；前者检查程序事务和当前真实 bundle 身份，后者检查 Application Support 数据事务，两者不能合并或互相代替。平台层只负责从用户域解析固定 `Application Support/RadishLex` 和当前 effective uid，不接受命令行、环境变量、UI 或普通业务代码提供数据路径。外层 gate 不接受 bundle path、release、manifest 或 identity 字段；macOS FFI 从当前 executable 反向绑定固定用户域 bundle，并复验 Info.plist、完整 bundle tree、strict ad-hoc code identity 与 sealed requirement 集合。两个调用位置都必须早于 Flutter delegate、Manager settings/userdb、`IMKServer`、Rime runtime 和任何业务初始化。
+外层 install gate 先检查程序事务，适用的终态才核对当前组件的[磁盘身份](../ffi-product-upgrade-reference.md#外层-install-startup-gate)。内层 upgrade gate 再检查数据事务。平台只提供固定用户域的 `Application Support/RadishLex` 和当前有效 uid，不能从命令行、环境变量、UI 或业务代码取得路径或签名依据。
+
+Manager 在主窗口加载时设置私有权限掩码。正常分支通过两层门禁后才在[既有主窗口](../../apps/radishlex-manager/macos/Runner/MainFlutterWindow.swift)中创建 Flutter、注册插件和运行通道，再转发父类启动通知。IMK 在创建 `IMKServer` 前消费两层结果。settings、userdb 和 Rime 业务初始化都必须晚于两个允许结果。
 
 外层 gate 只有下列 decision 可以继续到数据 gate：
 
@@ -56,7 +58,7 @@ RADISHLEX_STARTUP_GATE_ALLOWED_TERMINAL_RECEIPT
 
 任一层出现 active guard、非终态 receipt、损坏 receipt、中断 artifact、未知对象、unsafe root/state 或 identity drift 都必须阻止启动；外层 `completed remove` 同样阻断。非 `Ok` status、result version 不是 v1、未知 decision/error/state 或 native symbol 缺失同样失败关闭。平台不能为了恢复启动而创建目录、chmod、删除 sidecar/receipt 或改用 fixture；现场处置只能交给对应协调器。
 
-两层 gate 都完全只读。首次启动时 data root 不存在属于正常允许结果，平台只能在两层门禁通过后由既有产品 bootstrap 创建正常数据目录。
+两层门禁都只读。即使旧兼容路径允许缺根或缺状态，也不能据此认定首次安装、证明实际运行来源或补写回执。[首装](../macos-installation-transaction.md#首装与保留数据重装)由 Installer 独立判定。平台只能在两层允许后按既有启动流程创建正常数据目录。
 
 ### 0b. Linux 产品业务初始化前执行共用门禁
 
@@ -291,7 +293,7 @@ radishlex_userdb_import_batches_new(db_path, error_out)
 
 ### 产品升级候选验证
 
-产品 candidate validation 只能由各自 bundle 内无参数 `Contents/Helpers/RadishLexUpgradeValidationHost` 调用，普通 Dart bridge、InputMethod controller、安装参数或通用 CLI 不得直接暴露：
+下列接口只能由各自 bundle 内的 `Contents/Helpers/RadishLexUpgradeValidationHost` 调用。普通 Dart bridge、InputMethod controller、安装参数或通用 CLI 不得直接暴露这些接口。
 
 ```text
 radishlex_manager_upgrade_validate_candidate(request_v1, summary_v1, error_out)
@@ -300,11 +302,11 @@ radishlex_input_method_upgrade_validate_candidate(request_v1, summary_v1, error_
 
 规则：
 
-- Manager host 固定 candidate/settings 路径，验证 current-schema 管理查询与 settings format v1 兼容；InputMethod host 固定 candidate、本 bundle 只读 RimeData/schema 与隔离临时 Rime user data。锁定 YAML 只允许部署到该临时目录，不能写入 bundle、Application Support 或 candidate。
-- 两个 FFI request 的路径字段只用于原生 host 到 Rust 的窄调用边界，不授权上层接受任意路径；host 必须自行解析固定产品位置并拒绝参数。
+- [原生 host](../../platforms/macos-product/UpgradeValidationHosts/Sources/RLXUpgradeValidationSupport.m)无参数时检查迁移候选，`--post-switch` 时检查最终路径的 `userdb.sqlite3`。Manager 在这两种模式下分别检查设置备份和产品设置，验证 current-schema 管理查询与 settings format v1 兼容。InputMethod 使用本 bundle 只读 RimeData/schema 与隔离临时 Rime user data。锁定 YAML 只允许部署到该临时目录，不能写入 bundle、Application Support 或受检数据库。
+- 两个 FFI request 的路径字段仅由原生 host 解析固定产品位置后填写。拒绝外部路径及上述两种形式以外的所有参数。
 - validation summary version 固定为 v1。Manager 只能设置 management/settings check，InputMethod 只能设置 personalized runtime/candidate signal check；schema 必须与 receipt 目标一致。
-- candidate 必须保持全字节不变，调用前后都不得存在 WAL/SHM/journal；不得产生选择、负反馈、导入、同步或 settings 写入。
-- FFI summary 不是持久化授权。只有持有 upgrade guard 的协调核心在复验 receipt、candidate identity 与 sidecar 后，才能记录 validation evidence 并推进状态。
+- 两种模式下受检数据库都须保持全字节不变，调用前后都不得存在 WAL/SHM/journal。不得产生选择、负反馈、导入、同步或 settings 写入。
+- FFI summary 不是持久化授权。只有持有 upgrade guard 的协调核心[按阶段复验回执、数据库身份与 sidecar](../ffi-product-upgrade-reference.md#evidence-转换)后，才能记录 validation evidence 并推进状态。
 
 ## 平台绑定注意事项
 
@@ -343,7 +345,7 @@ radishlex_input_method_upgrade_validate_candidate(request_v1, summary_v1, error_
 - contract 查询成功，能识别 `version = 9`、key result v2、按键/候选选择共用的 owned result 和 owner-thread policy。
 - 外层 install gate 与数据 upgrade gate 分别覆盖 data root absent、状态目录 absent、终态允许、非终态阻止、active guard、损坏 receipt、中断 artifact 和 identity drift；外层另覆盖 `completed remove`，并检查两层门禁前后目录树与字节保持不变。
 - Linux startup gate 覆盖 development/system 编译身份、receipt absent/terminal/nonterminal、guard/tmp、Config-Files/半配置、completed remove、staging proof、Manager bundle/Fcitx scope、双 FFI equivalence、sibling/input FFI symbol-origin 绑定源码合同、未知结果、Manager/Fcitx 顺序和 state/XDG 零写入；动态 preload/错误 sibling 正负测试随新的 Linux payload 补齐。
-- Manager/InputMethod validation host 拒绝参数，只读固定 candidate；覆盖候选损坏、双端打开失败、字节保持不变和 sidecar 零残留。
+- Manager/InputMethod validation host 分别核对无参数和 `--post-switch` 的固定路径，拒绝其他参数。覆盖候选损坏、双端打开失败、字节保持不变和 sidecar 零残留。
 - 创建 session 后在 owner thread 上 handle key，核对 consumed / commit / 同事件 snapshot，提交候选并释放所有 owned handle。
 - personalized session smoke 覆盖受控 learning context、display/engine index 不同仍提交正确候选、selection 的 `recorded/deferred`、学习失败不丢 commit，以及 storage/read/rank 退化状态。
 - secure、敏感或 unknown context 断言不读取不写入个人化数据；隐私模式断言可读既有排序但不新增 selection、term 或 weight。

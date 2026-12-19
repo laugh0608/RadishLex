@@ -10,7 +10,7 @@ Windows / Linux 原生兼容验收等目标设备就绪。使用容器或模拟�
 
 - 11-14 固定 `40-2` seed（R `65a4147`）。`40-3`（T `fa3b2c5`）通过全仓验证、ARM64 实物核验和宿主回读。常态分支 `dev`，主线 `master`。
 - `40-2 → 40-3` 已完成连续 L6 与 `upgrade_quiesced` 恢复。`40-3` 普通用户启动遇 `PermissionDenied`。`40-4` 已完成 P05C 桌面与冷启动实测，退出评审的证据已核对，剩余实机项目留待发布准备期。
-- 已退出 M0-M3、M4 macOS build 38 单版本产品验收、M5-P01-P05A。Linux P05B 已有确定性 `.deb`、实际载体流式关系校验、恢复型事务核心、固定系统 observer/executor、concrete mutable port、受控维护 CLI 与 Manager/Fcitx 共用只读 startup gate。
+- 已退出 M0–M3、M4 macOS build 38 单版本产品验收、M5-P01–P05A。Linux P05B 已有确定性 `.deb`、载体流式核验、可恢复事务、固定系统观察器与执行器、受控写入端口、维护 CLI 和双端只读启动门禁。
 - 精确 T `1773cae` 的常规日志覆盖八个自动中断合同。三个代表恢复边界仍须核对修复版本的实机证据。
 
 ## 能力与开放状态
@@ -20,7 +20,7 @@ Windows / Linux 原生兼容验收等目标设备就绪。使用容器或模拟�
 | 能力 | 实现与自动验证 | 实机证据 | 产品开放与发布 |
 | --- | --- | --- | --- |
 | macOS 离线输入与本地管理 | REV-03 缩短锁等待，REV-04 保留五项并追加用户词。[分批验证范围](../devlogs/2026-W50.md#2026-12-13-日终回顾) | build 38 历史验收，39 已验普通选词和学习。41 翻回首屏恢复六项，用数字键选「室」「市」各上屏、学习一次。延迟待测 | 已验范围限受控本地使用，尚未公开发布 |
-| macOS 安装维护 | Installer 双层事务、启动门禁 | 38 单版本，39→40 中止恢复 | 本机连续升级待验 |
+| macOS 安装维护 | 双层事务、原装配重装和 [Manager 启动](../devlogs/2026-W51.md#2026-12-19-macos-载体复验与-manager-启动)已分批定向验证 | 38 单版本，39→40 中止恢复 | 本机连续升级待验 |
 | Linux 输入与本地管理 | Fcitx5 addon、共享 XDG/FFI、Manager | `40-4` Wayland/X11、同库与冷启动实测 | 受控本地验收；尚未公开发布 |
 | Linux 安装维护 | `.deb`、事务、startup gate、八个 crash 自动合同 | `40-2 → 40-3` 的连续六步、依赖、字体、冷启动和 `upgrade_quiesced` 恢复。两个历史 crash 按共同合同引用 | P05C 实测已归档，待 M5 退出评审 |
 | 加密同步 | 协议、服务、客户端及受控合成资格链 | macOS key backend 与本地 HTTPS 资格记录 | 真实用户同步关闭；目标生产部署未验收 |
@@ -38,7 +38,7 @@ Windows / Linux 原生兼容验收等目标设备就绪。使用容器或模拟�
 
 ## 接下来的事项
 
-1. [载体与恢复评审](../remediation/macos-restart-identity.md#签名载体留存运行来源与恢复准入)完成，Manager 启动顺序已定向验证。下一步设计历史载体复验，再核对修复与移除的装配绑定、社区包运行来源。跨设备号、旧程序资格和取消最终释放仍关闭。
+1. 优先设计[历史载体跨版本复验](../remediation/macos-restart-identity.md#历史载体跨版本复验的设计任务)。仓库升到 B 后仍能用独立记录核对原 A，拒绝换包或缺件。随后核对修复与移除的装配绑定、社区包实际进程。跨设备号、旧程序资格和取消最终释放仍关闭。
 2. build 41 [盘点因登记冲突中止](../remediation/macos-restart-identity.md#第十二批原账号盘点与接管边界)，冻结且禁作升级源。分步授权排除冲突、封存并验证空基线后另行首装。
 3. 核实受管程序来源、新合成库与等价起点后，先在 TextEdit [实测 `lanlvzhou` 分段与取消](../runbooks/macos-inputmethodkit-development.md#rev-03-与-rev-04-实机复验)。旧批两次学习不跨批累计。
 4. 实测两次连续升级、其余选词、隐私切换及普通与争锁上屏延迟。各组及回滚另授权。晋级前同一候选补常规质量与适用 macOS 恢复专项，每轮独立授权。
@@ -49,7 +49,7 @@ Windows / Linux 原生兼容验收等目标设备就绪。使用容器或模拟�
 - P04 已完成 Debian 13 ARM64 Wayland/X11、多应用输入、隐私、同库学习、Manager、导入导出与重启验收；11-14 所有者批准退役 P04 专机，历史验收结论仍只适用于当时版本。P05 不复用其历史数据。
 - P05 首个载体固定为 Debian 13 ARM64 系统级本地单 package `.deb`，identity `debian-local-deb-v1`；不是公开 repository 或通用 Linux 包。layout 绑定 Manager、双 FFI、addon、RimeData/source/license、desktop/icon 与 product manifest，字体依赖发行版 `fonts-noto-cjk`/`fonts-dejavu-core`。
 - 五类 operation 默认对用户 XDG 零写入并保留数据；首批升降级只接受 ABI/schema/XDG/settings/privacy/Rime contract 相同的 artifact。v1 package 不含 RadishLex maintainer scripts，外部 scripts/triggers 不能代表产品 transaction completed。
-- actual `.deb`、依赖/版本/dpkg status、receipt/staging/guard、固定 `/usr/bin/dpkg` executor、`/proc/*/maps` 静止与只读 startup gate 的完整合同见 Linux 安装维护边界；current 不重复设计细节。
+- `.deb` 实物、依赖、dpkg 状态、事务材料、固定执行器、静止和只读启动门禁的完整合同见[安装维护边界](../linux-installation-maintenance-boundary.md)。
 
 ## 当前证据摘要
 
