@@ -248,7 +248,7 @@ InputMethodKit 候选条属于输入法进程的独立浮层。只截取宿主�
 
 先核对[现场停止线](../status/current.md#停止线)。[启动入口](../../platforms/macos-imk/Sources/main.m)与[输入会话](../../platforms/macos-imk/Sources/RadishLexRuntime.m)均从当前用户域解析 `Application Support/RadishLex`。仅更换 bundle 路径或构建目录仍会触及同一数据根。
 
-build 41 安装前，旧程序与数据已[整体归档](macos-rev01-rev02-acceptance.md#2026-12-13-当前账户整体归档)。当时空出的固定路径现由冻结现场占用。重新准入前先按[新起点评审](../remediation/macos-restart-identity.md#新起点评审)核定隔离与回滚条件。
+build 41 安装前，旧程序与数据已[整体归档](macos-rev01-rev02-acceptance.md#2026-12-13-当前账户整体归档)。当时空出的固定路径现由冻结现场占用。[原账号重新准入评审](../remediation/macos-restart-identity.md#第八批原账号重新准入评审)结论为暂停。下文的复制、输入及普通清理均不适用于冻结现场。普通清理会递归移除安装副本和 Rime，禁止用于腾空路径。
 
 签名与复制按[集中验收冻结点](#集中验收冻结点)分开执行。复制前重新核实当前登录用户、两个原程序路径、数据根和旧事务目录无占用，系统设置现有列表无 RadishLex，TIS 归零，产品进程停止。核对隐私设置基线与本轮回滚目标，只允许使用新建的合成数据。若出现旧数据、链接、身份漂移或未知状态，保留原状并停止。归档不参与启动、恢复或清理。移除输入源、程序和本轮学习库的授权分别记录，不能沿用历史清理授权。
 
@@ -279,6 +279,8 @@ build 41 安装前，旧程序与数据已[整体归档](macos-rev01-rev02-accep
 隔离演练的[文件占用检查](../remediation/macos-restart-identity.md#第五批文件占用检查)逐个核对本次已打开的描述符和独立进程阳性对照。回滚时 `remove_open` 复用已核实的数据根描述符，避免额外打开目录。删除主库后若发现新占用，保留剩余目录，停止本次操作。真实进程退出、登记恢复和清理授权仍要分别确认。
 
 隔离演练通过独立临时目录模拟[凭据保管](../remediation/macos-restart-identity.md#第七批独立保管与中断判定)。交接中断时先按[只读判定](../remediation/macos-restart-identity.md#只读判定)核对状态。控制方尚未确认时保留现场，即使本地已有完整记录也不得重放操作。控制方已确认回滚时，本批只能复核。真实验收仍需独立于整卷恢复范围的保管方式。
+
+V2 的初始和终止阶段均要求安装副本在场，不能证明平台复制前或撤出后的状态。[新批次交接设计](../remediation/macos-restart-identity.md#新批次的交接顺序)保留先平台、后数据的次序。建库凭据只能识别原对象，撤出后生成的删除计划也不能证明主库从关闭时起未变。缺少撤出前独立固定的关闭版本、摘要或 Rime 去向时停止。设计尚未接入实机，不能据此申请删除冻结库。
 
 适用于 REV-03 / REV-04 原账号的 `Library/Application Support/RadishLex` 初始缺失场景。回滚目标是恢复缺失，保留 `Application Support`。R01B 的空目录原本就存在，继续按原合同保留。运行 `python3 -I -B scripts/macos-imk/test_fresh_userdb.py` 可在仓库临时目录演练[文件操作](../../scripts/macos-imk/fresh_userdb.py)。模块没有实机命令行入口，不查询系统或决定授权。
 

@@ -51,6 +51,8 @@ IMK 合同专项还运行[文件占用检查](../remediation/macos-restart-ident
 
 [凭据保管演练](../remediation/macos-restart-identity.md#保管验证与限制)的 `CustodyTests` 和 `InterruptionTests` 随 IMK 合同专项执行。`ProcessTests` 单独验证短时子进程竞争、确认前后退出和跨进程只读判定。全部使用仓库临时目录，不接入 Keychain 或外部服务。
 
+[交接隔离验证](../remediation/macos-restart-identity.md#交接隔离验证)的 `PlatformBoundaryTests` 和 `PreservationTests` 随 IMK 合同专项执行。覆盖安装副本或 Rime 缺失、数据根整体保留、新旧凭据隔离及主库版本漂移。使用合成目录模拟撤出，不操作系统登记或真实 Rime。
+
 两个专项都不安装输入法。真实输入源、运行来源、应用上屏与学习回读按[实机手册](macos-inputmethodkit-development.md#rev-03-与-rev-04-实机复验)单独验收。
 
 ## 安全和恢复覆盖
