@@ -192,32 +192,48 @@ static NSString *const RLXUnknownDriverResult = @"unknown_driver_result";
         @"cancellation_finishing_source": @"取消前的词库收尾尚未完成",
         @"cancellation_preserving": @"取消材料尚未完成封存",
         @"cancellation_awaiting_qualification": @"取消仍被阻断",
-        @"cancellation_completed": @"本次升级准备已取消",
+        @"cancellation_completed": @"取消请求已归档，结果待核实",
     };
     return titles[self.phaseCode] ?: @"当前不能继续";
+}
+
+- (NSString *)cancellationWarning {
+    NSString *request = [self.phaseCode isEqualToString:@"preparing_source"]
+        ? @"一旦保存取消请求，就无法继续本次升级。"
+        : @"取消请求已保存，无法继续本次升级。";
+    return [request stringByAppendingString:@"本版安装器无法完成取消。旧版本的兼容性尚未确认，暂不能启动旧版本。"];
 }
 
 - (NSString *)statusDetail {
     if ([self.primaryActionCode isEqualToString:@"continue_prepared_upgrade"]) {
         return @"词库准备已完成交接，升级尚未完成。继续前请切换到其他输入源并关闭管理器；安装器会核验当前进度与程序身份，完成升级或继续已记录的恢复。";
     }
+    if ([self.secondaryActionCode isEqualToString:@"preserve_preparation_cancellation"]) {
+        return [@"请先切换到其他输入源并关闭管理器。选择“继续词库准备”后，升级仍需另行确认。"
+            stringByAppendingString:self.cancellationWarning];
+    }
     if ([self.primaryActionCode isEqualToString:@"begin_source_preparation"] ||
         [self.primaryActionCode isEqualToString:@"resume_source_preparation"]) {
         return @"请先切换到其他输入源并关闭管理器，再确认准备升级词库。准备过程保留用户数据；准备成功后仍需再次确认继续升级，尚不表示升级完成。";
     }
     if ([self.primaryActionCode isEqualToString:@"preserve_preparation_cancellation"]) {
-        return @"可以确认保存取消请求与材料，必要时继续安全的源词库收尾。所有数据与事务材料保留；保存后仍等待旧版本兼容性资格，暂不能启动旧版本，也不能回到本次升级。保存材料不等于完成取消。";
+        return [self.cancellationWarning stringByAppendingString:@"安装器会保留全部数据和事务材料，必要时会完成词库收尾。"];
     }
-    NSDictionary<NSString *, NSString *> *maintenanceDetails = @{
-        @"preparing_source": @"准备记录尚未完成。当前只提供状态查看，刷新不会继续维护或开始升级；已有词库及事务材料保持保留。",
-        @"cancellation_requested": @"取消请求已保存，但取消尚未完成。源词库收尾及材料保留仍需核验，当前只能刷新状态。",
-        @"cancellation_finishing_source": @"取消所需的源词库收尾尚未完成。请保留现场；刷新只重新检查状态，不会继续处理词库。",
-        @"cancellation_preserving": @"源词库收尾已有记录，取消材料的封存与最终释放尚未完成。请保留现场，当前不能重新升级或移除程序。",
-        @"cancellation_awaiting_qualification": @"取消材料已保留，仍需完成旧版本兼容性验证，当前尚未解除启动阻断。刷新不会执行验证或完成取消。",
-        @"cancellation_completed": @"已核验本次准备取消的完整历史记录及最终释放状态，原版本安装回执保留。此页只查看结果，不会启动程序或重新升级。",
+    if ([self.phaseCode isEqualToString:@"preparing_source"]) {
+        return @"准备记录尚未完成。刷新只检查状态，不会继续维护或开始升级。词库及事务材料已保留。";
+    }
+    if ([self.phaseCode isEqualToString:@"cancellation_completed"]) {
+        // Legacy phase 12 only records the request's archived position.
+        return @"已核对归档记录和原版本安装回执。仅凭这些记录无法确认取消流程已完成。请保留现有文件，暂勿启动旧版本。刷新只会重新检查记录。";
+    }
+    NSDictionary<NSString *, NSString *> *pendingDetails = @{
+        @"cancellation_requested": @"词库收尾和材料保存情况仍需核实。请保留现有文件。",
+        @"cancellation_finishing_source": @"词库收尾尚未完成。刷新不会继续处理词库。",
+        @"cancellation_preserving": @"取消材料尚未全部归档。请保留现有文件。",
+        @"cancellation_awaiting_qualification": @"取消材料已保留。刷新只检查状态。",
     };
-    NSString *maintenanceDetail = maintenanceDetails[self.phaseCode];
-    if (maintenanceDetail != nil) { return maintenanceDetail; }
+    NSString *pendingDetail = pendingDetails[self.phaseCode];
+    if (pendingDetail != nil) { return [self.cancellationWarning stringByAppendingString:pendingDetail]; }
     if ([self.primaryActionCode isEqualToString:@"abort_pre_switch_upgrade"] ||
         [self.secondaryActionCode isEqualToString:@"abort_pre_switch_upgrade"]) {
         return @"可以中止尚未切换数据的升级并恢复原版本程序。原词库及备份全部保留；已开始的恢复会继续同一事务。请先切换到其他输入源并关闭管理器。";
@@ -278,7 +294,8 @@ static NSString *const RLXUnknownDriverResult = @"unknown_driver_result";
         return @"确认准备升级词库，并保留全部用户数据和事务材料。请确认已手动切换到其他输入源并关闭管理器；安装器会重新检查当前状态、静止与程序身份。准备成功只表示词库已准备就绪，继续升级仍需新的确认。";
     }
     if ([actionCode isEqualToString:@"preserve_preparation_cancellation"]) {
-        return @"确认保存取消请求与材料；取消后不可回到本次升级。必要时安装器会完成安全的源词库收尾，所有数据与事务材料都会保留。此操作仍需等待旧版本兼容性资格，暂不能启动旧版本；保存材料不等于完成取消。请确认已手动切换到其他输入源并关闭管理器，安装器会重新核验静止与程序身份。";
+        return [self.cancellationWarning stringByAppendingString:
+            @"\n\n安装器会保留全部数据和事务材料，必要时会安全完成源词库的收尾工作。请确认已手动切换到其他输入源并关闭管理器。安装器会再次核对程序身份和占用情况。"];
     }
     if ([actionCode isEqualToString:@"continue_prepared_upgrade"]) {
         return @"确认继续本次已完成词库准备的升级，并保留用户数据。请确认已手动切换到其他输入源并关闭管理器。安装器会重新读取当前状态、检查静止和程序身份；若事务已进入回滚，将继续同一事务的恢复。只有程序、数据与终态封存全部完成后才报告完成。";

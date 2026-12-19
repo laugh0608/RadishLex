@@ -42,6 +42,13 @@ static void Require(BOOL value) {
     if (!value) { fprintf(stderr, "Installer bridge recovery mapping failed\n"); exit(1); }
 }
 
+static void RequireCancellationWarning(NSString *message, BOOL recorded) {
+    Require([message containsString:recorded ? @"取消请求已保存" : @"一旦保存取消请求"]);
+    Require([message containsString:@"无法继续本次升级"]);
+    Require([message containsString:@"本版安装器无法完成取消"]);
+    Require([message containsString:@"暂不能启动旧版本"]);
+}
+
 int main(void) {
     @autoreleasepool {
         NSArray<NSString *> *actions = @[@"none", @"refresh", @"begin_first_install",
@@ -80,6 +87,14 @@ int main(void) {
             RLXInstallerPresentation *view = [[RLXInstallerPresentation alloc] initWithDriverSnapshot:result];
             Require([view isActionEnabled:@"refresh"] && ![view isActionEnabled:@"retry_operation"]);
             Require(!view.showsReceiptProgress && !view.requiresManualQuiescence);
+            if (responsePhase == RADISHLEX_INSTALLER_PHASE_CANCELLATION_COMPLETED) {
+                Require([view.statusTitle isEqualToString:@"取消请求已归档，结果待核实"]);
+                Require([view.statusDetail containsString:@"无法确认取消流程已完成"]);
+                Require([view.statusDetail containsString:@"暂勿启动旧版本"]);
+                Require(![view isActionEnabled:actions[13]]);
+            } else if (responsePhase >= RADISHLEX_INSTALLER_PHASE_CANCELLATION_REQUESTED) {
+                RequireCancellationWarning(view.statusDetail, YES);
+            }
         }
         responsePhase = RADISHLEX_INSTALLER_PHASE_PREPARING_SOURCE;
         responseAction = RADISHLEX_INSTALLER_ACTION_CONTINUE_PREPARED_UPGRADE;
@@ -101,6 +116,10 @@ int main(void) {
             RLXInstallerPresentation *view = [[RLXInstallerPresentation alloc] initWithDriverSnapshot:result];
             Require([view isActionEnabled:actions[index]] && view.requiresManualQuiescence);
             Require([view requiresConfirmationForAction:actions[index]] && !view.showsReceiptProgress);
+            if (index == RADISHLEX_INSTALLER_ACTION_PRESERVE_PREPARATION_CANCELLATION) {
+                RequireCancellationWarning(view.statusDetail, NO);
+                RequireCancellationWarning([view confirmationTextForAction:actions[index]], NO);
+            }
         }
         responseAction = RADISHLEX_INSTALLER_ACTION_RESUME_SOURCE_PREPARATION;
         responseSecondary = RADISHLEX_INSTALLER_ACTION_PRESERVE_PREPARATION_CANCELLATION;
@@ -109,7 +128,18 @@ int main(void) {
         RLXInstallerPresentation *preparation = [[RLXInstallerPresentation alloc] initWithDriverSnapshot:result];
         Require([preparation isActionEnabled:@"resume_source_preparation"] &&
             [preparation isActionEnabled:@"preserve_preparation_cancellation"]);
+        RequireCancellationWarning(preparation.statusDetail, NO);
+        RequireCancellationWarning([preparation confirmationTextForAction:actions[13]], NO);
         responseSecondary = RADISHLEX_INSTALLER_ACTION_NONE;
+        responseAction = RADISHLEX_INSTALLER_ACTION_PRESERVE_PREPARATION_CANCELLATION;
+        for (responsePhase = RADISHLEX_INSTALLER_PHASE_CANCELLATION_REQUESTED;
+             responsePhase <= RADISHLEX_INSTALLER_PHASE_CANCELLATION_PRESERVING; ++responsePhase) {
+            RLXInstallerPresentation *pending = [[RLXInstallerPresentation alloc] initWithDriverSnapshot:RLXInstallerBridgeSnapshot()];
+            Require([pending isActionEnabled:actions[13]] && ![pending isActionEnabled:actions[12]]);
+            RequireCancellationWarning(pending.statusDetail, YES);
+            RequireCancellationWarning([pending confirmationTextForAction:actions[13]], YES);
+        }
+        responsePhase = RADISHLEX_INSTALLER_PHASE_PREPARING_SOURCE;
         responseAction = 14;
         result = RLXInstallerBridgeSnapshot();
         Require([result[RLXInstallerDriverErrorKey] isEqualToString:@"unknown_driver_result"]);

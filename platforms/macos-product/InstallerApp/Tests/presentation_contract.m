@@ -80,6 +80,10 @@ int main(void) {
             if ([phase isEqualToString:@"cancellation_awaiting_qualification"]) {
                 Require([view.statusTitle isEqualToString:@"取消仍被阻断"], @"proof and index cannot imply success");
             }
+            if ([phase isEqualToString:@"cancellation_completed"]) {
+                Require([view.statusTitle containsString:@"结果待核实"] &&
+                    [view.statusDetail containsString:@"暂勿启动旧版本"], @"archived marker does not certify safe startup");
+            }
             for (NSString *key in @[RLXInstallerDriverPrimaryActionKey, RLXInstallerDriverStateKey,
                 RLXInstallerDriverProgressKey, RLXInstallerDriverManualPromptKey]) {
                 NSMutableDictionary *bad = [value mutableCopy];
@@ -124,8 +128,9 @@ int main(void) {
             Require(![view isActionEnabled:@"finish_preparation_cancellation"], @"final cancellation release must remain unavailable");
             if ([action isEqualToString:@"preserve_preparation_cancellation"]) {
                 NSString *confirmation = [view confirmationTextForAction:action];
-                for (NSString *text in @[@"不可回到本次升级", @"安全的源词库收尾", @"所有数据与事务材料都会保留",
-                    @"旧版本兼容性资格", @"暂不能启动旧版本", @"保存材料不等于完成取消", @"关闭管理器"]) {
+                for (NSString *text in @[@"无法继续本次升级", @"安全完成源词库的收尾工作", @"保留全部数据和事务材料",
+                    @"旧版本的兼容性尚未确认", @"暂不能启动旧版本", @"本版安装器无法完成取消",
+                    @"切换到其他输入源并关闭管理器", @"再次核对程序身份和占用情况"]) {
                     Require([confirmation containsString:text], @"cancellation confirmation must explain its full scope and limits");
                 }
                 Require([[view titleForAction:action] isEqualToString:@"保存取消请求与材料"], @"preservation must not imply completed cancellation");

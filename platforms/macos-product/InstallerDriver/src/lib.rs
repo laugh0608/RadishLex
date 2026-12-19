@@ -36,6 +36,8 @@ pub enum InstallerViewPhase {
     CancellationFinishingSource,
     CancellationPreserving,
     CancellationAwaitingQualification,
+    /// ABI v1 phase 12: archived request observed. No proof that all
+    /// post-rename syncs and source qualification checks succeeded.
     CancellationCompleted,
 }
 

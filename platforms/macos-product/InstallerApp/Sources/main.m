@@ -161,8 +161,13 @@ static NSString *const RLXDataRoot = @"Library/Application Support/RadishLex";
     NSAlert *alert = [[NSAlert alloc] init];
     alert.messageText = [self.presentation titleForAction:actionCode];
     alert.informativeText = [self.presentation confirmationTextForAction:actionCode];
-    [alert addButtonWithTitle:@"确认"];
-    [alert addButtonWithTitle:@"取消"];
+    if ([actionCode isEqualToString:@"preserve_preparation_cancellation"]) {
+        [alert addButtonWithTitle:@"确认保存"];
+        [alert addButtonWithTitle:@"返回"].keyEquivalent = @"\033";
+    } else {
+        [alert addButtonWithTitle:@"确认"];
+        [alert addButtonWithTitle:@"取消"];
+    }
     [alert beginSheetModalForWindow:self.window completionHandler:^(NSModalResponse response) {
         if (response == NSAlertFirstButtonReturn) {
             self.presentation = [[RLXInstallerPresentation alloc]

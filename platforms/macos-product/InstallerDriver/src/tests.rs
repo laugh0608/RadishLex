@@ -443,7 +443,7 @@ fn pre_switch_recovery_requires_fresh_offering_and_all_acknowledgements() {
 }
 
 #[test]
-fn maintenance_views_offer_only_refresh_even_after_historical_completion() {
+fn maintenance_views_offer_only_refresh_even_after_request_archival() {
     let fixture = Fixture::new(false);
     let base = inspect_installer_view(
         &fixture.data_root,
@@ -470,6 +470,7 @@ fn maintenance_views_offer_only_refresh_even_after_historical_completion() {
         )
         .is_ok());
         for action in [
+            InstallerAction::BeginFirstInstall,
             InstallerAction::BeginUpgrade,
             InstallerAction::BeginRepair,
             InstallerAction::RetryOperation,
@@ -477,6 +478,10 @@ fn maintenance_views_offer_only_refresh_even_after_historical_completion() {
             InstallerAction::ConfirmQuiescence,
             InstallerAction::ResumeOperation,
             InstallerAction::AbortPreSwitchUpgrade,
+            InstallerAction::ContinuePreparedUpgrade,
+            InstallerAction::BeginSourcePreparation,
+            InstallerAction::ResumeSourcePreparation,
+            InstallerAction::PreservePreparationCancellation,
         ] {
             assert_eq!(
                 authorize_installer_action(
