@@ -105,8 +105,9 @@ class ProgramFixture(unittest.TestCase):
         target = origin.ROOT / "target"
         target.mkdir(exist_ok=True)
         self.assertEqual(target.resolve(strict=True), target)
+        # Keep disposable program trees out of indexing during handle observations.
         self.base = Path(self.stack.enter_context(
-            tempfile.TemporaryDirectory(prefix="imk-restart-test.", dir=target)))
+            tempfile.TemporaryDirectory(prefix="imk-restart-test.", suffix=".noindex", dir=target)))
         self.home = self.base / "home"
         self.home.mkdir(mode=0o700)
         (self.home / "Applications").mkdir(mode=0o700)
@@ -143,8 +144,9 @@ class ProgramFixture(unittest.TestCase):
         self.conditions = Conditions(True, True, True, True)
         self.observe = Mock(return_value=self.conditions)
         self.authorize = Mock(return_value=True)
+        self.handles = Mock(return_value=True)
         self.run = Inspection(UUID(int=500), self.home, self.candidate, raw, metadata,
-                              self.base / "unused-reader", self.observe, self.authorize)
+                              self.base / "unused-reader", self.observe, self.authorize, self.handles)
         self.boot, self.volume = self.environment()
         self.manifest = manifest
 

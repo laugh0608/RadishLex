@@ -191,21 +191,27 @@ def plan_removal(support: int, receipt: Receipt, check_quiet: Callable[[], bool]
 
 def remove(support: int, plan: Removal, check_quiet: Callable[[], bool]) -> None:
     """Recheck the runner's platform/handle guard at each mutation boundary."""
+    with directory(support, plan.receipt) as fd:
+        remove_open(support, fd, plan, lambda remaining: check_quiet())
+
+
+def remove_open(support: int, fd: int, plan: Removal, check_quiet: Callable[[Receipt], bool]) -> None:
+    """Reuse the runner's verified directory fd and check only the remaining objects."""
     receipt = plan.receipt
-    with directory(support, receipt) as fd:
-        require(check_quiet() is True, "not_quiet")
-        require(inspect(support, fd, receipt) == plan, "removal_plan_changed")
-        if receipt.database is not None:
-            require(check_quiet() is True, "not_quiet")
-            check_root(support, fd, receipt)
-            require(os.listdir(fd) == [DB] and version(os.fstat(fd)) == plan.directory_version,
-                    "root_modified")
-            require(version(check_database(fd, receipt)) == plan.database_version,
-                    "database_modified")
-            os.unlink(DB, dir_fd=fd)
-            require(check_quiet() is True, "not_quiet")
-        require(not os.listdir(fd), "root_not_empty")
+    check_root(support, fd, receipt)
+    require(check_quiet(receipt) is True, "not_quiet")
+    require(inspect(support, fd, receipt) == plan, "removal_plan_changed")
+    if receipt.database is not None:
+        require(check_quiet(receipt) is True, "not_quiet")
         check_root(support, fd, receipt)
-        os.rmdir(ROOT, dir_fd=support)
+        require(os.listdir(fd) == [DB] and version(os.fstat(fd)) == plan.directory_version,
+                "root_modified")
+        require(version(check_database(fd, receipt)) == plan.database_version,
+                "database_modified")
+        os.unlink(DB, dir_fd=fd)
+        require(check_quiet(replace(receipt, database=None)) is True, "not_quiet")
+    require(not os.listdir(fd), "root_not_empty")
+    check_root(support, fd, receipt)
+    os.rmdir(ROOT, dir_fd=support)
     require(support_identity(support) == receipt.support, "support_changed")
     absent(support)

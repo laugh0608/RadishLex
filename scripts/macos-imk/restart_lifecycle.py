@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import os
 from contextlib import ExitStack
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Callable
 from uuid import UUID
@@ -27,6 +27,7 @@ class WriteResult:
 
 Writer = Callable[[Path], WriteResult]
 Approval = Callable[[UUID, Head | None, Phase], bool]
+Guard = Callable[[tuple[files.Entry, ...]], bool]
 
 
 def _current(journal: Journal, head: Head) -> tuple[Comparison, Observation]:
@@ -53,8 +54,17 @@ def _receipt(user: dict[Role, files.Entry], manifest: str) -> fresh.Receipt:
                          identity(Role.DATABASE))
 
 
+def _changed_root(root: files.Entry) -> files.Entry:
+    """A controlled child creation or removal changed the directory version only."""
+    current = os.fstat(root.fd)
+    require(fresh.identity(current) == fresh.identity(root.info), "root_changed")
+    observed = replace(root, info=current)
+    observed.recheck()
+    return observed
+
+
 def _rollback(run: Inspection, previous: Observation, user: dict[Role, files.Entry],
-              receipt: fresh.Receipt, quiet: Callable[[], bool]) -> None:
+              receipt: fresh.Receipt, guard: Guard) -> None:
     support = user[Role.SUPPORT].fd
     root = user[Role.ROOT]
     if Role.DATABASE in user:
@@ -62,21 +72,28 @@ def _rollback(run: Inspection, previous: Observation, user: dict[Role, files.Ent
     if Role.RIME in user:
         # Rehearsals only create an empty directory. Never recurse or adopt its contents.
         rime = user[Role.RIME]
-        require(quiet() and not os.listdir(rime.fd), "rime_not_empty")
+        require(guard(files.data_entries(user)) and not os.listdir(rime.fd), "rime_not_empty")
         files.check_layout(user, previous.phase)
         for entry in user.values():
             entry.recheck()
         os.rmdir("Rime", dir_fd=root.fd)
-    plan = fresh.plan_removal(support, receipt, quiet)
+        root = _changed_root(root)
+
+    def remaining_quiet(remaining: fresh.Receipt) -> bool:
+        if remaining.database is not None:
+            return guard((root, user[Role.DATABASE]))
+        return guard((_changed_root(root) if receipt.database is not None else root,))
+
+    plan = fresh.plan_removal(support, receipt, lambda: remaining_quiet(receipt))
     require(plan.digest == previous.database_sha256, "rollback_digest")
     if Role.DATABASE in user:
         require(plan.database_version == fresh.version(user[Role.DATABASE].info),
                 "rollback_database_changed")
-    fresh.remove(support, plan, quiet)
+    fresh.remove_open(support, root.fd, plan, remaining_quiet)
 
 
 def _mutate(run: Inspection, previous: Observation, phase: Phase,
-            user: dict[Role, files.Entry], quiet: Callable[[], bool],
+            inventory: files.Inventory, user: dict[Role, files.Entry], guard: Guard,
             writer: Writer | None) -> tuple[fresh.Receipt, tuple | None, WriteResult | None]:
     receipt = _receipt(user, previous.manifest_sha256)
     support = user[Role.SUPPORT].fd
@@ -85,7 +102,7 @@ def _mutate(run: Inspection, previous: Observation, phase: Phase,
     if phase is Phase.RESERVED:
         return fresh.reserve_database(support, receipt), None, None
     if phase is Phase.ROLLED_BACK:
-        _rollback(run, previous, user, receipt, quiet)
+        _rollback(run, previous, user, receipt, guard)
         return fresh.baseline(support, receipt.manifest), None, None
 
     root = user[Role.ROOT]
@@ -93,20 +110,18 @@ def _mutate(run: Inspection, previous: Observation, phase: Phase,
     if previous.phase is Phase.SEEDED:
         os.mkdir("Rime", 0o700, dir_fd=root.fd)
         rime_info = os.stat("Rime", dir_fd=root.fd, follow_symlinks=False)
+        rime = inventory.open(root.path / "Rime", parent=root)
+        require(fresh.version(rime.info) == fresh.version(rime_info), "rime_changed")
+        user = {**user, Role.ROOT: _changed_root(root), Role.RIME: rime}
     elif Role.RIME in user:
         rime_info = user[Role.RIME].info
-    require(quiet(), "not_quiet")
+    require(guard(files.data_entries(user)), "not_quiet")
     fresh.check_root(support, root.fd, receipt)
-    for role, entry in user.items():
-        if role is not Role.ROOT or previous.phase is not Phase.SEEDED:
-            entry.recheck()
     if rime_info is not None:
-        fd = os.open("Rime", fresh.DIR_FLAGS, dir_fd=root.fd)
-        try:
-            require(fresh.version(os.fstat(fd)) == fresh.version(rime_info)
-                    and not os.listdir(fd), "rime_changed")
-        finally:
-            os.close(fd)
+        require(fresh.version(os.stat("Rime", dir_fd=root.fd, follow_symlinks=False))
+                == fresh.version(rime_info) and not os.listdir(user[Role.RIME].fd), "rime_changed")
+    for entry in user.values():
+        entry.recheck()
     # New sidecars must be observed by the writer that created them. The
     # collector cannot infer ownership from familiar names after the fact.
     files.check_layout(user, Phase.CLOSED if previous.phase is Phase.SEEDED else previous.phase)
@@ -121,10 +136,9 @@ def _issue(run: Inspection, phase: Phase, previous: Observation | None,
     boot = darwin.boot_session()
     volume = darwin.data_volume()
 
-    def quiet() -> bool:
+    def quiet() -> None:
         run.check_conditions(volume)
         require(boot == darwin.boot_session() and volume == darwin.data_volume(), "mount_or_boot_changed")
-        return True
 
     quiet()
     with ExitStack() as stack:
@@ -137,10 +151,22 @@ def _issue(run: Inspection, phase: Phase, previous: Observation | None,
             user = inventory.user_files(run.home, previous.phase)
             require(boot == previous.boot and previous.nodes == tuple(
                 user[r].node(r) for r in previous.phase.roles), "before_mutation_changed")
-            quiet()
+            expected = origin.parse_manifest(run.manifest, manifest)
+            candidate = inventory.program(inventory.open(run.candidate), expected)
+            installed = inventory.program(user[Role.BUNDLE], expected)
+            require(files.tree_digest(candidate) == previous.candidate_tree_sha256
+                    and files.tree_digest(installed) == previous.installed_tree_sha256,
+                    "program_changed")
+
+            def guard(data: tuple[files.Entry, ...]) -> bool:
+                quiet()
+                run.check_handles((*data, *candidate.values(), *installed.values()))
+                return True
+
+            guard(files.data_entries(user))
             inventory.recheck()
             files.check_layout(user, previous.phase)
-            receipt, rime, result = _mutate(run, previous, phase, user, quiet, writer)
+            receipt, rime, result = _mutate(run, previous, phase, inventory, user, guard, writer)
             quiet()
             after = files.Inventory(stack, volume).user_files(run.home, phase)
         require(_receipt(after, manifest) == receipt, "creation_identity")

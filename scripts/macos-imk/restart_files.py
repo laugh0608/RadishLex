@@ -9,6 +9,7 @@ import stat
 from contextlib import ExitStack
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Callable
 
 import restart_darwin as darwin
 import verify_origin as origin
@@ -25,6 +26,7 @@ class Entry:
     parent_fd: int | None
     info: os.stat_result
     attributes: darwin.Attributes
+    metadata_only: bool = False
 
     def recheck(self) -> None:
         observed = fcntl.fcntl(self.fd, fcntl.F_GETPATH, bytes(1024)).split(b"\0", 1)[0]
@@ -81,7 +83,7 @@ class Inventory:
         require(attrs.volume == self.volume.uuid and info.st_dev == self.volume.device,
                 "unexpected_volume")
         require(attrs.file_id not in self.entries, "aliased_entry")
-        entry = Entry(path, fd, parent.fd if parent else None, info, attrs)
+        entry = Entry(path, fd, parent.fd if parent else None, info, attrs, metadata_only)
         entry.recheck()
         self.entries[attrs.file_id] = entry
         return entry
@@ -127,6 +129,10 @@ class Inventory:
         require(bool(tree["Contents/MacOS/RadishLex"].info.st_mode & stat.S_IXUSR),
                 "not_executable")
         return tree
+
+
+def data_entries(entries: dict[Role, Entry]) -> tuple[Entry, ...]:
+    return tuple(entry for role, entry in entries.items() if role is Role.ROOT or role in DATA_NAMES)
 
 
 def check_layout(entries: dict[Role, Entry], phase: Phase) -> None:
@@ -176,7 +182,7 @@ def check_program(tree: dict[str, Entry], manifest: dict[str, str],
             origin.check_info(data, metadata)
 
 
-def read_data(root: Entry, entry: Entry, role: Role) -> str:
+def read_data(root: Entry, entry: Entry, role: Role, *, check_opened: Callable[[Entry], None]) -> str:
     """Reopen only the authorized file and match its metadata-only descriptor."""
     require(role in (Role.DATABASE, Role.WAL) and entry.path.parent == root.path
             and entry.path.name == (DB if role is Role.DATABASE else DB + "-wal"),
@@ -186,6 +192,8 @@ def read_data(root: Entry, entry: Entry, role: Role) -> str:
     fd = os.open(entry.path.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=root.fd)
     try:
         opened = Entry(entry.path, fd, root.fd, entry.info, entry.attributes)
+        opened.recheck()
+        check_opened(opened)
         opened.recheck()
         digest, _ = digest_fd(fd, entry.info.st_size)
         opened.recheck()

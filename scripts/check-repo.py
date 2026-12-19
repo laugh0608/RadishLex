@@ -380,6 +380,8 @@ REQUIRED_FILES = [
     "scripts/macos-imk/restart_records.py",
     "scripts/macos-imk/restart_lifecycle.py",
     "scripts/macos-imk/test_restart_lifecycle.py",
+    "scripts/macos-imk/restart_handles.py",
+    "scripts/macos-imk/test_restart_handles.py",
     "scripts/macos-imk/native_manifest.py",
     "scripts/macos-imk/test_native_manifest.py",
     "scripts/macos-imk/verify_origin.py",

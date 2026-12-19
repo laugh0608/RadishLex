@@ -45,6 +45,11 @@ class Inspection:
     native_reader: Path
     observe: Callable[[darwin.Volume], Conditions]
     authorize_read: Callable[[UUID, Role], bool]
+    observe_handles: Callable[[tuple[files.Entry, ...]], bool]
+
+    def check_handles(self, entries: tuple[files.Entry, ...]) -> None:
+        require(callable(self.observe_handles) and self.observe_handles(entries) is True,
+                "handles_unconfirmed")
 
     def rehearsal_root(self) -> Path:
         """Only isolated acceptance fixtures may issue a new stage."""
@@ -131,6 +136,8 @@ def _sample(inspection: Inspection, request: Capture, manifest: dict[str, str],
         candidate = inventory.open(inspection.candidate)
         installed = user[Role.BUNDLE]
         trees = (inventory.program(candidate, manifest), inventory.program(installed, manifest))
+        watched = files.data_entries(user) + tuple(entry for tree in trees for entry in tree.values())
+        inspection.check_handles(watched)
         candidate_hash, installed_hash = map(files.tree_digest, trees)
         if previous is not None:
             require(candidate_hash == previous.candidate_tree_sha256
@@ -147,15 +154,20 @@ def _sample(inspection: Inspection, request: Capture, manifest: dict[str, str],
                 continue
             require(inspection.authorize_read(inspection.batch, role) is True, "read_not_authorized")
             inspection.check_conditions(volume)
+            inspection.check_handles(watched)
             inventory.recheck()
             files.check_layout(user, request.phase)
-            digests[role] = files.read_data(user[Role.ROOT], user[role], role)
+            digests[role] = files.read_data(
+                user[Role.ROOT], user[role], role,
+                check_opened=lambda opened: inspection.check_handles((*watched, opened)),
+            )
             if request.created is None:
                 expected = previous.database_sha256 if role is Role.DATABASE else previous.wal_sha256
                 require(digests[role] == expected, "data_changed")
         require(darwin.boot_session() == boot and darwin.data_volume() == volume,
                 "mount_or_boot_changed")
         inspection.check_conditions(volume)
+        inspection.check_handles(watched)
         files.check_layout(user, request.phase)
         inventory.recheck()
 
