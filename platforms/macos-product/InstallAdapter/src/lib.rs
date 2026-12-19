@@ -290,13 +290,17 @@ impl MacOsProductInstallAdapter {
         expected_owner_id: u32,
         requirements: CodeSignatureRequirements,
     ) -> Result<Self, MacOsInstallAdapterError> {
-        prepare_user_layout(authoritative_user_home, expected_owner_id)?;
-        Self::load(
+        let created = prepare_user_layout(authoritative_user_home, expected_owner_id)?;
+        let product = Self::load(
             payload_root,
             authoritative_user_home,
             expected_owner_id,
             requirements,
-        )
+        )?;
+        if product.layout.data_root_identity != created {
+            return Err(error(MacOsInstallAdapterErrorCode::UnsafeTarget));
+        }
+        Ok(product)
     }
 
     #[cfg(feature = "qualification-harness")]
@@ -651,7 +655,10 @@ impl MacOsProductInstallAdapter {
     }
 }
 
-fn prepare_user_layout(home: &Path, owner_id: u32) -> Result<(), MacOsInstallAdapterError> {
+fn prepare_user_layout(
+    home: &Path,
+    owner_id: u32,
+) -> Result<DirectoryIdentity, MacOsInstallAdapterError> {
     verify_directory(
         home,
         owner_id,
@@ -674,13 +681,39 @@ fn prepare_user_layout(home: &Path, owner_id: u32) -> Result<(), MacOsInstallAda
     )?;
     ensure_private_directory(&home.join(MANAGER_PARENT), home, owner_id, None)?;
     ensure_private_directory(&home.join(INPUT_METHOD_PARENT), &library, owner_id, None)?;
-    ensure_private_directory(
-        &home.join(DATA_ROOT),
-        &application_support,
-        owner_id,
-        Some(0o700),
-    )?;
-    Ok(())
+    // Only an exclusive creation proves a fresh root. A preflight absence
+    // observation is not authority to adopt a root which appeared meanwhile.
+    let root = home.join(DATA_ROOT);
+    fs::DirBuilder::new()
+        .mode(0o700)
+        .create(&root)
+        .map_err(|e| {
+            error(if e.kind() == ErrorKind::AlreadyExists {
+                MacOsInstallAdapterErrorCode::UnsafeTarget
+            } else {
+                MacOsInstallAdapterErrorCode::Io
+            })
+        })?;
+    let verify = || {
+        verify_directory(
+            &root,
+            owner_id,
+            Some(0o700),
+            MacOsInstallAdapterErrorCode::UnsafeTarget,
+        )
+    };
+    let identity = verify()?;
+    sync_directory(&root)?;
+    sync_directory(&application_support)?;
+    if fs::read_dir(&root)
+        .map_err(|_| error(MacOsInstallAdapterErrorCode::Io))?
+        .next()
+        .is_some()
+        || verify()? != identity
+    {
+        return Err(error(MacOsInstallAdapterErrorCode::UnsafeTarget));
+    }
+    Ok(identity)
 }
 
 fn ensure_private_directory(

@@ -286,6 +286,7 @@ fn project_action_result<T>(
 }
 
 struct ProductionInstallerEnvironment {
+    fresh_root: bool,
     context: InstallerBootstrapContext,
     requirements: CodeSignatureRequirements,
     target_product: ProductArtifactIdentity,
@@ -306,6 +307,7 @@ impl ProductionInstallerEnvironment {
         )
         .map_err(|_| InstallerStableError::ProductIdentityUnavailable)?;
         let status = inspect_install_status(context.data_root(), context.owner_id());
+        let fresh_root = status.decision() == InstallStatusDecision::ReadyFirstLaunch;
         let blocked = inspect_installer_view(
             context.data_root(),
             context.owner_id(),
@@ -349,6 +351,7 @@ impl ProductionInstallerEnvironment {
                 Err(error) => blocked.with_recovery_inspection_error(error),
             };
             return Ok(Self {
+                fresh_root,
                 context,
                 requirements,
                 target_product,
@@ -370,6 +373,7 @@ impl ProductionInstallerEnvironment {
                 Err(error) => blocked.with_recovery_inspection_error(error),
             };
             return Ok(Self {
+                fresh_root,
                 context,
                 requirements,
                 target_product,
@@ -381,6 +385,7 @@ impl ProductionInstallerEnvironment {
             || blocked.stable_error() == InstallerStableError::OperationActive
         {
             return Ok(Self {
+                fresh_root,
                 context,
                 requirements,
                 target_product,
@@ -413,6 +418,7 @@ impl ProductionInstallerEnvironment {
             };
         }
         Ok(Self {
+            fresh_root,
             context,
             requirements,
             target_product,
@@ -447,10 +453,7 @@ impl ProductionInstallerEnvironment {
         &self,
         action: InstallerAction,
     ) -> Result<MacOsProductInstallAdapter, ()> {
-        let result = if action == InstallerAction::BeginFirstInstall
-            && std::fs::symlink_metadata(self.context.data_root())
-                .is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
-        {
+        let result = if action == InstallerAction::BeginFirstInstall && self.fresh_root {
             MacOsProductInstallAdapter::prepare_first_install(
                 &self.context.payload_root(),
                 self.context.user_home(),

@@ -967,6 +967,13 @@ fn first_install_layout_provisioning_creates_only_absent_fixed_directories() {
         assert_eq!(metadata.permissions().mode() & 0o7777, 0o700);
     }
 
+    let existing = fs::metadata(home.join(DATA_ROOT)).unwrap().ino();
+    assert_eq!(
+        prepare_user_layout(&home, owner_id).unwrap_err().code(),
+        MacOsInstallAdapterErrorCode::UnsafeTarget
+    );
+    assert_eq!(fs::metadata(home.join(DATA_ROOT)).unwrap().ino(), existing);
+    assert!(fs::read_dir(home.join(DATA_ROOT)).unwrap().next().is_none());
     fs::set_permissions(home.join(DATA_ROOT), fs::Permissions::from_mode(0o755))
         .expect("make existing root unsafe");
     assert_eq!(
