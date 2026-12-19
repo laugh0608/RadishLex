@@ -54,7 +54,18 @@ pub extern "C" fn radishlex_session_new_personalized_rime(
 ) -> *mut RadishLexSession {
     ffi_ptr(error_out, || {
         let options = parse_personalized_rime_session_options(options)?;
-        new_personalized_rime_session(options)
+        new_personalized_rime_session(options, false)
+    })
+}
+
+#[no_mangle]
+pub extern "C" fn radishlex_session_new_personalized_rime_with_user_phrase_recall(
+    options: *const RadishLexPersonalizedRimeSessionOptions,
+    error_out: *mut *mut RadishLexError,
+) -> *mut RadishLexSession {
+    ffi_ptr(error_out, || {
+        let options = parse_personalized_rime_session_options(options)?;
+        new_personalized_rime_session(options, true)
     })
 }
 
@@ -127,6 +138,7 @@ fn parse_personalized_rime_session_options<'a>(
 #[cfg(feature = "native-rime")]
 fn new_personalized_rime_session(
     options: ParsedPersonalizedRimeSessionOptions<'_>,
+    recall_enabled: bool,
 ) -> Result<*mut RadishLexSession, FfiError> {
     let mut config = RimeEngineConfig::new(
         options.rime.shared_data_dir,
@@ -139,13 +151,19 @@ fn new_personalized_rime_session(
     config = config.with_deploy_on_start(options.rime.deploy_on_start);
 
     Ok(Box::into_raw(Box::new(
-        RadishLexSession::new_personalized_rime(config, options.userdb_path, options.session_id)?,
+        RadishLexSession::new_personalized_rime_with_options(
+            config,
+            options.userdb_path,
+            options.session_id,
+            recall_enabled,
+        )?,
     )))
 }
 
 #[cfg(not(feature = "native-rime"))]
 fn new_personalized_rime_session(
     options: ParsedPersonalizedRimeSessionOptions<'_>,
+    _recall_enabled: bool,
 ) -> Result<*mut RadishLexSession, FfiError> {
     let _ = (
         options.rime.shared_data_dir,

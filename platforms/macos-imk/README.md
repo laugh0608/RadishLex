@@ -19,6 +19,7 @@
 - `Tests/cleanup_user_install_contract.sh`：在隔离仓库、`HOME` 和工作目录中，以参数级命令 stub、双槽假 TIS 与假进程状态动态复验路径状态、清理前后 TIS 迁移和数据保留边界，不查询真实 TIS、不终止真实进程。
 - `Tests/privacy_mode_contract.sh`、`Tests/r01b_test_userdb_cleanup_*_contract.sh` 与 `Tests/m2_manager_test_data_cleanup_*_contract.sh`：复验 privacy absent/false 精确恢复，以及 R01B/M2 两个固定数据 profile 的 receipt、文件白名单、关闭证明和失败恢复边界。
 - `Tools/tis_source_status.m`：使用公开 TIS API 按精确 Bundle ID 查询 parent/mode 状态，或以通知和 CFRunLoop 实时输出精确 current source；不启用、停用或选择输入源。
+- `Tools/imk_origin.m` 与 `Tools/imk_origin_main.m` 在独立进程核对静态签名、运行路径、进程实例、前台 TextEdit 和精确拼音模式，不链接进输入法。
 - `ValidationHost/`：构建固定 unknown/P0 两个普通/secure 文本宿主；默认门禁只构建和检查，不启动 GUI。
 - `cleanup-user-install.sh`：在系统设置已人工移除且取得授权后，清理正式开发 bundle、`Rime` 运行目录和精确进程，并要求 TIS 零残留；默认保留 `userdb.sqlite3`。
 - `privacy-mode.sh`、`cleanup-r01b-test-userdb.sh` 与 `cleanup-m2-manager-test-data.sh`：前者精确保存/恢复产品布尔键；后两者按独立 receipt 删除各验收批次的固定白名单数据，不提供通用数据删除。
@@ -38,11 +39,11 @@ startup gate 是产品普通启动边界，validation helper 是协调器的候�
 
 Rust snapshot 的 cursor 是允许落在 composition 末尾的插入位置，但 `attributesForCharacterIndex:lineHeightRectangle:` 接收 inline session 内的现存字符索引。正式 panel 因此先读取 client marked range：存在 marked text 时使用 `min(cursor, length - 1)`，没有 inline session 时使用 `0`。若该行矩形不可用，才以 marked range 的文档绝对末尾位置调用 `firstRectForCharacterRange:actualRange:`；两种 range 不能混用。
 
-最终 panel frame 使用目标 `NSScreen.visibleFrame` 在锚点下方或上方放置并限制在屏幕内；contract 环境没有有效 screen frame 时围绕有效行矩形构造计算区域，不回退到 `(0,0)`。controller 的唯一 display index 同时驱动视觉高亮、Space、数字键、鼠标和 accessibility selection；Rust runtime 固化并执行 display index 到 engine index 的映射。
+最终 panel frame 使用目标 `NSScreen.visibleFrame` 在锚点下方或上方放置并限制在屏幕内；contract 环境没有有效 screen frame 时围绕有效行矩形构造计算区域，不回退到 `(0,0)`。controller 使用同一 display index 表示高亮和选择。Space、数字键、鼠标和 accessibility selection 都将所见快照的代号及 display index 传回 Rust，由 Rust 执行引擎选择或本地召回词确认。
 
 native 产品 session 通过当前 ABI v9 中兼容保留的 personalized Rime 构造入口持有独立 userdb connection；该入口最初由 ABI v5 引入，数据库固定为 `~/Library/Application Support/RadishLex/userdb.sqlite3`。Objective-C 只创建并收紧 `RadishLex` 父目录到 `0700`，SQLite migration、WAL、busy timeout、文件权限、排序、selection 事务和失败回退都由 Rust 负责。每个事件前平台只传 secure input、隐私模式、上下文可信度与粗粒度类别；当前 Alpha 只把 TextEdit 和 Codex 识别为允许学习的普通上下文，其他未知应用默认 engine-only，敏感应用与 secure input 同样不读取、不写入个人化数据。
 
-当前分类把 TextEdit 映射为 `editor`、Codex 映射为 `code`；Passwords、Keychain Access、1Password 8/7 与固定 P0 验证宿主标记为敏感，其余应用（包括固定 unknown 验证宿主）映射为未知 `other`。身份取自每次事件/提交对应的 `IMKTextInput.bundleIdentifier`，不取最前台应用；接口缺失、nil/空值、非字符串或查询异常保持 unknown 禁读禁学，异常日志不含客户端身份或异常正文。隐私模式由输入法 `NSUserDefaults` 中的 `RadishLexPrivacyMode` 布尔值控制，缺省关闭；开启后仍可使用既有本地排序摘要，但不会记录当前 selection 或更新 user term/ranker weight。设置或客户端分类/secure 状态变化时，controller 会先刷新 Rust learning context 和候选 snapshot，再接受 display index 选择。
+当前分类把 TextEdit 映射为 `editor`、Codex 映射为 `code`；Passwords、Keychain Access、1Password 8/7 与固定 P0 验证宿主标记为敏感，其余应用（包括固定 unknown 验证宿主）映射为未知 `other`。身份取自每次事件/提交对应的 `IMKTextInput.bundleIdentifier`，不取最前台应用；接口缺失、nil/空值、非字符串或查询异常保持 unknown 禁读禁学，异常日志不含客户端身份或异常正文。隐私模式由输入法 `NSUserDefaults` 中的 `RadishLexPrivacyMode` 布尔值控制，缺省关闭；开启后仍可使用既有本地排序摘要，但不会记录当前 selection 或更新 user term/ranker weight。设置或客户端分类/secure 状态变化时，controller 刷新 Rust learning context 和候选 snapshot，仍将已发起的选择按原快照交给 Rust 核验。
 
 `Tests/input_context_contract.m` 在隔离测试进程中替换前台查询，注入合成 IMK client 和记录调用的 demo bridge，覆盖客户端与前台不一致、缺失/无效/失败身份、五条提交路径、策略往返和更新失败。测试不读取真实前台身份、不发送系统按键或打开用户数据库；Rust 的禁学持久化与 composition 最严格策略另由 runtime/native 回归验证。该合同纳入 `./scripts/check-macos-imk.sh`，测试初始化和注入属性仅存在于 contract build。
 
@@ -89,11 +90,24 @@ M2 入口同样不接受调用方路径或额外参数：
 
 ## 不安装验证
 
+下列定向测试从仓库根运行，使用合成样本，不构建或启动输入法包。
+
+| 验证目标 | 定向命令 |
+| --- | --- |
+| 合同身份、双语资源与已有输出保护 | `python3 -I -B scripts/macos-imk/test_contract_metadata.py` |
+| 冻结清单、程序来源与会话核对 | `python3 -I -B scripts/macos-imk/test_verify_origin.py` |
+| 登记顺序、磁盘覆盖与恢复样本的离线比较 | `python3 -I -B scripts/macos-imk/test_registration_isolation.py` |
+| 临时目录中新数据根的独占创建、归属和回滚 | `python3 -I -B scripts/macos-imk/test_fresh_userdb.py` |
+
+完整专项包含上述测试，须逐轮授权。涉及登记冲突时按[手册](../../docs/runbooks/macos-inputmethodkit-development.md#不安装输入法的合同验证)核对前后结果。
+
 ```bash
-./scripts/check-macos-imk.sh
+./scripts/run-low-impact.sh ./scripts/check-macos-imk.sh
 ```
 
-该入口会构建 `target/macos-imk/contract/RadishLexInputMethod.app`、unknown/P0 双验证 host 和 bundle 内 upgrade validation helper，执行 Objective-C wrapper、真实 AppKit candidate panel、controller-to-commit、分类、privacy 与安全清理 contract，并检查 bundle、动态库加载路径、startup/validation symbol、完整 ad-hoc 开发签名和关键 FFI symbol。它不启动产品 executable 或 upgrade validation helper；contract-only initializer/inspection API 不进入 native 产品。contract bundle 只用于编译与契约复验，不能安装或作为真实输入证据。
+该入口构建 `target/macos-imk/contract/RadishLexIMKContract.app`、包内升级验证助手和 unknown/P0 双验证 host。合同包只接受 ad-hoc 签名，使用独立 ID `org.radishlex.contract.imk` 与 `contract.demo`。主程序和助手均链接对应产品代码，实际入口直接返回 `EX_UNAVAILABLE`（69）。构建保留旧路径的产物。禁止安装合同包或用它证明真实输入。
+
+专项运行 Objective-C wrapper、AppKit candidate panel、controller-to-commit、分类、privacy 与安全清理合同，检查独立身份、入口符号、动态库路径、签名和关键 FFI 符号。它不启动输入法或升级验证助手。contract-only initializer/inspection API 不进入 native 产品。
 
 候选事件与单 mode metadata 的隔离 probe 使用独立入口：
 
@@ -105,23 +119,25 @@ M2 入口同样不接受调用方路径或额外参数：
 
 ## native-rime 开发 bundle
 
-native build 不查找用户已有输入法目录，也不下载 schema。仓库的 `packaging/rime/product-rime-data.json` 固定 Apache-2.0 词典来源 commit、hash、产品 schema、`default.yaml` 与逐资产许可证；`./scripts/prepare-rime-product-data.sh assemble` 只从这些 committed 输入离线装配。native 入口只接受与该锁完全一致的隔离 RimeData，避免调用方替换 schema、遗漏许可证或让 engine 页大小与 5×1 平台展示契约分叉：
+native build 不查找用户已有输入法目录，也不下载 schema。仓库的 `packaging/rime/product-rime-data.json` 固定 Apache-2.0 词典来源 commit、hash、产品 schema、`default.yaml` 与逐资产许可证；`./scripts/prepare-rime-product-data.sh assemble` 只从这些 committed 输入离线装配。native 入口只接受与该锁完全一致的隔离 RimeData，确保 schema、许可证与 Rime 五项分页配置一致。
 
 ```bash
 RIME_INCLUDE_DIR=<include> \
 RIME_LIB_DIR=<lib> \
 RADISHLEX_RIME_SHARED_DATA=<isolated-shared-data> \
 RADISHLEX_RIME_SCHEMA=radishlex_pinyin \
-./scripts/check-macos-imk-native.sh
+./scripts/run-low-impact.sh ./scripts/check-macos-imk-native.sh
 ```
 
-`RADISHLEX_RIME_DEPLOY_ON_START` 可显式设为 `0` 或 `1`，默认 `1`。构建产物位于 `target/macos-imk/native/RadishLexInputMethod.app`；bundle 保存 locked data、`SourceManifest.json`、`Licenses/` 与 RimeData manifest v2，并拒绝额外文件、hash 漂移和 symlink。native 门禁以临时隔离 user data 运行真实 FFI smoke，要求 snapshot 候选页恰好为 5 项。native build 从显式 `RIME_LIB_DIR` 解析依赖，但运行产物会递归复制全部非系统 dylib 到 `Contents/Frameworks`、重写为 bundle 内 `@rpath`，并保存逐库许可证和签名后哈希清单；门禁拒绝残留外部绝对依赖。脚本对每个 dylib、主程序和完整 bundle 依次签名与严格复验，可通过 `RADISHLEX_CODESIGN_IDENTITY` 显式提供 Apple Development identity。
+`RADISHLEX_RIME_DEPLOY_ON_START` 可显式设为 `0` 或 `1`，默认 `1`。构建产物位于 `target/macos-imk/native/RadishLexInputMethod.app`；bundle 保存 locked data、`SourceManifest.json`、`Licenses/` 与 RimeData manifest v2，并拒绝额外文件、hash 漂移和 symlink。native 门禁用隔离数据核对五项引擎页，再用 bundle 内 FFI 与合成 client 验证满页首屏的显式用户词追加为第六项。原五项的数字键与分页保持不变。native build 从显式 `RIME_LIB_DIR` 解析依赖，但运行产物会递归复制全部非系统 dylib 到 `Contents/Frameworks`、重写为 bundle 内 `@rpath`，并保存逐库许可证和签名后哈希清单；门禁拒绝残留外部绝对依赖。脚本对每个 dylib、主程序和完整 bundle 依次签名与严格复验，可通过 `RADISHLEX_CODESIGN_IDENTITY` 显式提供 Apple Development identity。
 
-bundle metadata 固定正式 Bundle ID `org.radishlex.inputmethod.macos` 与单一 `org.radishlex.inputmethod.macos.Pinyin` 模式，包含简体中文 script/repertoire、图标、本地化标签和 `LSUIElement`。正式 bundle 文件名固定为 `RadishLexInputMethod.app`；开发期不再复用已被 macOS 26 TIS 负缓存的旧 ID 或 `RadishLex.app` 路径。contract/native 门禁会验证 mode id 的 reverse-DNS 字符范围，避免把允许下划线的 `pinyin_simp` schema id 直接用作 TIS mode id。开发构建脚本不启动或安装 bundle；普通用户分发由 M4 社区 ad-hoc Installer/DMG 承担，未来 Developer ID/公证必须使用新的 distribution identity 独立治理。
+native bundle 固定正式 Bundle ID `org.radishlex.inputmethod.macos` 与单一 `org.radishlex.inputmethod.macos.Pinyin` 模式，包含简体中文 script/repertoire、图标、本地化标签和 `LSUIElement`。正式 bundle 文件名固定为 `RadishLexInputMethod.app`；开发期不再复用已被 macOS 26 TIS 负缓存的旧 ID 或 `RadishLex.app` 路径。两类门禁各自核对 mode ID，不能把带下划线的 `radishlex_pinyin` schema ID 用作 TIS mode ID。native 门禁还核对正式连接名，并拒绝两个程序含有合同包专用的 `RLXContractLinkedMain` 符号。开发构建脚本不启动或安装 bundle；普通用户分发由 M4 社区 ad-hoc Installer/DMG 承担，未来 Developer ID/公证必须使用新的 distribution identity 独立治理。
 
 双 bundle 离线产品装配与 manifest 复验见 [macOS 产品装配 Runbook](../../docs/runbooks/macos-product-assembly.md)。安装、启用、真实应用输入和移除会修改本机状态，必须另行取得授权后按独立 runbook 执行。
 
 ## 只读状态、实时来源与清理
+
+用 [verify-macos-imk-origin.sh](../../scripts/verify-macos-imk-origin.sh) 的 `--candidate` 核对冻结清单和开发签名包。实机获准后配合 `--monitor`，用 `--before` 和 `--after` 对照同一组合成输入两端的运行来源。参数和失败处理见[核对实际启动的输入法](../../docs/runbooks/macos-inputmethodkit-development.md#核对实际启动的输入法)。
 
 正式开发输入源的入口为：
 

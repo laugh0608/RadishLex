@@ -141,6 +141,34 @@ pub unsafe extern "C" fn radishlex_session_select_candidate(
     result_out: *mut *mut RadishLexKeyResult,
     error_out: *mut *mut RadishLexError,
 ) -> RadishLexStatusCode {
+    select_candidate_result(session, index, None, result_out, error_out)
+}
+
+/// Selects the display index from the identified snapshot of a recall session.
+/// A stale selection returns an updated snapshot without committing text.
+///
+/// # Safety
+///
+/// The session and output pointers have the same requirements as
+/// [`radishlex_session_select_candidate`].
+#[no_mangle]
+pub unsafe extern "C" fn radishlex_session_select_candidate_from_snapshot(
+    session: *mut RadishLexSession,
+    selection_id: u64,
+    index: usize,
+    result_out: *mut *mut RadishLexKeyResult,
+    error_out: *mut *mut RadishLexError,
+) -> RadishLexStatusCode {
+    select_candidate_result(session, index, Some(selection_id), result_out, error_out)
+}
+
+fn select_candidate_result(
+    session: *mut RadishLexSession,
+    index: usize,
+    selection_id: Option<u64>,
+    result_out: *mut *mut RadishLexKeyResult,
+    error_out: *mut *mut RadishLexError,
+) -> RadishLexStatusCode {
     ffi_status(error_out, || {
         if result_out.is_null() {
             return Err(FfiError::invalid_argument(
@@ -153,7 +181,7 @@ pub unsafe extern "C" fn radishlex_session_select_candidate(
         }
 
         let session = session_mut(session)?;
-        let event = session.select_candidate(index)?;
+        let event = session.select_candidate(index, selection_id)?;
         let result = Box::into_raw(Box::new(RadishLexKeyResult::new(
             event.outcome,
             event.snapshot,

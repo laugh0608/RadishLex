@@ -14,7 +14,8 @@ class LinuxProductMetadataTest(unittest.TestCase):
         metadata, layout = product_metadata.validate_source_contract()
 
         self.assertEqual(metadata.product_version, "26.7.1")
-        self.assertEqual(metadata.build_number, "40")
+        self.assertEqual(metadata.build_number, "41")
+        self.assertEqual(metadata.debian_revision, "1")
         self.assertEqual(
             metadata.package_version,
             f"{metadata.product_version}+{metadata.build_number}-{metadata.debian_revision}",
@@ -26,10 +27,18 @@ class LinuxProductMetadataTest(unittest.TestCase):
         repository_metadata = json.loads(
             product_metadata.METADATA_PATH.read_text(encoding="utf-8")
         )
-        for revision, version in (("2", "26.7.1+40-2"), ("3", "26.7.1+40-3")):
+        for build, revision, version in (
+            ("40", "2", "26.7.1+40-2"),
+            ("40", "3", "26.7.1+40-3"),
+            ("40", "4", "26.7.1+40-4"),
+            ("41", "1", "26.7.1+41-1"),
+        ):
             with self.subTest(version=version):
                 value = dict(
-                    repository_metadata, debian_revision=revision, package_version=version
+                    repository_metadata,
+                    build_number=build,
+                    debian_revision=revision,
+                    package_version=version,
                 )
                 with self.temporary_file("product.json", value) as path:
                     metadata = product_metadata.LinuxProductMetadata.load(path)

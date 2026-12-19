@@ -10,7 +10,7 @@ use radishlex_ime_core::{
 use radishlex_ime_runtime::{
     LearningContext, LearningDisposition, PersonalizationStatus, PersonalizedInputSession,
 };
-use radishlex_ime_userdb::{SelectionEventDraft, UserDb};
+use radishlex_ime_userdb::{SelectionEventDraft, TermSource, UserDb};
 
 static NEXT_TEMP_ID: AtomicU64 = AtomicU64::new(1);
 
@@ -55,6 +55,7 @@ struct TestEngine {
     fail_next_schema: bool,
     fail_next_selection: bool,
     retain_after_auto_commit: bool,
+    recall_supported: bool,
 }
 
 impl TestEngine {
@@ -76,6 +77,7 @@ impl TestEngine {
             fail_next_schema: false,
             fail_next_selection: false,
             retain_after_auto_commit: false,
+            recall_supported: false,
         }
     }
 
@@ -89,6 +91,10 @@ impl TestEngine {
                     .with_reading("luobo")
                     .with_source(CandidateSource::Engine),
             ],
+            "full" => ["甲", "乙", "丙", "丁", "戊"]
+                .into_iter()
+                .map(|text| Candidate::new(text).with_source(CandidateSource::Engine))
+                .collect(),
             "bulk" => (0..50)
                 .map(|index| {
                     Candidate::new(format!("合成候选{index:02}"))
@@ -163,6 +169,10 @@ impl Engine for TestEngine {
 
     fn input_code(&self) -> CoreResult<String> {
         Ok(self.buffer.clone())
+    }
+
+    fn can_replace_preedit_for_code(&self, input_code: &str) -> CoreResult<bool> {
+        Ok(self.recall_supported && self.buffer == input_code && self.pending_commit.is_none())
     }
 
     fn select_candidate(&mut self, index: usize) -> CoreResult<KeyOutcome> {
@@ -758,6 +768,82 @@ fn learning_write_failure_keeps_commit_and_rolls_back_selection() {
 }
 
 #[test]
+fn busy_learning_keeps_direct_and_deferred_commits_without_replay() {
+    for segmented in [false, true] {
+        let temp = TempUserDb::new("learning-busy");
+        let mut session =
+            PersonalizedInputSession::open(TestEngine::new(segmented), temp.path(), "busy-session")
+                .expect("runtime opens");
+        let mut writer = rusqlite::Connection::open(temp.path()).expect("writer opens");
+        let readback = UserDb::open(temp.path()).expect("readback opens");
+        type_input(&mut session, "luobo");
+
+        let lock = writer
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .expect("other writer holds the lock");
+        let result = session.select_candidate(1).expect("candidate selects");
+        let committed = if segmented {
+            assert!(result.outcome().commit().is_none());
+            assert_eq!(result.learning_disposition(), LearningDisposition::Deferred);
+            session
+                .handle_key(KeyEvent::press(Key::Named(NamedKey::Enter)))
+                .expect("segment commits")
+        } else {
+            result
+        };
+        assert_eq!(
+            committed
+                .outcome()
+                .commit()
+                .expect("commit survives")
+                .text(),
+            "萝卜"
+        );
+        assert_eq!(
+            committed.learning_disposition(),
+            LearningDisposition::Failed
+        );
+        lock.rollback().expect("other writer releases the lock");
+        assert_eq!(readback.selection_event_count().expect("event count"), 0);
+        assert!(readback
+            .fetch_term("luobo", "萝卜", "luobo")
+            .expect("term readback")
+            .is_none());
+        assert!(readback
+            .ranker_weight("luobo", "萝卜", Some("luobo"), "general")
+            .expect("weight readback")
+            .is_none());
+
+        type_input(&mut session, "luobo");
+        let result = session.select_candidate(1).expect("next candidate selects");
+        let committed = if segmented {
+            session
+                .handle_key(KeyEvent::press(Key::Named(NamedKey::Enter)))
+                .expect("next segment commits")
+        } else {
+            result
+        };
+        assert_eq!(
+            committed.outcome().commit().expect("next commit").text(),
+            "萝卜"
+        );
+        assert_eq!(
+            committed.learning_disposition(),
+            LearningDisposition::Recorded
+        );
+        assert_eq!(readback.selection_event_count().expect("event count"), 1);
+        assert_eq!(
+            readback
+                .ranker_weight("luobo", "萝卜", Some("luobo"), "general")
+                .expect("weight readback")
+                .expect("next selection creates a weight")
+                .frequency,
+            1
+        );
+    }
+}
+
+#[test]
 fn ranking_read_failure_falls_back_but_blocked_policy_does_not_read() {
     let temp = TempUserDb::new("read-failure");
     let mut session =
@@ -789,6 +875,119 @@ fn ranking_read_failure_falls_back_but_blocked_policy_does_not_read() {
         snapshot.personalization_status(),
         PersonalizationStatus::PolicyBlocked
     );
+}
+
+#[test]
+fn recall_preserves_all_five_ranked_engine_choices_and_their_indices() {
+    let temp = TempUserDb::new("full-page");
+    let mut db = UserDb::open(temp.path()).unwrap();
+    db.add_term("full", "合成词", None, TermSource::ManualAdd)
+        .unwrap();
+    db.record_selection(SelectionEventDraft::new("seed", "full", "戊", 4, 5))
+        .unwrap();
+    let mut engine = TestEngine::immediate();
+    engine.recall_supported = true;
+    let mut session = PersonalizedInputSession::open(engine, temp.path(), "full-page").unwrap();
+    type_input(&mut session, "full");
+    let ranked = session.snapshot().unwrap();
+    assert_eq!(ranked.candidates().len(), 5);
+    assert_ne!(ranked.candidates()[4].engine_index(), 4);
+    session.reset().unwrap();
+
+    let mut session = session.with_user_phrase_recall();
+    session.set_learning_context(LearningContext::default());
+    type_input(&mut session, "full");
+    let shown = session.snapshot().unwrap();
+    assert_eq!(shown.candidates().len(), 6);
+    for (original, current) in ranked.candidates().iter().zip(shown.candidates()) {
+        assert_eq!(current.candidate(), original.candidate());
+        assert_eq!(current.display_index(), original.display_index());
+        assert_eq!(current.engine_index(), original.engine_index());
+    }
+    let sixth = &shown.candidates()[5];
+    assert_eq!(sixth.display_index(), 5);
+    assert_eq!(sixth.engine_index(), usize::MAX);
+    assert_eq!(sixth.candidate().text(), "合成词");
+
+    let fifth = &ranked.candidates()[4];
+    let selected = session
+        .select_candidate_from_snapshot(shown.selection_id(), 4)
+        .unwrap();
+    let commit = selected.outcome().commit().unwrap();
+    assert_eq!(commit.text(), fifth.candidate().text());
+    assert_eq!(
+        commit.source(),
+        &CommitSource::Candidate {
+            index: fifth.engine_index()
+        }
+    );
+    assert_eq!(db.selection_event_count().unwrap(), 2);
+}
+
+#[test]
+fn recalled_selection_keeps_commit_on_write_contention_and_rejects_read_failure() {
+    let temp = TempUserDb::new("recalled-lock");
+    let mut manager = UserDb::open(temp.path()).unwrap();
+    manager
+        .add_term("luobo", "螺波测试词", Some("luo bo"), TermSource::ManualAdd)
+        .unwrap();
+    let open_session = |id| {
+        let mut engine = TestEngine::immediate();
+        engine.recall_supported = true;
+        let mut session = PersonalizedInputSession::open(engine, temp.path(), id)
+            .unwrap()
+            .with_user_phrase_recall();
+        session.set_learning_context(LearningContext::default());
+        type_input(&mut session, "luobo");
+        session
+    };
+    let mut session = open_session("recall");
+    let shown = session.snapshot().unwrap();
+    assert_eq!(shown.candidates().len(), 3);
+    assert_eq!(shown.candidates()[2].engine_index(), usize::MAX);
+
+    let mut second_session = open_session("second-recall");
+    let unrelated = second_session.snapshot().unwrap();
+    assert_ne!(unrelated.selection_id(), shown.selection_id());
+    let foreign = second_session
+        .select_candidate_from_snapshot(shown.selection_id(), 2)
+        .unwrap();
+    assert!(foreign.outcome().commit().is_none());
+    assert_eq!(foreign.snapshot().composition().preedit(), "luobo");
+
+    let connection = rusqlite::Connection::open(temp.path()).unwrap();
+    connection.execute_batch("BEGIN IMMEDIATE").unwrap();
+    let committed = session
+        .select_candidate_from_snapshot(shown.selection_id(), 2)
+        .unwrap();
+    let commit = committed.outcome().commit().unwrap();
+    assert_eq!(commit.text(), "螺波测试词");
+    assert_eq!(commit.source(), &CommitSource::UserDictionary);
+    assert_eq!(
+        committed.learning_disposition(),
+        LearningDisposition::Failed
+    );
+    assert!(committed.snapshot().composition().is_empty());
+    connection.execute_batch("ROLLBACK").unwrap();
+    assert_eq!(manager.selection_event_count().unwrap(), 0);
+
+    type_input(&mut session, "luobo");
+    let shown = session.snapshot().unwrap();
+    connection
+        .execute_batch("ALTER TABLE user_terms RENAME TO unavailable_terms")
+        .unwrap();
+    let rejected = session
+        .select_candidate_from_snapshot(shown.selection_id(), 2)
+        .unwrap();
+    assert!(rejected.outcome().is_consumed());
+    assert!(rejected.outcome().commit().is_none());
+    assert_eq!(rejected.snapshot().composition().preedit(), "luobo");
+    assert_eq!(
+        rejected.snapshot().personalization_status(),
+        PersonalizationStatus::ReadFailed
+    );
+    assert_eq!(rejected.snapshot().candidates().len(), 2);
+    assert_eq!(manager.selection_event_count().unwrap(), 0);
 }
 
 #[test]

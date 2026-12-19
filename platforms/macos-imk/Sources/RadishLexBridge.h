@@ -21,6 +21,7 @@ FOUNDATION_EXPORT NSErrorDomain const RLXBridgeErrorDomain;
 @property(nonatomic, readonly) NSUInteger cursor;
 @property(nonatomic, copy, readonly) NSArray<RLXCandidate *> *candidates;
 @property(nonatomic, readonly) uint32_t personalizationStatus;
+@property(nonatomic, readonly) uint64_t selectionID;
 @end
 
 @interface RLXKeyHandlingResult : NSObject
@@ -61,6 +62,9 @@ FOUNDATION_EXPORT NSErrorDomain const RLXBridgeErrorDomain;
 - (nullable RLXSnapshot *)snapshotWithError:(NSError **)error;
 - (nullable RLXKeyHandlingResult *)selectCandidateAtIndex:(NSUInteger)index
                                                       error:(NSError **)error;
+- (nullable RLXKeyHandlingResult *)selectCandidateAtIndex:(NSUInteger)index
+                                               selectionID:(uint64_t)selectionID
+                                                     error:(NSError **)error;
 - (BOOL)resetWithError:(NSError **)error;
 - (BOOL)setSchema:(NSString *)schema error:(NSError **)error;
 - (BOOL)setLearningContextSecureInput:(BOOL)secureInput

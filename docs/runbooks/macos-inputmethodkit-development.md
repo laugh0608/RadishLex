@@ -1,14 +1,24 @@
 # macOS InputMethodKit 开发构建与人工 smoke
 
-本文档供执行 RadishLex M1 macOS 开发 bundle 构建、授权后安装、真实应用输入和通用回滚的维护者使用。R01B 的固定 case、状态增减量和双授权清理见 [本地个人化验收](macos-r01b-personalization-acceptance.md)。本文不包含发布签名、公证、普通用户分发、Rime schema 下载、真实用户词库迁移或远端同步；稳定边界见 `docs/macos-inputmethodkit-boundary.md`。
+本文供维护者构建 macOS 开发包、按授权安装、验证真实应用输入和执行回滚。首屏召回与学习延迟见 [REV-03 与 REV-04 实机复验](#rev-03-与-rev-04-实机复验)。R01B 固定用例、状态增减量和双授权清理见[本地个人化验收](macos-r01b-personalization-acceptance.md)。发布签名、公证、普通用户分发、Rime schema 下载、真实词库迁移和远端同步不在本手册范围内。稳定合同见[平台边界](../macos-inputmethodkit-boundary.md)。
 
-## 无系统改动的默认验证
+## 不安装输入法的合同验证
+
+单独核对合同身份可运行 `python3 -I -B scripts/macos-imk/test_contract_metadata.py`。完整专项须逐轮说明范围、命令、耗时和资源影响并获准，合同构建不接受具名签名身份。
 
 ```bash
-./scripts/check-macos-imk.sh
+./scripts/run-low-impact.sh ./scripts/check-macos-imk.sh
 ```
 
 该命令只在 `target/` 下构建 contract bundle、smoke executable、只读 TIS 状态工具、隐私/清理合同和 unknown/P0 双验证 host，不写用户级或系统级 `Input Methods` 目录，不注册输入源，也不启动两个 host 或输入法服务。contract bundle 使用合成 demo engine，只证明 wrapper、bundle 和 FFI 调用链，不证明真实 Rime 或 InputMethodKit 可用。
+
+合同产物固定为 `target/macos-imk/contract/RadishLexIMKContract.app`，只用 ad-hoc 签名。核对 `org.radishlex.contract.imk`、独立连接名和 `.Pinyin` 模式、双语标签及 `contract.demo`。主程序和升级验证助手均链接生产代码，实际入口直接返回 `EX_UNAVAILABLE`。只做静态核验，不启动、安装或注册合同包。遇到输出路径符号链接或无法识别的已有包时停止，保留旧 `RadishLexInputMethod.app` 和 `RadishLex.app`。
+
+[旧合同包](../devlogs/2026-W50.md#2026-12-13-输入法来源只读验收工具)曾与产品共用 ID，在私有副本中构建也改变了 LaunchServices 可见列表。遇到重复登记时，单独取得前后只读核对授权，使用全新私有副本，按以下步骤复核。
+
+1. 构建前核对当前控制台账号和系统应用查询阳性对照。用[两种公开查询](#单路径登记与回退判断)分别保存正式输入法、Manager 和合同 ID 的有序 URL 与单项结果。归档只比对 URL。
+2. 构建后重复采样并独立回读。逐项比较两个产品的路径、顺序和默认项。合同 ID 单独记录，不混入产品清单。对照不可用、有未知路径或产品结果变化时立即停止，保留目录和日志，不自行注销、补登或清理。
+3. [样本一致](../devlogs/2026-W50.md#2026-12-13-imk-合同包身份隔离)只能说明采样时未观察到变化。不能推断登记总数、保证系统以后不发现新包，或跳过[复制前检查](#集中验收冻结点)及[实际启动来源核对](#核对实际启动的输入法)。
 
 ## 只读 TIS 诊断
 
@@ -31,15 +41,19 @@
 4. 首个候选不包含 upstream `stroke`、`prelude`、笔画反查或扩展符号表。
 5. smoke 只使用合成词，不记录窗口正文、输入历史、联系人或其他敏感信息。
 
+原生专项会重建正式身份的包，系统可能自动发现新副本。获准运行前先确认输出路径没有冻结包。只核验已冻结的开发签名候选时，使用[来源工具的静态模式](#核对实际启动的输入法)。
+
 ```bash
 RIME_INCLUDE_DIR=<include> \
 RIME_LIB_DIR=<lib> \
 RADISHLEX_RIME_SHARED_DATA=<isolated-shared-data> \
 RADISHLEX_RIME_SCHEMA=radishlex_pinyin \
-./scripts/check-macos-imk-native.sh
+./scripts/run-low-impact.sh ./scripts/check-macos-imk-native.sh
 ```
 
-`RADISHLEX_RIME_DEPLOY_ON_START` 默认 `1`，只接受 `0` 或 `1`。产物为 `target/macos-imk/native/RadishLexInputMethod.app`。检查入口会验证 plist、单一全拼 mode metadata、固定 5 项候选页、RimeData `SourceManifest.json`、逐资产许可证、manifest v2、当前架构、关键 FFI symbol 和完整 bundle 签名；随后以临时隔离 user data 运行真实 FFI smoke。构建会递归收集 `librime` 的全部非系统 dylib，重写为 bundle 内 `@rpath`，复制逐库许可证并生成签名后哈希清单；任何残留外部绝对依赖都会使门禁失败。默认使用 ad-hoc 开发签名；真实安装 smoke 需要调用方通过 `RADISHLEX_CODESIGN_IDENTITY` 提供当前用户可用的 Apple Development identity。检查不会启动或安装 bundle。
+`RADISHLEX_RIME_DEPLOY_ON_START` 默认 `1`，只接受 `0` 或 `1`。产物为 `target/macos-imk/native/RadishLexInputMethod.app`。检查入口会验证 plist、单一全拼 mode metadata、固定五项的 Rime 分页、RimeData `SourceManifest.json`、逐资产许可证、manifest v2、当前架构、关键 FFI symbol 和完整 bundle 签名。构建会递归收集 `librime` 的全部非系统 dylib，重写为 bundle 内 `@rpath`，复制逐库许可证并生成签名后哈希清单。任何残留外部绝对依赖都会使门禁失败。默认使用 ad-hoc 开发签名，真实安装 smoke 需要通过 `RADISHLEX_CODESIGN_IDENTITY` 提供 Apple Development identity。
+
+检查使用临时隔离数据执行[首屏与分页对照](../../crates/ime-ffi/tests/native_rime_behavior/recall_quality.rs)。随后由 CLI 写入一条合成词，独立的 AppKit 合同进程通过 bundle 内的 FFI 核对第 5、6 项的选择和学习次数。合成事件仅在进程内传给控制器，不安装或启动输入法，不操作系统输入源。面板在该进程内透明且忽略外部鼠标事件，实际布局和焦点仍需人工复验。
 
 ## 授权停止线
 
@@ -65,6 +79,7 @@ R01B 固定使用授权 A（平台、合成数据操作与普通清理）和授�
 - 执行者负责冻结产物、签名、安装、打开系统设置并添加 source、启动只读 TIS 监视，以及测试完成后的系统设置移除、bundle/运行数据/进程清理和零残留复核。
 - 开发者负责聚焦目标文稿、通过菜单栏或实体快捷键手动切换当前输入源，并完成实体键盘、鼠标、应用切换与视觉观察；另行安排辅助功能专项时再负责 VoiceOver 操作。输入法进程由 macOS 随用户选择启动，不直接运行 bundle executable 代替该步骤。
 - 执行者每次只交付一组短步骤，等待开发者报告后才继续。验收自动化不得调用 `TISSelectInputSource`、注入合成按键或自动操作候选项来替代人工行为；只读 TIS 监视固定使用 `./scripts/cleanup-macos-imk.sh --monitor`，它先输出 `event=initial`，再订阅 `kTISNotifySelectedKeyboardInputSourceChanged` 并通过 CFRunLoop 输出 `event=changed`。每行的 `source_id` 是精确 current source，只有正式 mode 精确匹配时 `is_radishlex_pinyin=1`；同一次切换可能收到多条相同 source 通知，来源判定使用事件顺序和精确 ID，不按通知条数计数。开始产品组前必须先以系统 source 手动切换自检，不能用不处理通知的轮询进程冒充实时记录。
+- 开发者先在聊天中确认本组授权，再聚焦空白 TextEdit。两个窗口可并排显示。执行者通过通知核对系统源自检和正式模式，`--before` 通过才提示输入。开发者保持文稿在前台，只看提示，中途无需回复。执行者完成 `--after` 并提示可以返回后，开发者再切回系统输入源并报告观察。[翻页组记录](../devlogs/2026-W50.md#2026-12-13-build-41-翻页往返与取消)分别保存了前台核验失败和重新获准后的结果。
 - 若沙盒上下文出现 HiServices XPC 连接错误或手动切换后没有通知，停止该监视进程；只能在获得必要授权后于真实用户上下文运行同一已提交工具并重新执行系统 source 自检，不能改代码、重建产物或改用变异 API 掩盖环境隔离。
 - 菜单栏名称和图标只作辅助观察。若它与精确 TIS 或实际输入行为冲突，当前组停止并标记为显示缓存竞态；开发者先手动切到 U.S. 等中立输入源，再切到目标 source 后从头重做该组。
 - “自动切换到文稿的输入法”是开发者为避免文稿级 source 占用而主动关闭的测试前提；本轮保持关闭，执行者不得自动开启、关闭或恢复该设置。
@@ -75,11 +90,11 @@ R01B 固定使用授权 A（平台、合成数据操作与普通清理）和授�
 进入真实动作前必须冻结源码与产物，至少记录：
 
 1. Git 工作区干净，当前提交、分支和相对 `origin/dev` 的领先状态明确；验收过程中不修改源码或重建另一个 build。
-2. `CFBundleVersion`、Bundle ID、mode ID、schema id 与安装文件名符合当前文档。R01A 最终证据固定为 `build 32`；R01B 的 build 33 冻结因新增生产上下文分类与受控 host 而失效，当前候选必须使用 `build 34` 重新冻结。历史 build 不得与当前实机证据混用。
+2. `CFBundleVersion`、Bundle ID、mode ID、schema id 与安装文件名符合本轮验收范围。R01A 的 `build 32` 和 R01B 重新冻结的 `build 34` 仅适用于各自的历史记录。新验收单独确定构建身份。
 3. 申请第一阶段授权前，以默认 ad-hoc 签名完成 native 门禁、完整递归签名复验和 `codesign --verify --deep --strict`，记录生成 bundle 的 `Info.plist`、主程序、FFI dylib、Rime data manifest 与 native libraries manifest 的 SHA-256，冻结源码、构建输入与候选；`Info.plist` 哈希用于把证据绑定到具体 `CFBundleVersion`，此时不得提供 Apple Development identity。
 4. 取得第一阶段授权后，只用同一源码和构建输入完成 Apple Development 重建/签名与全部门禁，重新记录上述五项 SHA-256；此时仍不复制安装副本。
 5. 复制前最后一个检查点必须重新执行一次完整 `--status`。R01B 还必须由专用入口捕获 privacy 与空父目录 receipts，固定要求与命令见 [R01B 验收 runbook](macos-r01b-personalization-acceptance.md)。检查与复制之间不得插入系统状态变更，任一字段漂移即取消本轮，不覆盖、迁移、复用或删除现场。
-6. 安装目标仅为 `~/Library/Input Methods/RadishLexInputMethod.app`，Rime 运行数据仅为 `~/Library/Application Support/RadishLex/Rime`，R01B userdb 固定为 `RadishLex/userdb.sqlite3`；不得读取或复用用户现有 Rime 或 userdb 数据。当前预存空父目录不属于本轮，runtime 收紧权限的变化必须在授权 A 中列明，并在授权 B 恢复为 `0755`，除非另获精确授权保留 `0700`。
+6. 安装目标仅为 `~/Library/Input Methods/RadishLexInputMethod.app`，Rime 运行数据仅为 `~/Library/Application Support/RadishLex/Rime`，userdb 固定为 `RadishLex/userdb.sqlite3`。不得读取或复用用户现有 Rime 或 userdb 数据。R01B 的预存空父目录不属于测试数据，runtime 收紧权限的变化必须在授权 A 中列明，并在授权 B 恢复为 `0755`，除非另获精确授权保留 `0700`。现场数据根缺失时，不能套用该空目录基线。
 
 冻结后发现源码或产物问题，应取消本次真实动作并回到仓库修复。不得在已登录、已添加或已选择输入法的现场边改边重建。2026-07-15 的 `build 31` 已在精确 source 归属下通过四向屏幕边缘与浅色/深色外观，但长输入实机显示 9 项候选，与 5×1 契约不一致；本轮立即停止后续矩阵并完成系统设置、TIS、bundle、运行数据和进程零残留清理。修复后的 `build 32` 重新取得授权并冻结哈希后，已通过真实 5×1、长候选、全屏/菜单、双 client、进程重启和离线矩阵，R01A 完成；当前单屏环境未覆盖副屏，VoiceOver 仍是非 Alpha 声明范围的已知限制。
 
@@ -92,12 +107,74 @@ R01B 固定使用授权 A（平台、合成数据操作与普通清理）和授�
 3. 当前批次的目标必须保持 absent；若原子基线后、复制前出现目标，立即取消本轮，不删除或覆盖。基线通过后才复制完整 bundle，并立即逐字节复核安装副本与冻结生成产物；仅未来已证明旧目标属于同一获准批次的重装，才可先完整移除再复制，不能用 `ditto` 或 Finder 叠加覆盖旧签名资源。
 4. 正式开发身份固定为 Bundle ID `org.radishlex.inputmethod.macos`、mode ID `org.radishlex.inputmethod.macos.Pinyin` 和 bundle 文件名 `RadishLexInputMethod.app`；同一身份只保留一个待扫描安装副本。
 5. macOS 26.5.1 已确认 TIS 会对失败的 Bundle ID/安装路径保留负缓存：旧 `org.radishlex.inputmethod` 与 `RadishLex.app` 在签名和 metadata 修正后仍不重新枚举，而相同产品二进制使用全新 ID 与路径可立即出现。开发与回滚不得继续复用旧身份或旧路径，也不得修改 TIS 私有数据库清缓存。
-6. 构建目录、废纸篓、用户级与系统级副本的 LaunchServices 重复记录会干扰诊断，应在安装前注销或移出扫描路径。即时注册成功不能替代 TIS source 枚举证据。
+6. 分别核对 LaunchServices 登记和 TIS 输入源。用公开的 `-[NSWorkspace URLsForApplicationsWithBundleIdentifier:]` 查看返回列表，用 `-[NSWorkspace URLForApplicationWithBundleIdentifier:]` 记录单项结果。复核时比较路径，不能只比较条数。单项结果不证明 TIS 选中或实际启动了该程序。若构建目录、废纸篓、用户级或系统级副本有重复登记，先停止复制。在获准范围内区分缺失路径与实际副本，用户归档只比对 URL。用冻结路径、签名和文件清单区分同一 build 的不同包。注销登记或移出扫描路径需另行授权，遵守[归档停止线](../status/current.md#停止线)。TIS 归零不能排除重复登记，即时注册成功也不能替代 TIS source 枚举证据。
 7. 对全新 Bundle ID/安装路径，用户级副本可能已被 TIS 解析却不进入当前登录会话的系统设置可添加目录。注销/重新登录只能是实现与验收矩阵冻结后、开发者主动安排的集中验收边界，不能作为逐 build 日常调试机制。若已取得注销授权，应保持签名、bundle 和路径不变，只执行一次；登录后先只读复核 TIS 与系统设置，不提前启用、选择、注册或重建。若当次不适合打断登录会话或登录后仍不出现，停止并按清理停止线回滚，不能连续更换 ID、路径或修改私有数据库。
 
 登录后先用 TIS 查询或系统设置确认目标 source 确实存在。若第一阶段授权已明确覆盖添加、用户手动选择和 smoke，可在只读复核通过后继续；否则停在动作前重新取得授权。不要直接修改 `com.apple.HIToolbox` defaults，不把自注册逻辑放进输入法进程。
 
+**区分安装前归零、安装后可发现和实际选择。** 复制前及完整回滚后仍要求 TIS 三项归零。安装后查看“添加 → 简体中文”时，可能出现[父项未启用、拼音模式已可选](../devlogs/2026-W50.md#2026-12-13-build-41-用户级安装与输入源发现)的组合。分别核对两条精确 ID、类型、语言、`enabled`、`selected` 和 `select_capable`。可选模式单独报 `enabled=1` 不能证明已添加，需对照现有列表与可添加目录。父项已启用、任何项已选择、意外进程、来源不明或列表有冲突时停止。LaunchServices 未返回路径也不能否定可添加目录中的观察，实际输入仍按[来源核验](#核对实际启动的输入法)判定。
+
 候选事件或 metadata 的 reference probe 使用独立说明与精确清理入口，见 `platforms/macos-imk/ReferenceProbe/README.md`；probe 证据不能替代正式 native bundle smoke。
+
+### 单路径登记与回退判断
+
+先区分退役与临时撤出。已确认不再使用的构建可按[本机退役记录](../devlogs/2026-W50.md#2026-12-13-macos-旧构建退役)另行授权清理。按实际文件盘点独立包、产品树、安装负载和安装器内嵌副本，保留当前签名候选、用户归档和事务记录。删除前核对完整路径清单、文件身份与占用，删除后复查原路径、保留项和公开查询。不要按列表数量推断磁盘范围，也不要回登已退役的副本。下文的原顺序与默认项恢复判据用于临时撤出。
+
+LaunchServices 的[列表查询](https://developer.apple.com/documentation/appkit/nsworkspace/urlsforapplications%28withbundleidentifier%3A%29)将最适合启动的副本排在前面，[单项查询](https://developer.apple.com/documentation/appkit/nsworkspace/urlforapplication%28withbundleidentifier%3A%29)在同 ID 的多个副本中选取默认项。[LSRegisterURL](https://developer.apple.com/documentation/coreservices/1446350-lsregisterurl)用于注册或更新，`inUpdate=false` 也不会注销登记。用系统工具 `lsregister` 注销单个路径，再用 `LSRegisterURL` 登记原路径，涉及两次独立写入，不能保证恢复原有排序、默认项或内部状态。[合成试验](../devlogs/2026-W50.md#2026-12-13-launchservices-单路径合成试验)仅覆盖一次短时观察。
+
+1. 先只读固定控制台用户、工具版本、目标绝对路径、目录身份、包签名与清单。对照两个产品 ID 的有序 URL 列表、单项结果及 TIS、进程、安装路径和隐私基线。内容相同的不同目录逐一计数。只凭哈希、build 号或排序位置不能选定注销对象。
+2. 真实注销和回登各自需要明确授权。只对授权的一个完整路径操作，保留原件。若目标原本不是默认项，预期只少此路径，其他路径顺序和默认项不变。检查两组结果，特别留意总数相同却有新路径补入的情况。出现未知路径、身份变化或意外差异就停止，保存结果，不自动重试、批量处理或重建登记库。
+3. 如获准回登，先复核原件身份、现场静止条件和注销后的预期差异。仅重新登记原路径，分别核对路径集合、顺序、单项结果和文件指纹。任一不符都不能记作回退完成。即使可见结果恢复，仍需独立满足[复制前检查](#集中验收冻结点)。
+
+[Manager Debug 单路径实测](../devlogs/2026-W50.md#2026-12-13-manager-debug-单路径注销与回登)只覆盖一个非默认副本。它不能证明注销当前默认项后的选择顺序，也不能据此判断输入法实际启动了哪一份程序。
+
+[临时合同包撤出](../devlogs/2026-W50.md#2026-12-13-临时合同包撤出与清理)有构建前、构建后两份基线。临时包进入列表时，原末项未返回。此时仅从后一次列表减去临时路径，仍比构建前少一项。该轮授权明确要求两组有序列表和默认项完全恢复，且原末项自行回到原位，才独立复核临时目录身份、内容和占用并按授权清理。不得主动补登旧载体来凑齐清单。清理后仍需核对登记，不能据此放行安装。
+
+### 同账号隔离与回滚的离线核对
+
+`python3 -I -B scripts/macos-imk/test_registration_isolation.py` 用合成样本复验[离线判定](../../scripts/macos-imk/registration_isolation.py)。它只在内存中比较记录，不查询 LaunchServices、解析磁盘上的 URL、生成应用或修改权限。以下条件用于筛除无效方案，不能放行安装。
+
+1. **分开核对磁盘和登记。** `parse_registry` 读取已保存的两组产品查询，可同时读取独立合同查询。`compare_registry` 分别检查成员、顺序和单项结果。前后少一组查询也算不一致。`coverage` 将登记与独立磁盘清单逐路径比对，列出未返回的副本和共用父目录。不按内容哈希去重，不用查询结果反推磁盘全集。仅允许 Manager 既有的 `archived_39_url` 作为不透明标记，禁止解析到归档文件。其他未知范围、路径歧义、登记无对应原件或输入法出现归档路径都停止。
+2. **固定输入。** 模拟试验要求输入法、Manager 和合同 ID 三组查询，同一账号、阳性对照成功、每阶段至少两份连续编号样本。目录清单独立冻结每个原件的相对路径、产品 ID、设备与 inode、属主与组、类型与权限、链接数、祖先及 ACL 等稳定元数据摘要、内容与内部链接清单摘要。候选另行固定并匹配，不能由 build 号或排名选定。缺少身份字段的历史记录只能用于对应的局部比对。
+3. **单独验证隔离。** `check_trial` 针对开发签名候选未列出的场景。只在样本中假设其余已知输入法包根目录逐个不可访问。目标集合必须与冲突清单精确相等，不含候选、Manager、受保护原件、父目录或嵌在其他应用内的组件。若覆盖冲突必须触碰受保护对象，方案停止。样本要求目录权限位为零且确有拒绝访问的观测，不能填入无法复核的内容摘要。正式输入法列表须为空且单项未解析，Manager 和合同查询、其他目录和候选全部不变。仅目录访问失败、仅列表消失、出现补位或中途漂移均不通过。
+4. **单独验证恢复。** `check_restoration` 可在试验中断后独立比对恢复样本，允许基线与恢复之间有中断记录。恢复期内每份样本都须完整匹配冻结原件和基线三组查询。部分恢复、替换同内容目录、权限或默认项漂移均保留失败结论。成功恢复不能抹去隔离期间的异常。
+
+**停止用包根权限隔离现有登记。** [合成包实测](../devlogs/2026-W50.md#2026-12-13-受限路径仍可见)中，读取包内文件连续受到拒绝，但公开列表和默认项仍返回原路径。[离线回放](../devlogs/2026-W50.md#2026-12-13-同账号隔离与回滚离线验证)只检验判定条件。不得把访问失败当作登记消失的证据，也不把该权限操作扩展到产品、共用目录或归档。保留[复制前检查](#安装准备与会话刷新)和实际启动来源核验。
+
+合成应用的签名必须覆盖完整包。先装配资源，再对外层包签名，检查标识符和严格递归签名，最后冻结签名后的可执行文件和资源清单。即使在显式登记前因验签失败而停止，系统也可能[已经列出应用](../devlogs/2026-W50.md#2026-12-13-合成应用可见性试验)。先核对实际登记、原件和授权范围，禁止以未调用登记接口为由直接删除。
+
+### 核对实际启动的输入法
+
+[三份程序的来源复核](../devlogs/2026-W50.md#2026-12-13-输入法启动来源复核)验证了区分方法。现有 `--status` 的 `running_verified` 只检查同名进程的命令行与固定路径是否相符。[安装启动检查](../../crates/ime-product-install/src/filesystem.rs)在首次启动、无安装状态或无 receipt 时允许继续，只有适用的终态 receipt 才核对运行身份。两者均不能独立证明运行的是指定签名包。
+
+下列方法用于已获授权的验收，不改变[复制前检查](#集中验收冻结点)，也不能在启动前保证系统会选中哪个副本。
+
+1. **安装副本。** 从冻结候选取得完整文件清单、主程序 SHA-256 和对应架构的 CDHash。对固定用户级安装目录检查真实路径、owner、权限、链接、目录及文件身份，逐项比对清单并做递归严格验签。不得从待验证的安装副本反推预期值。
+2. **实际进程。** 在合成输入前确认目标账号只有一个匹配进程。用 `proc_pidinfo` 和 `proc_pidpath` 核对 PID、用户、启动时间及实际执行路径，必须是 `~/Library/Input Methods/RadishLexInputMethod.app/Contents/MacOS/RadishLex`。用 `SecCodeCopyGuestWithAttributes` 取得运行代码，按冻结的 identifier 和 [CDHash 要求](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements)做[动态签名验证](https://developer.apple.com/documentation/security/seccodecheckvalidity%28_%3A_%3A_%3A%29)，交叉核对[签名主程序 URL](https://developer.apple.com/documentation/security/kseccodeinfomainexecutable)。相同签名可以出现在不同目录，动态验证也不覆盖全部资源。
+3. **输入来源。** 保持 TextEdit 在前台，核对 TIS 的 Bundle ID 和精确拼音 source ID。每组输入前后复核进程实例、路径、文件身份和签名，结合 `--monitor` 记录判断是否切源。无进程、多进程、无法读取、执行文件变化、进程重启或切源时停止该组，不能计入正式通过。只记录脱敏结果，不记录输入正文。
+
+使用 [verify-macos-imk-origin.sh](../../scripts/verify-macos-imk-origin.sh) 执行上述核对。它用本机 SDK 在仓库 `target/` 临时编译只读工具，不启动输入法，不修改登记或输入源，不读取用户库。仅支持当前产品版本和构建号的 Apple Development 原生包。
+
+先从[冻结记录](../devlogs/2026-W50.md#2026-12-13-输入法来源只读验收工具)取得候选路径、清单路径、清单摘要和本机架构的 CDHash。路径从仓库根起写，均须位于 `target/` 下。完整 `.sha256` 清单使用 UTF-8 与 LF，每行依次写文件 SHA-256、两个空格和相对 `Contents/` 的路径，末行也换行。摘要和 CDHash 分别用 64 位与 40 位小写十六进制。缺项、额外文件或目录、链接、属主或权限不符均停止。
+
+```bash
+# 在仓库根目录使用 Bash，从冻结记录提供这四个变量。
+origin=(./scripts/verify-macos-imk-origin.sh --manifest "$manifest" \
+  --manifest-sha256 "$manifest_sha256" --cdhash "$cdhash")
+"${origin[@]}" --candidate "$candidate"
+```
+
+| 阶段 | 调用 | 成功判据 |
+| --- | --- | --- |
+| 静态复核 | 如上使用 `--candidate` | `candidate=verified live=not_checked`，只核对指定包，不能据此放行安装 |
+| 获准的 TextEdit 合成输入前 | `"${origin[@]}" --before` | `origin=matched phase=before session=…`，本组保存 64 位会话摘要 |
+| 本组结束且焦点未变 | `"${origin[@]}" --after "$session"` | 传入上一步 `session=` 后的值，要求 `origin=matched phase=after same_session=1` |
+
+实机两次调用均由执行者在后台完成。固定检查控制台用户的安装路径，不接受自选 PID、主目录或安装目录。会话摘要绑定清单、CDHash、文件身份、输入法 PID 和启动时间及前台 TextEdit PID。两端匹配只能证明采样时状态一致，期间仍须用 `--monitor` 和人工观察确认。非零退出或 `origin=unverified` 均停止，保留失败类别。不得用静态结果或 `running_verified` 补齐实机证据。
+
+开发者聚焦空白 TextEdit 并手动选中“萝卜词核拼音”后，先单独读回 `--monitor` 的最新通知，核实精确的 source ID、Bundle ID 和 `is_radishlex_pinyin=1`。确认[切源记录](../devlogs/2026-W50.md#2026-12-13-build-41-四词建库与输入源添加)已单独返回，再运行 `--before`。只有取得会话摘要并确认期间未切源，才提示开发者输入。组末在 TextEdit 仍处于前台时运行 `--after`，核对完毕再提示返回。调用被拦截、通知中断或来源不符时停止该组，区分命令未启动和核验失败。
+
+切源通知到达时，TextEdit 未必已处于前台。经本组授权，可在 `--before` 前限时等候，只返回 TextEdit 是否在前台，不记录其他应用或文稿。仍须核对最新切源通知并执行正式来源核验。等候超时或正式核验失败就停止本组。切回系统输入源后再核对 `--status`，若产品仍为 `selected=1`，先停止后续操作。
 
 ## 人工 smoke
 
@@ -159,11 +236,47 @@ R01A 退出验收固定使用短时用户级安装：产物为 `target/macos-imk
 | 鼠标、焦点 | 同一 selection/commit 路径，宿主焦点不被 panel 抢走 |
 | 多屏、全屏、Space | panel 跟随当前 client 与目标屏幕，不跨屏残留 |
 | 输入菜单 | 只有系统 parent/mode；无产品重复标题、placeholder 或生命周期回归 |
-| 5×1 横排候选 | 由执行者人工全屏观察确认，不以 app-scoped 抓图缺失判失败 |
+| 单行候选 | 人工全屏观察五项引擎页及追加第六项的首屏，核对编号、长词截断、边缘定位和焦点 |
 
 只记录通过/失败、错误类别和脱敏环境信息，不记录输入正文或截图中的敏感内容。
 
 InputMethodKit 候选条属于输入法进程的独立浮层。只截取宿主应用窗口的自动化工具可能看不到候选条，即使 marked text 和候选实际可见；候选布局应使用只含合成词的人工全屏观察确认，不能仅凭 app-scoped 截图判定“未显示”。
+
+### REV-03 与 REV-04 实机复验
+
+先核对[现场停止线](../status/current.md#停止线)。[启动入口](../../platforms/macos-imk/Sources/main.m)与[输入会话](../../platforms/macos-imk/Sources/RadishLexRuntime.m)均从当前用户域解析 `Application Support/RadishLex`。仅更换 bundle 路径或构建目录仍会触及同一数据根。
+
+本轮使用原账户空出的固定路径，旧程序与数据已[整体归档](macos-rev01-rev02-acceptance.md#2026-12-13-当前账户整体归档)。签名与复制按[集中验收冻结点](#集中验收冻结点)分开执行。复制前重新核实当前登录用户、两个原程序路径、数据根和旧事务目录无占用，系统设置现有列表无 RadishLex，TIS 归零，产品进程停止。核对隐私设置基线与本轮回滚目标，只允许使用新建的合成数据。若出现旧数据、链接、身份漂移或未知状态，保留原状并停止。归档不参与启动、恢复或清理。移除输入源、程序和本轮学习库的授权分别记录，不能沿用历史清理授权。
+
+安装前先约定[新数据根的归属与回滚](#新数据根的归属与回滚)。固定准确提交、签名 bundle 和 RimeData。仅使用合成词库。在明确归类为普通编辑器的 TextEdit 中[核对实际启动的输入法](#核对实际启动的输入法)，按下表逐组复验。每次从等价词库起点开始，避免前一次选择的学习改变排序。
+
+| 场景 | 操作与判据 |
+| --- | --- |
+| 首屏满页 | 对照五个引擎候选的文字、顺序和数字键。召回词仅追加为第 6 项。分别用数字键、方向键移动后按 Space、鼠标确认，检查标号、长词、屏幕边缘、焦点和单次提交。 |
+| 同码和分段 | `shi` 的第 5、6 项分别选「市」「室」。另三组第 5 项只确认当前分段，第 6 项选整词。分组记录结果。当前页已有同文时不追加。 |
+| 翻页 | 从首屏翻到下一页并返回，确认后续页沿用五项分页，返回后恢复合格的追加项。旧按钮不得提交。 |
+
+**分段与取消。** 以 `lanlvzhou` 为例，先核对首屏共六项，第 5 项「兰」、第 6 项「兰铝轴」。位置符合才按一次 5。观察「兰」是否成为预编辑中的已确认部分，余下音节是否仍可编辑，文稿中应无已提交文字。按 Esc 取消后，预编辑与候选消失，文稿为空，选择和学习计数不增加。若按 5 后已上屏或整段消失，立即停止并记录当时结果。单看取消后的空文稿无法证明分段成功。[原生用例](../../crates/ime-ffi/tests/native_rime_behavior/recall_quality.rs)另查 `commit_present = 0` 与 `deferred`，实机观察不能推定内部返回值。
+
+选词前后只对已核实归属的合成库做获准的只读回验。用 SQLite `mode=ro`、`query_only=ON` 在每个采样点的同一事务中核对选择总数、权重条数及固定目标的 `editor` 频次，不读取原始选择行。把 WAL 中的已提交变化计入结果，主库摘要不变不能证明零学习。将开发者观察的上屏文字和次数与学习增量分别记录。
+
+保留上组学习时，先复核交接时的库身份与聚合，结合当前版本的排序和召回逻辑，确认新增信号不会改变待测位置。再由开发者核对首屏项数和目标位置。无法证明等价或位置不符就停下，不按数字试探。[数字选词实测](../devlogs/2026-W50.md#2026-12-13-build-41-数字选词与学习回读)只证明了该次先选第 6 项再选第 5 项的条件，不能据此假定后续顺序不变。
+
+在合成词显示后测试删除和隐私模式切换。旧选择应刷新候选、保留预编辑且无文本提交。关闭隐私模式后用新 composition 复验。先证明同库的普通选词会学习，再记录受控写锁竞争下的文本提交和学习失败，分别回读提交次数、selection 增减及有记录时的应用内耗时。真实 secure 路由旁路与已进入 controller 的保护行为各自登记。可对照 [REV-03 锁等待验证](../remediation/product-review-2026-09.md#2026-12-08-ime-热连接等待方案与验证)和 [REV-04 首屏追加与分页](../remediation/product-review-2026-09.md#2026-12-13-首屏追加与分页对照)。
+
+按[四组同码目标](../remediation/product-review-2026-09.md#2026-12-13-首屏追加与分页对照)分别记录旧入口和启用召回后的可选性、翻页与选词次数。区分前五命中和包含第六项的首屏可见，分别汇总节省和新增操作。找不到的词单列，不按零次计入。若缺少等价的实机对照，只报告实际可测部分。
+
+记录普通输入和争锁时的提交次数、学习结果和应用上屏延迟，注明样本量与计时起止。隐私切换后确认学习零增量。首屏命中改善不推导首选提升，SQLite 等待设置和 FFI 用时均不可替代真实应用延迟。收益与误伤分列，保留无收益、难以选回及持续卡顿的复现条件。
+
+### 新数据根的归属与回滚
+
+适用于 REV-03 / REV-04 原账号的 `Library/Application Support/RadishLex` 初始缺失场景。回滚目标是恢复缺失，保留 `Application Support`。R01B 的空目录原本就存在，继续按原合同保留。运行 `python3 -I -B scripts/macos-imk/test_fresh_userdb.py` 可在仓库临时目录演练[文件操作](../../scripts/macos-imk/fresh_userdb.py)。模块没有实机命令行入口，不查询系统或决定授权。
+
+1. **复制前。** 从控制台账号解析固定 home，逐级无链接打开并核对 `Library/Application Support`，记录祖先身份及签名候选完整清单摘要。`baseline` 只接受数据根缺失。现有文件、空目录、失效链接和无法观测一律停止。再次执行完整 `--status` 后才可按独立安装授权复制。
+2. **首次启用前。** 核实安装副本，确认进程未启动、源未启用且数据根仍缺失。只有单独获准才经 `create_root` 排他创建 `0700` 空目录，另经 `reserve_database` 排他创建 `0600` 单链接空主库，随后仅由获准的合成数据写入者初始化。不能接管已经存在的同名目录或文件。尚未建根就停止时，仅回验缺失，不补建。
+3. **保存依据。** 每一步重新核对父路径和已打开的描述符。将 `Receipt.encode()` 结果排他持久化在仓库本批私有目录中，权限 `0600`，在目录外的本批记录固定摘要。恢复时用独立摘要、同一候选清单摘要和最新阶段的凭据回读。缺记录、写入中断或身份漂移就保留现场，不倒用更早的空目录凭据。
+4. **数据清理前。** 先取得相应授权，完成[平台回滚](#回滚)的源、进程、程序、Rime 和隐私恢复。复核当前用户、固定路径、TIS 归零、设置列表、进程静止及独立占用阳性对照。执行者提供的 `check_quiet` 必须重新核对这些条件及目标无占用，任何不可观测都拒绝。手动切源、系统设置操作与进程控制由实机流程负责。
+5. **精确回滚。** 用 `plan_removal` 记录将要移除的空根，或已绑定主库的身份和摘要。核对本轮只使用合成数据后，单独申请该计划的删除授权。`remove` 重验静止条件、清单、目录与文件身份，只移除匹配的主库和确认已空的本轮目录，再复核缺失。残留 WAL、SHM、journal、Rime 或其他文件一律停止，不凭名称删除。中断后记录已完成动作，不自动重试。
 
 ## 已关闭的 R01B 本地个人化回归验收
 
@@ -183,7 +296,7 @@ R01A/R01B 每轮真实 smoke 无论通过还是失败都必须完整回滚，不
 ./scripts/cleanup-macos-imk.sh --monitor
 ```
 
-两者都只使用公开 TIS API，不选择、启用或停用 source，不修改系统配置，也不记录输入正文；监视器在测试组和清理开始前用 `Ctrl-C` 终止。状态入口报告正式 Bundle ID、固定路径祖先安全性、用户级 bundle、父目录 kind/mode、Rime、userdb/sidecar 和四态进程。R01B 隐私值的 absent/false 精确恢复和授权 B 条件见专用 runbook；恢复失败不阻止继续移除输入源和 bundle，但授权 A 不得标记完成、不得申请授权 B。回滚顺序固定为：
+两者都只使用公开 TIS API，不选择、启用或停用 source，不修改系统配置，也不记录输入正文。监视覆盖本组自检、选源、输入和来源回验。开发者切回系统源后，用 `Ctrl-C` 结束本组监视，再核对 `--status`。清理前确认监视已结束。状态入口报告正式 Bundle ID、固定路径祖先安全性、用户级 bundle、父目录 kind/mode、Rime、userdb/sidecar 和四态进程。R01B 隐私值的 absent/false 精确恢复和授权 B 条件见专用 runbook；恢复失败不阻止继续移除输入源和 bundle，但授权 A 不得标记完成、不得申请授权 B。回滚顺序固定为：
 
 1. 开发者先让所有参加测试且可能记住文稿级 source 的目标文稿手动切回系统输入法；执行者再在系统设置“键盘 -> 文字输入 -> 编辑”中选中 RadishLex 并点击“移除”。不能用公开 TIS API 停用代替该动作；若自动化无法精确识别设置行，应停下请求人工协助，不能猜测点击。
 2. 只读确认当前 source 已不是 RadishLex，再处理其残余 TIS source；不得修改 `com.apple.HIToolbox` 或 TIS 私有数据库。

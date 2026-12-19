@@ -13,6 +13,8 @@
 
 `./scripts/check-repo.sh` 执行五个常规组件。晋级与发布由同一被验证 revision 的常规组件和所有适用专项共同验收。真实平台资格使用对应 runbook 的独立证据。
 
+`contracts` 中的 [Linux source-first 检查](linux-source-first-assembly.md#当前版本与历史包对的检查)需要完整 Git 历史，分别核对当前产品和冻结包对。旧包对的历史回归不改变真实构建的准入条件。
+
 完整常规门禁、完整可靠性专项及完整平台回归，每轮仍须提前说明必要性、具体命令、环境、预计耗时、资源影响并取得明确允许。不能通过组件入口拆分绕过授权；定向静态检查、具体用例和 repository-only smoke 按协作规则执行。失败或中断不自动授权重跑。
 
 日常 `dev` CI 的作业预算为十分钟，超时视为失败。完整门禁单独记录耗时及缓存状态。2026-11-01 干净 `90e7717` 的本机完整常规用时 12 分 53.82 秒，恢复专项用时 18 分 8.23 秒。具体覆盖见[W44 周志](../devlogs/2026-W44.md)。
@@ -37,6 +39,15 @@
 统一 Rust 清单在 `scripts/validation_suites.py`。workspace 已覆盖 Linux package/startup、FFI header 和 L6 controller 默认 Rust 测试；contracts 不再嵌套调用这些完整 Rust 专项。L6 Python 合同只由其合同入口执行一次。默认配置和显式 feature 配置分别证明各自语义，不视为可相互替代。
 
 五个 macOS/core 独立专项仍保留各自 static/default-tests/extra-tests/native，以及适用的 reliability 阶段。无参数为完整专项；`--phase` 结果只是对应阶段，不声明完整专项通过。
+
+IMK 的两个专项有独立入口。`hygiene` 检查必需文件是否存在，`contracts` 不调用下面两条命令。按改动范围分别记录提交、产物和结果，完整专项逐轮授权。
+
+| 入口 | 可验证范围 |
+| --- | --- |
+| [check-macos-imk.sh](../../scripts/check-macos-imk.sh) | 独立身份的合同包、双入口链接与签名、AppKit 交互、来源核验的合成样本、登记离线比对和新数据根回滚演练。 |
+| [check-macos-imk-native.sh](../../scripts/check-macos-imk-native.sh) | 使用[隔离 RimeData](macos-inputmethodkit-development.md#native-bundle-前提)构建正式身份的包，运行显式启用的原生 FFI 测试和使用包内动态库的合成客户端验证。 |
+
+两个专项都不安装输入法。真实输入源、运行来源、应用上屏与学习回读按[实机手册](macos-inputmethodkit-development.md#rev-03-与-rev-04-实机复验)单独验收。
 
 ## 安全和恢复覆盖
 

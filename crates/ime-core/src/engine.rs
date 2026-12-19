@@ -18,6 +18,13 @@ pub trait Engine {
     /// string means there is no active input code.
     fn input_code(&self) -> CoreResult<String>;
 
+    /// Whether the exact code is on the first candidate page and covers the
+    /// whole, unconfirmed preedit. Only engines that can prove this state may
+    /// support replacing the preedit with a locally selected word.
+    fn can_replace_preedit_for_code(&self, _input_code: &str) -> CoreResult<bool> {
+        Ok(false)
+    }
+
     /// Selects a candidate from the current page.
     ///
     /// Engines with segmented composition may consume the selection without

@@ -8,18 +8,50 @@ product_tool="${repo_root}/scripts/macos-product/product_manifest.py"
 rime_data_tool="${repo_root}/scripts/rime-product/product_data.py"
 cd "${repo_root}"
 
-python3 "${product_tool}" validate-source
-product_version="$(python3 "${product_tool}" field product_version)"
-product_build="$(python3 "${product_tool}" field build_number)"
+codesign_identity="${RADISHLEX_CODESIGN_IDENTITY:--}"
+build_root="${repo_root}/target/macos-imk/${mode}"
+
+check_contract_output() {
+  # Legacy output in the same directory may have the production identity.
+  local path identifier
+  for path in "${repo_root}/target" "${repo_root}/target/macos-imk" "${build_root}" \
+    "${contract_entry}" "${bundle}" "${bundle}/Contents" "${bundle}/Contents/Info.plist"; do
+    if [[ -L "${path}" ]]; then
+      echo "IMK contract output must not follow a symbolic link." >&2
+      exit 2
+    fi
+  done
+  if [[ -e "${bundle}" ]]; then
+    if [[ ! -f "${bundle}/Contents/Info.plist" ]] ||
+      ! identifier="$(plutil -extract CFBundleIdentifier raw "${bundle}/Contents/Info.plist")" ||
+      [[ "${identifier}" != "org.radishlex.contract.imk" ]]; then
+      echo "Refusing to replace an unrecognized IMK contract bundle." >&2
+      exit 2
+    fi
+  fi
+}
 
 case "${mode}" in
   contract)
+    if [[ "${codesign_identity}" != "-" ]]; then
+      echo "IMK contract bundles require ad-hoc signing." >&2
+      exit 2
+    fi
+    executable_name="RadishLexIMKContract"
+    bundle="${build_root}/${executable_name}.app"
+    contract_entry="${build_root}/contract_entry.o"
+    check_contract_output
+    python3 "${product_tool}" validate-source
     cargo_profile="debug"
-    schema="contract.demo"
     compile_mode=1
     cargo build -p radishlex-ime-ffi
     ;;
   native)
+    bundle="${build_root}/RadishLexInputMethod.app"
+    executable_name="RadishLex"
+    python3 "${product_tool}" validate-source
+    product_version="$(python3 "${product_tool}" field product_version)"
+    product_build="$(python3 "${product_tool}" field build_number)"
     : "${RIME_INCLUDE_DIR:?native bundle requires RIME_INCLUDE_DIR}"
     : "${RIME_LIB_DIR:?native bundle requires RIME_LIB_DIR}"
     : "${RADISHLEX_RIME_SHARED_DATA:?native bundle requires isolated RADISHLEX_RIME_SHARED_DATA}"
@@ -69,22 +101,19 @@ case "${mode}" in
     ;;
 esac
 
-if [[ ! "${schema}" =~ ^[A-Za-z0-9._-]+$ ]]; then
-  echo "Rime schema id must contain only ASCII letters, digits, dot, underscore or hyphen." >&2
-  exit 2
-fi
-build_root="${repo_root}/target/macos-imk/${mode}"
-bundle="${build_root}/RadishLexInputMethod.app"
 contents="${bundle}/Contents"
 macos_dir="${contents}/MacOS"
+executable="${macos_dir}/${executable_name}"
 frameworks_dir="${contents}/Frameworks"
 resources_dir="${contents}/Resources"
 helpers_dir="${contents}/Helpers"
 native_licenses_dir="${resources_dir}/NativeLicenses"
-codesign_identity="${RADISHLEX_CODESIGN_IDENTITY:--}"
 export CLANG_MODULE_CACHE_PATH="${repo_root}/target/macos-imk/clang-module-cache"
 export SWIFT_MODULECACHE_PATH="${repo_root}/target/macos-imk/swift-module-cache"
 
+if [[ "${mode}" == "contract" ]]; then
+  check_contract_output
+fi
 rm -rf "${bundle}"
 mkdir -p "${macos_dir}" "${frameworks_dir}" "${resources_dir}" "${helpers_dir}" \
   "${CLANG_MODULE_CACHE_PATH}" "${SWIFT_MODULECACHE_PATH}"
@@ -93,7 +122,17 @@ ffi_dylib="${repo_root}/target/${cargo_profile}/libradishlex_ime_ffi.dylib"
 cp "${ffi_dylib}" "${frameworks_dir}/"
 install_name_tool -id "@rpath/libradishlex_ime_ffi.dylib" \
   "${frameworks_dir}/libradishlex_ime_ffi.dylib"
-if [[ "${mode}" == "native" ]]; then
+validation_sources="${repo_root}/platforms/macos-product/UpgradeValidationHosts/Sources"
+app_entry=("${script_dir}/Sources/main.m")
+helper_entry=("${validation_sources}/input_method_main.m")
+if [[ "${mode}" == "contract" ]]; then
+  python3 -I -B "${repo_root}/scripts/macos-imk/contract_metadata.py"
+  # Keep both production entry points in the link checks, but never run them.
+  clang -std=c11 -Wall -Wextra -Werror -mmacosx-version-min=13.0 \
+    -c "${script_dir}/Tests/contract_entry.c" -o "${contract_entry}"
+  app_entry+=(-Dmain=RLXContractLinkedMain "${contract_entry}")
+  helper_entry+=(-Dmain=RLXContractLinkedMain "${contract_entry}")
+else
   python3 "${repo_root}/scripts/macos-imk/bundle_dylibs.py" bundle \
     --root-binary "${frameworks_dir}/libradishlex_ime_ffi.dylib" \
     --frameworks-dir "${frameworks_dir}" \
@@ -111,34 +150,35 @@ clang -fobjc-arc -fmodules -Wall -Wextra -Werror \
   "${script_dir}/Sources/RadishLexLearningContext.m" \
   "${script_dir}/Sources/RadishLexRuntime.m" \
   "${script_dir}/Sources/RadishLexInputController.m" \
-  "${script_dir}/Sources/main.m" \
+  "${app_entry[@]}" \
   -L"${frameworks_dir}" -lradishlex_ime_ffi \
   -Wl,-rpath,@executable_path/../Frameworks \
   -framework Cocoa -framework Carbon -framework InputMethodKit \
-  -o "${macos_dir}/RadishLex"
+  -o "${executable}"
 
-validation_sources="${repo_root}/platforms/macos-product/UpgradeValidationHosts/Sources"
 clang -fobjc-arc -fmodules -Wall -Wextra -Werror \
   -mmacosx-version-min=13.0 \
   -I"${validation_sources}" \
   -I"${repo_root}/crates/ime-ffi/include" \
   "${validation_sources}/RLXUpgradeValidationSupport.m" \
-  "${validation_sources}/input_method_main.m" \
+  "${helper_entry[@]}" \
   -L"${frameworks_dir}" -lradishlex_ime_ffi \
   -Wl,-rpath,@executable_path/../Frameworks \
   -framework Foundation \
   -o "${helpers_dir}/RadishLexUpgradeValidationHost"
 
-sed \
-  -e "s/__RADISHLEX_RIME_SCHEMA__/${schema}/g" \
-  -e "s/__RADISHLEX_PRODUCT_VERSION__/${product_version}/g" \
-  -e "s/__RADISHLEX_PRODUCT_BUILD__/${product_build}/g" \
-  "${script_dir}/Resources/Info.plist.in" >"${contents}/Info.plist"
+if [[ "${mode}" == "native" ]]; then
+  sed \
+    -e "s/__RADISHLEX_RIME_SCHEMA__/${schema}/g" \
+    -e "s/__RADISHLEX_PRODUCT_VERSION__/${product_version}/g" \
+    -e "s/__RADISHLEX_PRODUCT_BUILD__/${product_build}/g" \
+    "${script_dir}/Resources/Info.plist.in" >"${contents}/Info.plist"
+  ditto "${script_dir}/Resources/zh-Hans.lproj" "${resources_dir}/zh-Hans.lproj"
+  ditto "${script_dir}/Resources/en.lproj" "${resources_dir}/en.lproj"
+fi
 xcrun swift "${repo_root}/scripts/macos-imk/render_icon.swift" \
   "${script_dir}/Resources/RadishLexInputIcon.svg" \
   "${resources_dir}/RadishLexInputIcon.tiff"
-ditto "${script_dir}/Resources/zh-Hans.lproj" "${resources_dir}/zh-Hans.lproj"
-ditto "${script_dir}/Resources/en.lproj" "${resources_dir}/en.lproj"
 plutil -lint "${contents}/Info.plist" >/dev/null
 
 if [[ "${mode}" == "native" ]]; then
@@ -156,13 +196,12 @@ if [[ "${mode}" == "native" ]]; then
 fi
 
 # Sign every bundled native library before sealing the main executable and
-# outer bundle. The development default is ad-hoc; callers may provide a named
-# identity without changing assembly or verification.
+# outer bundle. Only native builds accept a named identity.
 while IFS= read -r -d '' dylib; do
   codesign --force --sign "${codesign_identity}" --timestamp=none "${dylib}"
 done < <(find "${frameworks_dir}" -type f -name '*.dylib' -print0 | sort -z)
 codesign --force --sign "${codesign_identity}" --timestamp=none \
-  "${macos_dir}/RadishLex"
+  "${executable}"
 codesign --force --sign "${codesign_identity}" --timestamp=none \
   "${helpers_dir}/RadishLexUpgradeValidationHost"
 if [[ "${mode}" == "native" ]]; then

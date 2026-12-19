@@ -25,7 +25,8 @@
 1. 从 engine 读取 composition、候选和稳定 `input_code`。
 2. 根据平台上下文及本 composition 经历过的最严格策略决定个人化策略。
 3. 对允许读取个人化数据的路径，在同一只读事务中一次取得当前候选身份匹配的 user term、ranker weight 与 tombstone，避免候选级 N+1 查询和跨查询状态漂移。
-4. ranker 输出带 `original_index` 的确定性顺序；runtime 固化 display index 到 engine index 的映射，平台只使用 display index，真正选择时由 Rust 映射回 engine index。
+4. ranker 输出带 `original_index` 的确定性顺序；runtime 固化 display index 到引擎页内索引的映射，选择引擎候选时由 Rust 使用原始索引。
+5. 显式启用召回的会话在可读写且由引擎证实为可整体替换的首屏时，从 userdb 取最多一条合格词，追加在全部重排后的引擎候选之后。候选目标为词条身份，选择前需要当前显示快照的代号。
 
 隐私策略固定为：
 
@@ -33,7 +34,7 @@
 | --- | --- | --- |
 | secure input、敏感应用或无法安全判断 | 只用 engine 顺序，不读取 userdb 信号 | 禁止 |
 | 用户隐私模式 | 可使用既有本地个人化摘要 | 禁止 |
-| 已知普通上下文 | 允许本地重排 | 允许 P1 selection 与 P2 摘要事务写入 |
+| 已知普通上下文 | 允许本地重排及已启用的用户词召回 | 允许 P1 selection 与 P2 摘要事务写入 |
 
 平台只传递枚举化 `context_kind` 和布尔策略信号，不传、不持久化原始 App ID、窗口标题或文档文本。当前稳定类别为 `general`、`browser`、`chat`、`code`、`editor`、`office`、`terminal`、`other`；未知类别必须拒绝，FFI view 另限制为不超过 32 个 UTF-8 bytes。上下文变化必须显式更新 runtime；切换到禁止学习的上下文时，清除尚未由 commit 确认的选择意图。
 
@@ -45,7 +46,7 @@
 
 userdb/ranker 读取失败时，runtime 必须保留 engine 原始顺序并返回明确的个人化退化状态：`ready` 表示个人化路径可用（当前页可以没有匹配信号），`policy_blocked` 表示策略强制 engine-only，`storage_unavailable` 表示数据库打开或迁移不可用，`read_failed` 与 `rank_failed` 分别表示本次摘要读取或排序失败。engine 已产生的 commit 不得因学习写入失败而丢失；key/select 结果同时携带 commit 和 `recorded`、`deferred`、`skipped_by_policy`、`failed` 等学习结果。错误诊断不得包含输入码、候选文本、数据库路径或原始应用信息。
 
-当前实现只重排 engine 当次提供的候选；添加或导入 userdb 词条不等于已提供独立的新词召回。上述“不学习”是全系统合同，现有 runtime/SQLite 证据仅证明其实际观察范围；底层 Rime 已按 [adapter 合同](engine-rime-adapter.md#单一学习存储与有效配置) 禁止用户词典读取和写入；旧数据保留、真实平台复验与新词行为方案由 [current](status/current.md) 激活的审阅专题跟踪。
+macOS 首屏召回仅匹配完整原始输入码。userdb 排除当前页同文项、非 active 项、非显式新增/导入来源和带 tombstone 的身份，按权重和稳定的文字/读音顺序选一项。引擎页不满时本地词紧随末项，满五项时显示在第六项。引擎候选的顺序、编号和页内映射全部保留，Rime 翻页仍以五项为界。确认时先复核当前快照、隐私和引擎状态，再用一次 SQLite 读取核对词条身份、来源、恢复版本和删除状态。有效选择由 runtime 清空并确认整段预编辑已结束，再返回一次文本提交，沿用现有 P1 学习事务；失效选择保留预编辑并刷新快照。ranker 继续处理引擎候选，底层 Rime 沿用独立的学习隔离合同。[FFI 快照选择](ffi-boundary.md#key-result-与候选选择) · [Rime 学习隔离](engine-rime-adapter.md#单一学习存储与有效配置)
 
 ## 目标
 
@@ -88,7 +89,7 @@ userdb/ranker 读取失败时，runtime 必须保留 engine 原始顺序并返�
 - P2 数据被删除时必须产生 tombstone 或等价语义，避免旧设备和旧备份复活词条。
 - 日志、测试 fixture、golden 输出和截图不得包含真实明文输入历史或敏感上下文。
 
-当前选择路径同步写学习事务后才返回 commit；5 秒 busy timeout 是实现配置，不能作为输入线程已有延迟保障的证据。现有合成/内存性能基线未覆盖真实文件、长写锁和平台提交链；延迟预算、竞争测试及实现方案由当前审阅专题跟踪，本次未调整数据库策略。
+选词路径在返回 `commit` 前同步尝试学习。已初始化的产品 IME 会话使用 10 ms 的 SQLite 锁等待配置。学习事务失败时，原 `commit` 仍返回，学习结果标为 `Failed`，本次事件、词条与权重无后续补写。下次普通选词按当时的隐私及删除状态判断。实际选词返回耗时见文件库竞争测量，真实应用上屏及冷开库耗时分别取证。[REV-03 实现与验证](remediation/product-review-2026-09.md#2026-12-08-ime-热连接等待方案与验证)
 
 ## 核心概念
 
@@ -208,7 +209,7 @@ DeletedTerm
 ### SQLite 稳定决策
 
 - 一次用户意图是最小事务边界。`add`、`explicit restore`、selection、negative feedback、delete 及导入分别在单个 `BEGIN IMMEDIATE` 事务内完成相关事件、词条、摘要和 tombstone 写入；任一语句失败时整项回滚，不能留下半条意图。
-- 文件型 userdb 固定使用 WAL、`busy_timeout = 5000 ms`、`foreign_keys = ON` 和 `synchronous = NORMAL`。IME 与 manager 各持有独立 SQLite 连接，不跨线程共享同一个 `Connection`；IME 可持有长期热路径连接，manager 使用独立短事务连接，写事务不得跨 UI 或平台回调等待。
+- 文件型 userdb 使用 WAL、`foreign_keys = ON` 和 `synchronous = NORMAL`。通用连接、Manager 和开库初始化使用 `busy_timeout = 5000 ms`。产品 IME 在标准初始化完成后将其独立会话连接设为 `busy_timeout = 10 ms`，供候选读取及学习写入使用。SQLite 连接由其所有者使用，写事务不得跨 UI 或平台回调等待。
 - 文件连接必须在任何 schema/version/integrity SQL 之前安装 busy timeout；首次并发打开争用 WAL journal mode 时，只对 SQLite busy/locked 或尚未切换到 WAL 的结果在同一 5 秒预算内重试，其他错误立即返回。不能把初始化竞争暴露成偶发启动失败，也不能无界重试或吞掉非锁错误。
 - Unix 上数据库主文件及已生成的 `-wal`、`-shm` sidecar 权限固定收紧为 `0600`。userdb 不依赖 shell 环境变量或真实用户 Rime 目录。
 - 当前 schema 为 v9。migration 在一个 `BEGIN IMMEDIATE` 事务内完成；打开数据库时先读取并检查 `PRAGMA user_version`，取得写事务后必须重读版本，高于当前实现的未来版本必须在任何 schema 写入前拒绝。全新空库直接建立当前学习、导入和同步表；旧库只按缺失能力补齐 legacy tombstone identity / ranker recency、恢复版本、导入批次、同步 orchestration、可信公开 lifecycle、key-agreement 公钥、wrapped epoch ciphertext 和 recovery lifecycle。迁移不得重放已经完成的 identity/recency 变换，也不得为历史词条伪造导入来源；缺少已签名 key-agreement profile、存在 lifecycle 分叉或 recovery event 无法无歧义迁移时必须整体失败并保留旧库。

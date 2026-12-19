@@ -72,7 +72,9 @@ static BOOL RLXSnapshotsHaveSameCandidatePresentation(RLXSnapshot *left,
 #endif
 - (BOOL)prepareSessionAndCandidatePanel;
 - (BOOL)moveCandidateSelectionByOffset:(NSInteger)offset;
-- (BOOL)selectCandidateAtIndex:(NSUInteger)index client:(id)sender;
+- (BOOL)selectCandidateAtIndex:(NSUInteger)index
+                   selectionID:(uint64_t)selectionID
+                         client:(id)sender;
 - (BOOL)updateLearningContextForClient:(id)sender;
 @end
 
@@ -166,8 +168,15 @@ static BOOL RLXSnapshotsHaveSameCandidatePresentation(RLXSnapshot *left,
   RadishLexKeyEvent normalized = {0};
   if (!RLXNormalizeKeyEvent(event, &normalized))
     return NO;
+  // Policy refresh can replace the candidate page before a choice is routed.
+  RLXSnapshot *choiceSnapshot = self.snapshot;
+  NSInteger choiceIndex = self.candidatePanelIndex;
   if (![self updateLearningContextForClient:sender])
     return NO;
+  if (choiceSnapshot.selectionID == 0) {
+    choiceSnapshot = self.snapshot;
+    choiceIndex = self.candidatePanelIndex;
+  }
 
   if (self.snapshot.preedit.length > 0 && self.snapshot.candidates.count > 0 &&
       normalized.phase == RADISHLEX_KEY_PHASE_PRESS &&
@@ -185,27 +194,22 @@ static BOOL RLXSnapshotsHaveSameCandidatePresentation(RLXSnapshot *left,
     }
   }
 
-  if (self.snapshot.preedit.length > 0 && self.snapshot.candidates.count > 0 &&
-      normalized.phase == RADISHLEX_KEY_PHASE_PRESS &&
-      normalized.modifiers == 0 &&
-      normalized.key_kind == RADISHLEX_KEY_KIND_NAMED &&
-      normalized.named_key == RADISHLEX_NAMED_KEY_SPACE) {
-    if (self.candidatePanelIndex != NSNotFound &&
-        self.candidatePanelIndex >= 0 &&
-        (NSUInteger)self.candidatePanelIndex < self.snapshot.candidates.count) {
-      return [self selectCandidateAtIndex:(NSUInteger)self.candidatePanelIndex
-                                   client:sender];
+  if (choiceSnapshot.preedit.length > 0 &&
+      normalized.phase == RADISHLEX_KEY_PHASE_PRESS && normalized.modifiers == 0) {
+    if (normalized.key_kind == RADISHLEX_KEY_KIND_NAMED &&
+        normalized.named_key == RADISHLEX_NAMED_KEY_SPACE &&
+        choiceIndex != NSNotFound && choiceIndex >= 0 &&
+        (NSUInteger)choiceIndex < choiceSnapshot.candidates.count) {
+      return [self selectCandidateAtIndex:(NSUInteger)choiceIndex
+                              selectionID:choiceSnapshot.selectionID client:sender];
     }
-  }
-
-  if (self.snapshot.preedit.length > 0 && self.snapshot.candidates.count > 0 &&
-      normalized.phase == RADISHLEX_KEY_PHASE_PRESS &&
-      normalized.modifiers == 0 &&
-      normalized.key_kind == RADISHLEX_KEY_KIND_CHAR &&
-      normalized.codepoint >= '1' && normalized.codepoint <= '9') {
-    NSUInteger displayIndex = (NSUInteger)(normalized.codepoint - '1');
-    if (displayIndex < self.snapshot.candidates.count) {
-      return [self selectCandidateAtIndex:displayIndex client:sender];
+    if (normalized.key_kind == RADISHLEX_KEY_KIND_CHAR &&
+        normalized.codepoint >= '1' && normalized.codepoint <= '9') {
+      NSUInteger displayIndex = (NSUInteger)(normalized.codepoint - '1');
+      if (displayIndex < choiceSnapshot.candidates.count) {
+        return [self selectCandidateAtIndex:displayIndex
+                                selectionID:choiceSnapshot.selectionID client:sender];
+      }
     }
   }
 
@@ -266,6 +270,7 @@ static BOOL RLXSnapshotsHaveSameCandidatePresentation(RLXSnapshot *left,
   if (snapshot.preedit.length > 0 && candidateData.count > 0) {
     [self.candidatePanel showCandidates:candidateData
                           selectedIndex:self.candidatePanelIndex
+                            selectionID:snapshot.selectionID
                             cursorIndex:snapshot.cursor
                                  client:(id<IMKTextInput>)sender
                                   owner:self];
@@ -299,22 +304,26 @@ static BOOL RLXSnapshotsHaveSameCandidatePresentation(RLXSnapshot *left,
   return YES;
 }
 
-- (void)candidatePanelDidRequestSelectionAtIndex:(NSUInteger)index {
+- (void)candidatePanelDidRequestSelectionAtIndex:(NSUInteger)index
+                                      selectionID:(uint64_t)selectionID {
   if (![NSThread isMainThread] || self.session == nil ||
-      index >= self.snapshot.candidates.count) {
+      (selectionID == 0 && index >= self.snapshot.candidates.count)) {
     return;
   }
-  [self selectCandidateAtIndex:index client:self.client];
+  [self selectCandidateAtIndex:index selectionID:selectionID client:self.client];
 }
 
-- (BOOL)selectCandidateAtIndex:(NSUInteger)index client:(id)sender {
+- (BOOL)selectCandidateAtIndex:(NSUInteger)index
+                   selectionID:(uint64_t)selectionID
+                         client:(id)sender {
   if (![NSThread isMainThread] || self.session == nil)
     return NO;
   if (![self updateLearningContextForClient:sender])
     return NO;
   NSError *error = nil;
-  RLXKeyHandlingResult *result = [self.session selectCandidateAtIndex:index
-                                                                error:&error];
+  RLXKeyHandlingResult *result = selectionID == 0
+      ? [self.session selectCandidateAtIndex:index error:&error]
+      : [self.session selectCandidateAtIndex:index selectionID:selectionID error:&error];
   if (result == nil) {
     [self recoverFromError:error client:sender];
     return NO;

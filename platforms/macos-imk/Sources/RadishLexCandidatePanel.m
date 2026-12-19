@@ -54,6 +54,7 @@ NSRect RLXCandidatePanelFrame(NSSize panelSize, NSRect anchorRect,
 
 @interface RLXCandidateButton : NSButton
 @property(nonatomic, getter=isCandidateSelected) BOOL candidateSelected;
+@property(nonatomic) uint64_t selectionID;
 @end
 
 @implementation RLXCandidateButton
@@ -172,6 +173,7 @@ NSRect RLXCandidatePanelFrame(NSSize panelSize, NSRect anchorRect,
 
 - (void)showCandidates:(NSArray<NSAttributedString *> *)candidates
          selectedIndex:(NSInteger)selectedIndex
+           selectionID:(uint64_t)selectionID
            cursorIndex:(NSUInteger)cursorIndex
                 client:(id<IMKTextInput>)client
                  owner:(id<RLXCandidatePanelOwner>)owner {
@@ -199,6 +201,7 @@ NSRect RLXCandidatePanelFrame(NSSize panelSize, NSRect anchorRect,
     button.target = self;
     button.action = @selector(candidatePressed:);
     button.tag = (NSInteger)index;
+    button.selectionID = selectionID;
     button.bordered = NO;
     button.refusesFirstResponder = YES;
     button.font = [NSFont systemFontOfSize:15.0 weight:NSFontWeightRegular];
@@ -328,7 +331,8 @@ NSRect RLXCandidatePanelFrame(NSSize panelSize, NSRect anchorRect,
       sender.tag < 0 || (NSUInteger)sender.tag >= self.candidateButtons.count) {
     return;
   }
-  [owner candidatePanelDidRequestSelectionAtIndex:(NSUInteger)sender.tag];
+  [owner candidatePanelDidRequestSelectionAtIndex:(NSUInteger)sender.tag
+                                       selectionID:sender.selectionID];
 }
 
 - (void)clearCandidateViews {

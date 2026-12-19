@@ -94,6 +94,13 @@ check_dependencies() {
 }
 
 test -x "${executable}"
+for binary in "${executable}" "${contents}/Helpers/RadishLexUpgradeValidationHost"; do
+  symbols="$(nm -gU "${binary}")"
+  if grep -Fq '_RLXContractLinkedMain' <<<"${symbols}"; then
+    echo "native macOS product contains a contract launch guard." >&2
+    exit 1
+  fi
+done
 test -f "${ffi_dylib}"
 test -s "${icon}"
 test "$(sips -g pixelWidth "${icon}" 2>/dev/null | awk '/pixelWidth:/ { print $2 }')" = "32"
@@ -119,6 +126,10 @@ fi
 plutil -lint "${contents}/Info.plist" "${manifest}" "${native_manifest}" \
   "${resources}/zh-Hans.lproj/InfoPlist.strings" \
   "${resources}/en.lproj/InfoPlist.strings" >/dev/null
+test "$(plutil -extract CFBundleIdentifier raw "${contents}/Info.plist")" = "org.radishlex.inputmethod.macos"
+test "$(plutil -extract CFBundleExecutable raw "${contents}/Info.plist")" = "RadishLex"
+test "$(plutil -extract InputMethodConnectionName raw "${contents}/Info.plist")" = \
+  "org.radishlex.inputmethod.macos_Connection"
 test "$(plutil -extract CFBundleShortVersionString raw \
   "${contents}/Info.plist")" = "${product_version}"
 test "$(plutil -extract CFBundleVersion raw \
@@ -188,8 +199,9 @@ while IFS= read -r -d '' dylib; do
   lipo -archs "${dylib}" | tr ' ' '\n' | grep -qx "${architecture}"
 done < <(find "${contents}/Frameworks" -type f -name '*.dylib' -print0 | sort -z)
 
-for symbol in session_new_personalized_rime session_handle_key_event \
-  session_set_learning_context rime_runtime_shutdown; do
+for symbol in session_new_personalized_rime session_new_personalized_rime_with_user_phrase_recall \
+  session_handle_key_event session_set_learning_context snapshot_selection_id \
+  session_select_candidate_from_snapshot rime_runtime_shutdown; do
   nm -gU "${ffi_dylib}" | grep -q "_radishlex_${symbol}$"
 done
 
@@ -209,6 +221,8 @@ native_user_data="$(mktemp -d "${TMPDIR:-/tmp}/radishlex-macos-imk-native.XXXXXX
 trap 'rm -rf "${native_user_data}"' EXIT
 (
   cd "${repo_root}"
+  # Keep native diagnostics inside the same disposable test scope.
+  export TMPDIR="${native_user_data}"
   env \
     RIME_INCLUDE_DIR="${RIME_INCLUDE_DIR}" \
     RIME_LIB_DIR="${RIME_LIB_DIR}" \
@@ -217,7 +231,32 @@ trap 'rm -rf "${native_user_data}"' EXIT
     RADISHLEX_RIME_SCHEMA="${schema}" \
     RADISHLEX_EXPECTED_CANDIDATE_PAGE_SIZE=5 \
     cargo test -p radishlex-ime-ffi --features native-rime \
-      rime_session_native_smoke_uses_ffi_entrypoint -- --ignored
+      --test native_rime_behavior -- --ignored
+
+  # Exercise the actual bundled library through the controller, with an
+  # isolated client and no system input source, preferences or event injection.
+  fixture="${native_user_data}/controller"
+  mkdir -m 700 "${fixture}" "${fixture}/Rime"
+  cargo run --quiet --locked -p radishlex-ime-cli -- dict add \
+    --db "${fixture}/test.sqlite3" --input shi --text 室 >/dev/null
+  export CLANG_MODULE_CACHE_PATH="${repo_root}/target/macos-imk/clang-module-cache"
+  clang -fobjc-arc -fmodules -Wall -Wextra -Werror \
+    -mmacosx-version-min="${minimum_macos}" -DRADISHLEX_CONTRACT_SMOKE=1 \
+    -I"${platform_dir}/Sources" -I"${platform_dir}/Tests" \
+    -I"${repo_root}/crates/ime-ffi/include" \
+    "${platform_dir}/Sources/RadishLexBridge.m" \
+    "${platform_dir}/Sources/RadishLexCandidatePanel.m" \
+    "${platform_dir}/Sources/RadishLexLearningContext.m" \
+    "${platform_dir}/Sources/RadishLexRuntime.m" \
+    "${platform_dir}/Sources/RadishLexInputController.m" \
+    "${platform_dir}/Tests/input_context_contract.m" \
+    -L"${contents}/Frameworks" -lradishlex_ime_ffi \
+    -Wl,-rpath,"${contents}/Frameworks" \
+    -framework AppKit -framework Carbon -framework InputMethodKit \
+    -o "${fixture}/controller-contract"
+  "${fixture}/controller-contract" --native-recall "${resources}/RimeData" "${fixture}"
+  cargo run --quiet --locked -p radishlex-ime-cli -- learn status \
+    --db "${fixture}/test.sqlite3" | grep -Fx '  selection_events: 5'
 )
 
 echo "Native macOS InputMethodKit bundle checks passed without installation."

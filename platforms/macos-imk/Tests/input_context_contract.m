@@ -16,10 +16,22 @@ static void Require(BOOL condition, NSString *message) {
 // A demo engine keeps these routing tests independent of Rime and user data.
 // The spy records the production controller's calls at the Rust bridge boundary;
 // runtime privacy/learning behavior is covered by the native policy regressions.
+@interface RLXSnapshot (ContractSelection)
+- (void)setSelectionID:(uint64_t)selectionID;
+@end
+
+@interface RLXKeyHandlingResult (ContractSelection)
+- (void)setConsumed:(BOOL)consumed;
+- (void)setSnapshot:(RLXSnapshot *)snapshot;
+@end
+
 @interface RLXContextSession : RLXSessionBridge
 @property(nonatomic, strong) NSMutableArray<NSDictionary *> *contexts;
 @property(nonatomic, strong) NSMutableArray<NSString *> *calls;
 @property(nonatomic) BOOL rejectContext;
+@property(nonatomic) BOOL snapshotSelection;
+@property(nonatomic) uint64_t latestSelectionID;
+@property(nonatomic) uint64_t requestedSelectionID;
 @end
 
 @implementation RLXContextSession
@@ -54,17 +66,43 @@ static void Require(BOOL condition, NSString *message) {
 }
 - (RLXSnapshot *)snapshotWithError:(NSError **)error {
   [self.calls addObject:@"snapshot"];
-  return [super snapshotWithError:error];
+  RLXSnapshot *snapshot = [super snapshotWithError:error];
+  if (self.snapshotSelection)
+    [snapshot setSelectionID:++self.latestSelectionID];
+  return snapshot;
 }
 - (RLXKeyHandlingResult *)handleEvent:(RadishLexKeyEvent)event
                               error:(NSError **)error {
   [self.calls addObject:@"key"];
-  return [super handleEvent:event error:error];
+  RLXKeyHandlingResult *result = [super handleEvent:event error:error];
+  if (self.snapshotSelection)
+    [result.snapshot setSelectionID:++self.latestSelectionID];
+  return result;
 }
 - (RLXKeyHandlingResult *)selectCandidateAtIndex:(NSUInteger)index
                                           error:(NSError **)error {
   [self.calls addObject:@"select"];
   return [super selectCandidateAtIndex:index error:error];
+}
+- (RLXKeyHandlingResult *)selectCandidateAtIndex:(NSUInteger)index
+                                     selectionID:(uint64_t)selectionID
+                                           error:(NSError **)error {
+  if (!self.snapshotSelection)
+    return [super selectCandidateAtIndex:index selectionID:selectionID error:error];
+  self.requestedSelectionID = selectionID;
+  [self.calls addObject:@"snapshot-select"];
+  if (selectionID != self.latestSelectionID) {
+    RLXKeyHandlingResult *rejected = [[RLXKeyHandlingResult alloc] init];
+    [rejected setConsumed:YES];
+    RLXSnapshot *refresh = [super snapshotWithError:error];
+    [refresh setSelectionID:++self.latestSelectionID];
+    [rejected setSnapshot:refresh];
+    return rejected;
+  }
+  RLXKeyHandlingResult *result =
+      [super selectCandidateAtIndex:index selectionID:selectionID error:error];
+  [result.snapshot setSelectionID:++self.latestSelectionID];
+  return result;
 }
 @end
 
@@ -248,6 +286,30 @@ static void CheckSelectionRoutes(void) {
   }
 }
 
+static void CheckSnapshotSelectionRoutes(void) {
+  for (NSUInteger route = 0; route < 4; ++route) {
+    RLXContextClient *client = [[RLXContextClient alloc] init];
+    RLXContextSession *session = nil;
+    RadishLexInputController *controller = Controller(client, &session);
+    session.snapshotSelection = YES;
+    TypeWord(controller, client);
+    uint64_t shownID = session.latestSelectionID;
+    controller.contractPrivacyMode = YES;
+    [session.calls removeAllObjects];
+    Select(controller, client, route);
+    Require([session.calls isEqualToArray:@[@"context", @"snapshot", @"snapshot-select"]] &&
+                session.requestedSelectionID == shownID &&
+                session.latestSelectionID != shownID,
+            @"all panel selection routes send the ID displayed before policy refresh");
+    Require(client.commits.count == 0 && [client.markedText isEqualToString:@"luobo"],
+            @"stale selection preserves marked text and emits no commit");
+    Select(controller, client, route);
+    Require(client.commits.count == 1 && client.markedText.length == 0,
+            @"choosing from the refreshed page commits exactly once");
+    [controller inputControllerWillClose];
+  }
+}
+
 static void CheckPolicyChangesAndFailure(void) {
   RLXContextClient *client = [[RLXContextClient alloc] init];
   RLXContextSession *session = nil;
@@ -294,10 +356,98 @@ static void CheckPolicyChangesAndFailure(void) {
   [controller inputControllerWillClose];
 }
 
+// The native bundle check supplies a fresh directory and a synthetic database.
+// Only the client and policy inputs are simulated. All selection routes use
+// the production bridge, the bundled FFI, and the same Rime session.
+static void CheckNativeRecall(NSString *shared, NSString *root) {
+  NSError *error = nil;
+  RLXSessionBridge *session = [[RLXSessionBridge alloc]
+      initPersonalizedRimeWithSharedDataDirectory:shared
+                                userDataDirectory:[root stringByAppendingPathComponent:@"Rime"]
+                                           schema:@"radishlex_pinyin"
+                                     logDirectory:nil
+                                    deployOnStart:YES
+                                       userDbPath:[root stringByAppendingPathComponent:@"test.sqlite3"]
+                                        sessionId:@"native-recall-contract"
+                                            error:&error];
+  Require(session != nil, @"native recall session opens");
+  RLXContextClient *client = [[RLXContextClient alloc] init];
+  RadishLexInputController *controller = [[RadishLexInputController alloc]
+      initForContractWithClient:client session:session];
+  Require(controller != nil, @"native controller opens");
+  RLXCandidatePanel *panel = [RLXCandidatePanel sharedPanel];
+  panel.rlx_contractWindow.alphaValue = 0;
+  panel.rlx_contractWindow.ignoresMouseEvents = YES;
+  // Send events to this controller only. No events enter the macOS queue.
+  void (^press)(unsigned short, NSString *) = ^(unsigned short code, NSString *text) {
+    Require([controller handleEvent:Key(code, text) client:client],
+            @"the synthetic event is consumed");
+  };
+  void (^show)(void) = ^{
+    press(kVK_ANSI_S, @"s");
+    press(kVK_ANSI_H, @"h");
+    press(kVK_ANSI_I, @"i");
+    NSArray<NSButton *> *buttons = panel.rlx_contractCandidateButtons;
+    Require(buttons.count == 6 && [buttons[4].title isEqualToString:@"5 市"] &&
+                [buttons[5].title isEqualToString:@"6 室"] &&
+                !panel.rlx_contractWindow.canBecomeKeyWindow,
+            @"the fifth engine choice and the local addition are both addressable");
+  };
+
+  show();
+  NSString *marked = client.markedText;
+  controller.contractPrivacyMode = YES;
+  press(kVK_ANSI_6, @"6");
+  Require(client.commits.count == 0 && [client.markedText isEqualToString:marked] &&
+              panel.rlx_contractCandidateButtons.count == 5,
+          @"privacy refresh rejects the stale sixth choice without losing composition");
+  press(kVK_Escape, @"");
+  controller.contractPrivacyMode = NO;
+
+  show();
+  NSButton *oldSixth = panel.rlx_contractCandidateButtons[5];
+  press(kVK_PageDown, @"");
+  Require(panel.rlx_contractCandidateButtons.count == 5,
+          @"the next page has only engine candidates");
+  [oldSixth performClick:nil];
+  Require(client.commits.count == 0 && client.markedText.length > 0,
+          @"a button from the previous page cannot commit");
+  press(kVK_PageUp, @"");
+  Require(panel.rlx_contractCandidateButtons.count == 6,
+          @"paging back restores the added choice");
+  press(kVK_ANSI_6, @"6");
+  show();
+  for (NSUInteger step = 0; step < 5; ++step)
+    press(kVK_RightArrow, @"");
+  Require(panel.rlx_contractSelectedIndex == 5, @"the sixth button can be highlighted");
+  press(kVK_Space, @" ");
+  show();
+  [panel.rlx_contractCandidateButtons[5] performClick:nil];
+  show();
+  Require([(id<NSAccessibilityButton>)panel.rlx_contractCandidateButtons[5]
+              accessibilityPerformPress], @"the sixth accessibility action is accepted");
+  show();
+  press(kVK_ANSI_5, @"5");
+  Require([client.commits isEqualToArray:@[@"室", @"室", @"室", @"室", @"市"]] &&
+              client.markedText.length == 0 && panel.rlx_contractCandidateButtons.count == 0,
+          @"each route commits its displayed choice exactly once and clears the panel");
+  [controller inputControllerWillClose];
+  Require(radishlex_rime_runtime_shutdown(NULL) == RADISHLEX_STATUS_OK,
+          @"the native test releases its Rime runtime");
+  NSLog(@"macOS native recall selection contract passed");
+}
+
 int main(void) {
   @autoreleasepool {
     [NSApplication sharedApplication];
     [NSApp setActivationPolicy:NSApplicationActivationPolicyProhibited];
+    NSArray<NSString *> *arguments = NSProcessInfo.processInfo.arguments;
+    if (arguments.count > 1) {
+      Require(arguments.count == 4 && [arguments[1] isEqualToString:@"--native-recall"],
+              @"expected --native-recall with shared data and isolated fixture paths");
+      CheckNativeRecall(arguments[2], arguments[3]);
+      return 0;
+    }
     foreground = [[RLXContextForeground alloc] init];
     Method method = class_getInstanceMethod(NSWorkspace.class,
                                             @selector(frontmostApplication));
@@ -315,6 +465,7 @@ int main(void) {
     CheckIdentity(@"com.apple.TextEdit", YES, NO, NO, NO, @"other");
     CheckIdentity(@"com.apple.TextEdit", NO, YES, NO, NO, @"other");
     CheckSelectionRoutes();
+    CheckSnapshotSelectionRoutes();
     CheckPolicyChangesAndFailure();
 
     method_setImplementation(method, original);

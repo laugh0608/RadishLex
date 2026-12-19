@@ -70,6 +70,7 @@ pub struct RadishLexSnapshot {
     cursor: usize,
     candidates: Vec<RadishLexCandidateSnapshot>,
     personalization_status: u32,
+    selection_id: u64,
 }
 
 impl RadishLexSnapshot {
@@ -87,6 +88,7 @@ impl RadishLexSnapshot {
                 })
                 .collect(),
             personalization_status: RADISHLEX_PERSONALIZATION_STATUS_NOT_ENABLED,
+            selection_id: 0,
         }
     }
 
@@ -107,6 +109,7 @@ impl RadishLexSnapshot {
                 })
                 .collect(),
             personalization_status: personalization_status_code(snapshot.personalization_status()),
+            selection_id: snapshot.selection_id(),
         }
     }
 
@@ -128,6 +131,10 @@ impl RadishLexSnapshot {
 
     pub fn personalization_status(&self) -> u32 {
         self.personalization_status
+    }
+
+    pub fn selection_id(&self) -> u64 {
+        self.selection_id
     }
 
     pub fn render_text(&self) -> String {

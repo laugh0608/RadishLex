@@ -73,14 +73,14 @@ runtime 初始化失败必须返回结构化错误。平台不得静默切换 de
 ## Composition、候选与提交
 
 - composition 为空时清除 marked text；非空时更新 marked text 与 cursor。
-- 候选展示使用 macOS 原生 AppKit 机制或 InputMethodKit 兼容机制，不自造跨平台统一浮窗协议。正式实现使用进程级、非激活的 AppKit candidate panel，并以五候选页形成 5×1 横排；它只属于 macOS 平台壳，不进入 Rust core，也不形成其他平台必须复用的窗口协议。五项页大小必须在 engine 配置层成立，不能在 panel 截断 snapshot，否则方向选择、Space commit 与翻页会出现不可见 index。macOS bundle 因此从仓库内产品模板生成 `default.yaml` 并固定 `menu.page_size: 5`，不继承 shared-data 输入或用户 Rime 的默认配置；native 门禁以真实 FFI snapshot 精确复验五项候选页。
-- 平台展示索引必须稳定映射到 RadishLex ranked candidate 与 engine selection index。
-- 用户选择候选后通过 Rust selection API 驱动 engine，平台不得直接把展示文本当作 engine 选择结果。
+- 候选展示使用 macOS 原生 AppKit 机制或 InputMethodKit 兼容机制，不自造跨平台统一浮窗协议。进程级、非激活的 AppKit candidate panel 只属于 macOS 平台壳。它以单行横排展示完整 snapshot，按实际项数处理数字键、方向键、Space、按钮和辅助功能选择。
+- bundle 从仓库模板生成 `default.yaml`，固定 Rime 的 `menu.page_size: 5`。满页时保留重排后的五项及数字键 1–5，符合条件的首屏显式用户词排在第六项，用数字键 6 可直接选择。未满页时紧接末项，后续页保持原分页。面板不得截断、补位或自行重排。六项场景也须保持编号可见、长词可辨、定位正确且不抢焦点。
+- 平台回传所见 display index 与该次快照代号。Rust 选择目标可以是原引擎页内索引，也可以是本地召回词条；文本提交来自 Rust 返回的同次 key result。
 - selection result 必须携带 consumed、optional commit 与选择后的 snapshot。分段拼音候选可能只确定当前音节并继续 composition；只有 commit 存在时平台才向宿主插入文本，否则更新 marked text 与候选。
 - engine 即时 commit 与候选选择产生的 commit 使用同一文本提交边界，并清理相应 marked text。
-- M1 全拼有候选时，Space 选择当前高亮候选，由 Rime adapter 调用稳定的 engine candidate selection 语义并通过同事件 key result 返回；平台壳不得把 Space 特判成直接提交展示文本，也不得依赖临时 schema 是否携带 `key_binder`。
+- 全拼有候选时，Space 选择当前高亮候选。Rust 根据快照里的选择目标执行引擎选择或本地词条确认，并通过同次 key result 返回。
 - 同一输入法进程只创建一个 candidate panel。panel 以弱引用记录当前 owner controller；新 session 展示候选时接管 owner，旧 session 的 deactivate/close 只能隐藏自己仍拥有的 panel，不能破坏后来激活的 session。空 snapshot、取消、错误恢复、失焦和 owner close 必须隐藏 panel。
-- 方向事件由当前 `IMKInputController` 接收并更新唯一的 display selection index；panel 的视觉高亮只从该 index 渲染，Space 也只以同一 index 调用 Rust selection API。鼠标点击和辅助功能 press 通过 panel delegate 回传 display index，再进入同一 Rust selection API。平台不得维护一份“视觉 index”和另一份“提交 index”，也不得把候选正文作为选择身份。
+- 方向事件由当前 `IMKInputController` 接收并更新唯一的 display selection index，panel 依据该 index 高亮，Space 也读取该 index。数字键使用当时所见快照，鼠标与辅助功能 press 由 panel delegate 回传该按钮的代号和 index。Rust 拒绝过期选择时，controller 应用刷新快照并保留预编辑。
 - key release、modifier-only 或其他未改变 schema、preedit、cursor 与完整候选内容的 snapshot 必须保留当前 display selection；只有候选 presentation 确实变化时才重置到首项。否则方向 keyDown 后紧随的 keyUp 会把视觉和 Space 选择错误地拉回 index 0。
 - candidate panel 使用 `NSPanel` + 标准 AppKit view/control，必须是 `NSWindowStyleMaskNonactivatingPanel`，不能成为 key/main window，不能抢走宿主输入焦点。panel level 使用当前 `IMKTextInput.windowLevel + 1`；锚点优先使用 `attributesForCharacterIndex:lineHeightRectangle:` 的全局行矩形。该 API 的 index 相对 inline session 且必须指向现存字符：marked range 非空时使用 `min(cursor, length - 1)`，无 inline session 时固定使用 `0`，不能把允许等于 composition length 的插入 cursor 原样传入。屏幕原点 `(0,0)` 本身可能合法，不以坐标拒绝启发式判断返回值。`firstRectForCharacterRange:actualRange:` fallback 继续使用文档绝对插入位置，允许 range 落在 marked text 末尾；两套 range 语义不得混淆。最终 frame 按实际 `NSScreen.visibleFrame` 选择下方或上方、限制在目标屏幕内；contract 或异常环境若没有有效 screen frame，只能围绕有效行矩形构造可计算区域，不能回退到屏幕原点。Spaces、全屏辅助窗口、窗口循环和多屏行为必须使用公开 `NSWindowCollectionBehavior` 表达。
 - panel 的候选项必须进入 AppKit accessibility hierarchy，暴露稳定 label、index 与 selected value；选择变化发送公开 accessibility notification。候选 control 显式实现公开 accessibility press，并复用与鼠标相同的 target-action、owner 和 index 检查，不能另建提交路径。宿主焦点、多屏、全屏 Space 和 client 切换仍属于 R01A 经授权实机 smoke，不可由自动 contract 替代；VoiceOver 与全键盘访问保留为后续辅助功能专项，不阻塞 M1 Alpha。
@@ -115,7 +115,7 @@ Apple 的公开 [InputMethodKit 概览](https://developer.apple.com/documentatio
 
 SDK `IMKInputSession.h` 明确给自建候选窗提供 `windowLevel`，并说明使用 client level 加一；同一协议还区分用于 inline 字符属性/全局行矩形的 character index，以及接收文档绝对 range 的 `firstRectForCharacterRange:actualRange:`。AppKit 的 [`NSWindowStyleMaskNonactivatingPanel`](https://developer.apple.com/documentation/appkit/nswindow/stylemask-swift.struct/nonactivatingpanel?language=objc)、[`NSWindowCollectionBehavior`](https://developer.apple.com/documentation/appkit/nswindow/collectionbehavior-swift.struct?language=objc) 与 [Accessibility for AppKit](https://developer.apple.com/documentation/appkit/accessibility-for-appkit) 构成自建 panel 的公开平台依据。这里的“自建”只表示不使用 `IMKCandidates` 的不透明选择状态，仍必须使用原生 AppKit 窗口、控件、外观和辅助功能接口。
 
-不安装动态 contract 必须创建真实 `NSApplication`、`NSPanel`、`NSButton` 和正式 controller，不只验证 helper 或源码字符串。组件 contract 覆盖非激活窗口、level、Spaces behavior、五候选、视觉/accessibility selection、appearance 重解析、长候选压缩、character index 与 insertion range 分离、anchor fallback、owner 接管、旧 control 拒绝和完整隐藏；fake client 必须记录收到的 character index，并在越界时返回有限高度的 `(0,0)` 矩形，使末尾 cursor、中间 cursor、无 inline session 与最终有效行锚点成为可判伪动态证据。controller contract 覆盖 composition、方向 keyDown 后 keyUp/modifier 保持、候选变化重置、Space、鼠标、accessibility press、Enter、Escape、宿主快捷键与双 client 生命周期。contract-only initializer 和 inspection API 只在 `RADISHLEX_CONTRACT_SMOKE=1` 编译，native 产品门禁必须证明这些 selector 不存在。
+不安装动态 contract 必须创建真实 `NSApplication`、`NSPanel`、`NSButton` 和正式 controller，不只验证 helper 或源码字符串。组件 contract 覆盖非激活窗口、level、Spaces behavior、五候选、视觉/accessibility selection、appearance 重解析、长候选压缩、character index 与 insertion range 分离、anchor fallback、owner 接管、旧 control 拒绝和完整隐藏；fake client 必须记录收到的 character index，并在越界时返回有限高度的 `(0,0)` 矩形，使末尾 cursor、中间 cursor、无 inline session 与最终有效行锚点成为可判伪动态证据。controller contract 覆盖 composition、方向 keyDown 后 keyUp/modifier 保持、候选变化重置、Space、鼠标、accessibility press、Enter、Escape、宿主快捷键与双 client 生命周期。原生复验还需通过合成 client 和 bundle 内 FFI 对照第 5、6 项、前后翻页及隐私刷新后的失效选择。contract-only initializer 和 inspection API 只在 `RADISHLEX_CONTRACT_SMOKE=1` 编译，native 产品门禁必须证明这些 selector 不存在。
 
 正式 `build 30` 的一次实体键盘观察发生在系统开启“自动切换到文稿的输入法”的环境中；事后 TIS 显示 TextEdit 已切回系统拼音，所以候选高亮迁移与 Space 提交不能归属为 RadishLex 通过证据。该轮同时观察到候选窗固定在屏幕左下角，仓库审计确认末尾插入 cursor 被错误当成 inline character index。修正后的产品构建号为 `31`；2026-07-14 已使用 Apple Development identity 重建、通过严格签名和安装副本哈希复核，并在不注销的当前会话完成正式人工复验。
 
@@ -149,7 +149,7 @@ R01B 使用两个相互独立的授权边界。授权 A 覆盖 Apple Development
 
 命令、可重试状态和人工停止条件见 [macOS 平台说明](../platforms/macos-imk/README.md) 与 [macOS R01B 个人化验收 runbook](runbooks/macos-r01b-personalization-acceptance.md)。
 
-候选 snapshot 同时携带 display index 与 engine index；候选窗、数字键、Space、鼠标和 accessibility action 始终回传 display index，由 Rust runtime 映射后选择 engine candidate。平台每次事件前传入 secure input、敏感应用、隐私模式、上下文可信度和受控 context kind；禁止学习场景不会写入，secure/敏感/未知场景也不读取个人化信号。分段选择的待确认意图、selection 事务和失败语义全部留在 Rust。平台日志只允许记录阶段、个人化状态与学习结果枚举，不记录输入码、候选、App ID 或数据库路径。
+产品会话显式启用首屏召回。平台每次事件前传入 secure input、敏感应用、隐私模式、上下文可信度和受控 context kind。禁止学习场景不会写入，secure/敏感/未知场景也不读取个人化信号；隐私模式可继续使用已有的只读重排。刷新上下文时，已发起的选择保留原快照代号，避免把旧 index 用于新列表。分段选择的待确认意图、selection 事务和失败语义全部留在 Rust。平台日志只允许记录阶段、个人化状态与学习结果枚举，不记录输入码、候选、App ID 或数据库路径。[快照选择 ABI](ffi-boundary.md#key-result-与候选选择)
 
 生产分类已抽取为 `RadishLexLearningContext`，正式 controller 使用该实现，分类 contract 也直接编译同一生产源码。TextEdit 映射为已知 `editor`，Codex 映射为已知 `code`；Passwords、Keychain Access、1Password 8 和旧版 1Password 7 的固定 Bundle ID 标记为 P0 敏感应用；其他应用一律为未知 `other`，只使用 engine 顺序。unknown/P0 `ValidationHost` 本体只提供固定 Bundle ID、普通输入框和 `NSSecureTextField`，分类 contract 以这两个身份覆盖生产判断；host 不读取、记录或持久化内容，仓库门禁只构建、不启动 GUI。secure input 只通过公开 `IsSecureEventInputEnabled()` 观察，验证宿主不得调用 enable/disable API。若 macOS 在 secure field 中直接旁路第三方输入法，实机记录必须写“系统 secure 路由旁路，controller secure 分支未由本组实机执行”，不能误记为 `policy_blocked`。
 
@@ -173,7 +173,7 @@ M1 开发版必须明确并隔离：
 
 开发 smoke 不得读取用户现有 Rime 配置或词库目录，也不得把本机绝对路径写入 committed 文档或 fixture。M1 已使用固定上游 commit、保留 Apache-2.0 许可证和来源记录的 `rime-pinyin-simp` 临时隔离数据复验 native bundle 与真实 FFI 输入链。native bundle 必须递归封装全部非系统 dylib、把加载路径改写到 bundle 内、保存逐库许可证与签名后哈希清单，并拒绝任何外部绝对依赖。该开发期封装不替代 M4 的版本化 distribution identity、升级/移除、DMG evidence 和发布级供应链门禁。
 
-TIS input source/mode id 与 bundle 文件名属于平台稳定身份，不等同于允许下划线的 Rime schema id。当前正式 Bundle ID 为 `org.radishlex.inputmethod.macos`，单一全拼 mode 为 `org.radishlex.inputmethod.macos.Pinyin`，bundle 文件名为 `RadishLexInputMethod.app`，Rime schema 仍为 `pinyin_simp`；mode metadata 必须同时固定 `LSUIElement`、简体中文 language、script、repertoire、图标、本地化标签和可见顺序。输入法列表 TIFF 使用 16pt 逻辑尺寸，当前 Retina 资产固定为 `32×32 @144dpi` 并保留安全边距，避免系统设置按 64pt 放大后覆盖名称。macOS 26.5.1 已观察到失败身份与安装路径的 TIS 负缓存，开发过程不得复用旧 `org.radishlex.inputmethod` 或 `RadishLex.app`，也不得通过修改 TIS 私有数据库清缓存。
+TIS input source/mode id 与 bundle 文件名属于平台稳定身份，不等同于允许下划线的 Rime schema id。当前正式 Bundle ID 为 `org.radishlex.inputmethod.macos`，单一全拼 mode 为 `org.radishlex.inputmethod.macos.Pinyin`，bundle 文件名为 `RadishLexInputMethod.app`，产品 Rime schema 由 `packaging/rime/product-rime-data.json` 固定为 `radishlex_pinyin`。mode metadata 必须同时固定 `LSUIElement`、简体中文 language、script、repertoire、图标、本地化标签和可见顺序。输入法列表 TIFF 使用 16pt 逻辑尺寸，当前 Retina 资产固定为 `32×32 @144dpi` 并保留安全边距，避免系统设置按 64pt 放大后覆盖名称。macOS 26.5.1 已观察到失败身份与安装路径的 TIS 负缓存，开发过程不得复用旧 `org.radishlex.inputmethod` 或 `RadishLex.app`，也不得通过修改 TIS 私有数据库清缓存。
 
 ## TIS 只读状态与来源监视
 
@@ -183,6 +183,8 @@ TIS input source/mode id 与 bundle 文件名属于平台稳定身份，不等�
 - `--monitor` 先通过 `TISCopyCurrentKeyboardInputSource` 输出 `event=initial`，再订阅 `kTISNotifySelectedKeyboardInputSourceChanged`、运行 CFRunLoop，并在每次通知到达后重读 current source。输出只包含 event、source ID、bundle ID 与 `is_radishlex_pinyin`；该标记只在 source ID 精确等于正式 Pinyin mode 时为 `1`。
 
 一次系统切换可能产生多条相同 source 的通知，记录方按事件顺序和精确 ID 判断来源，不把通知条数当作切换次数。工具不得选择、启用、停用、注册或反注册 source，不得写 `CFPreferences`、`NSUserDefaults`、`com.apple.HIToolbox` 或 TIS 私有数据，也不读取输入正文。来源监视只服务授权实机归属，不能成为输入热路径或产品运行依赖。
+
+[来源验收工具](runbooks/macos-inputmethodkit-development.md#核对实际启动的输入法)独立核对冻结清单、开发签名、实际进程路径与精确拼音模式。前后采样结果仅用于 TextEdit 合成输入验收，不改变 TIS 工具输出、清理条件或产品启动检查。产品装配与来源检查均拒绝合同包身份。
 
 清理必须先在系统设置中真实移除，必要时对重启后回流项再次移除；删除后打开现有列表与可添加目录触发公开扫描，再复核精确零残留，不能用 `TISDisableInputSource` 或私有配置替代。
 
@@ -196,9 +198,17 @@ TIS input source/mode id 与 bundle 文件名属于平台稳定身份，不等�
 
 ## 开发安装边界
 
-新增、启用或移除系统输入法会修改本机状态，必须在独立 runbook 中说明影响、路径、回滚和合成 smoke 数据要求，并在执行前获得对应授权。自动测试默认只构建 bundle、验证宿主和 contract，不自动安装、启动 GUI host、启用或重启系统输入法服务。授权实机采用固定人机分工：执行者负责部署、系统设置添加、只读 TIS 监视和最终移除清理；开发者负责目标文稿聚焦、当前 source 手动切换及实体键盘、鼠标和辅助功能交互。自动化不得调用 `TISSelectInputSource` 或注入按键代替验收；菜单栏名称仅作辅助观察，来源归属以输入期间只读精确 source 记录为准。用户主动关闭的“自动切换到文稿的输入法”保持关闭，执行者不得修改。注销或重启登录会话必须由开发者另行安排，不能作为自动刷新步骤。
+新增、启用或移除系统输入法会修改本机状态，必须在独立 runbook 中说明影响、路径、回滚和合成 smoke 数据要求，并在执行前获得对应授权。自动测试默认只构建 bundle、验证宿主和 contract，不自动安装、启动 GUI host、启用或重启系统输入法服务。授权实机采用固定分工。执行者负责部署、系统设置添加、只读 TIS 监视和最终移除清理。开发者负责聚焦目标文稿、手动切换输入源及实体键盘、鼠标和辅助功能交互。自动化不得调用 `TISSelectInputSource` 或注入按键代替验收。菜单栏名称仅作辅助观察。用只读 TIS 记录确认实际输入源，指定构建的 TextEdit 验收还须核对[运行来源](runbooks/macos-inputmethodkit-development.md#核对实际启动的输入法)。用户主动关闭的“自动切换到文稿的输入法”保持关闭，执行者不得修改。注销或重启登录会话必须由开发者另行安排，不能作为自动刷新步骤。
 
-当前开发实现位于 `platforms/macos-imk/`。`./scripts/check-macos-imk.sh` 构建 contract bundle、unknown/P0 ValidationHost 和 upgrade validation helper，运行 wrapper、生产分类、AppKit panel、controller、CFPreferences receipt、精确 stop 与 R01B userdb receipt 清理 contract，并检查 ABI v9 startup/validation symbol，但不启动产品 executable 或 GUI/helper host。`./scripts/check-macos-imk-native.sh` 必须由调用方显式提供 `RIME_INCLUDE_DIR`、`RIME_LIB_DIR`、隔离 shared data、schema id 和许可证文件，并检查 mode metadata、架构、递归 dependency closure、symbol、逐库许可证、完整 bundle 签名、数据哈希清单与 contract-only API 缺失。默认 ad-hoc 签名只服务无安装门禁；真实安装 smoke 还必须显式提供当前用户有效的 Apple Development identity。两条入口都不查找用户已有 Rime 目录，不执行安装、注册、bundle 启动或服务重启。通用安装与移除见 `docs/runbooks/macos-inputmethodkit-development.md`，R01B 固定 case、授权 A/B、关闭证据和回归规则见 `docs/runbooks/macos-r01b-personalization-acceptance.md`。`build 33` 因生产分类与验证工具变更只保留历史意义；同一 `build 34` 已完成 clean-HEAD 冻结、Apple Development 实机退出与最终零残留。
+合同包固定为 `RadishLexIMKContract.app`，主程序为 `RadishLexIMKContract`，只接受 ad-hoc 签名。生成器先核对产品模板，在内存中替换 Bundle ID、连接名、可见模式、输入源和双语名称，再写入合同包。ID 为 `org.radishlex.contract.imk`，连接名为 `org.radishlex.contract.imk_Connection`，唯一模式为 `org.radishlex.contract.imk.Pinyin`。`contract.demo` 与正式产品共用版本号，不共用启动入口。
+
+合同构建把输入法和升级验证助手各自的生产入口改名为 `RLXContractLinkedMain`，保留编译和链接检查。两个程序的 `main` 均直接返回 `EX_UNAVAILABLE`，不进入生产启动流程。native 保留正式入口，门禁拒绝合同入口标记。身份隔离仅约束新合同产物，旧包和其他正式载体的登记仍须按[开发手册](runbooks/macos-inputmethodkit-development.md#安装准备与会话刷新)独立核对。
+
+[合同专项](../scripts/check-macos-imk.sh)构建合同包、unknown/P0 验证宿主和升级验证助手。它检查 ABI v9 启动与验证符号，运行 wrapper、生产分类、AppKit 面板与控制器、CFPreferences、精确停止及 R01B 清理合同，并用合成样本检验[来源核对、登记比对和新数据根回滚](repository-layout.md#平台目录)。不启动包内程序或验证宿主。
+
+[原生专项](../scripts/check-macos-imk-native.sh)需要 `RIME_INCLUDE_DIR`、`RIME_LIB_DIR` 和隔离的 `RADISHLEX_RIME_SHARED_DATA`。schema 默认取产品锁，显式传入时必须相同。[动态库装配工具](../scripts/macos-imk/bundle_dylibs.py)从依赖库附近收集许可证，找不到时失败。专项检查模式与连接名、架构、依赖闭包、符号、逐库许可、完整签名、数据哈希和合同专用 API 缺失，再核对真实 Rime 分页和包内 FFI 的合成客户端选词。默认 ad-hoc 签名仅供不安装验证，真实安装需当前用户有效的 Apple Development 身份。
+
+两条入口都不查找用户已有 Rime 目录，不安装、主动注册、启动输入法包或重启服务。系统仍可能自动发现构建目录中的应用。[开发手册](runbooks/macos-inputmethodkit-development.md)规定登记冲突处理与实机授权。历史 [R01B](runbooks/macos-r01b-personalization-acceptance.md) 的 `build 33` 因生产分类与工具变化仅保留历史意义，`build 34` 完成 clean-HEAD 冻结、Apple Development 实机退出与零残留。
 
 `platforms/macos-imk/ReferenceProbe/` 是 R01A 的隔离诊断资产，不是第二套产品输入法。它只使用合成候选和独立身份，证明静态事件路由、metadata 与清理停止线；probe 的 TIS 枚举、安装或失败不能单独修改正式输入源身份、Rust/Rime 边界或 M1 退出结论。
 

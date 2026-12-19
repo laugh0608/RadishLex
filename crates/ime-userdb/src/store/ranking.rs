@@ -1,8 +1,8 @@
 use std::collections::BTreeSet;
 
-use rusqlite::{params, TransactionBehavior};
+use rusqlite::{params, OptionalExtension, TransactionBehavior};
 
-use crate::error::UserDbResult;
+use crate::error::{UserDbError, UserDbResult};
 use crate::model::UserTerm;
 
 use super::{
@@ -40,6 +40,76 @@ pub struct RankingSignals {
 }
 
 impl UserDb {
+    /// Finds one explicit word by exact code, excluding text already on the five-item page.
+    pub fn recall_user_term(
+        &self,
+        input_code: &str,
+        visible_texts: &[&str],
+    ) -> UserDbResult<Option<UserTerm>> {
+        let mut excluded = [""; 5];
+        let Some(slots) = excluded.get_mut(..visible_texts.len()) else {
+            return Err(UserDbError::invalid_input(
+                "visible_texts",
+                "more than five candidates",
+            ));
+        };
+        slots.copy_from_slice(visible_texts);
+        let mut statement = self.connection.prepare_cached(
+            "SELECT u.id, u.text, u.reading, u.input_code, u.source, u.weight, u.status,
+                    u.created_at_ms, u.updated_at_ms, u.last_used_at_ms, u.restored_at_ms, u.import_batch_id
+             FROM user_terms AS u
+             WHERE u.input_code = ?1 AND u.status = 'active'
+               AND u.source IN ('manual_add', 'manual_import')
+               AND u.text NOT IN (?2, ?3, ?4, ?5, ?6)
+               AND NOT EXISTS (
+                   SELECT 1 FROM deleted_terms AS d
+                   WHERE d.input_code = u.input_code AND d.text = u.text AND d.reading = u.reading
+               )
+             ORDER BY u.weight DESC, u.text, u.reading
+             LIMIT 1",
+        )?;
+        Ok(statement
+            .query_row(
+                params![
+                    input_code,
+                    excluded[0],
+                    excluded[1],
+                    excluded[2],
+                    excluded[3],
+                    excluded[4]
+                ],
+                user_term_from_row,
+            )
+            .optional()?)
+    }
+
+    /// Revalidates a displayed word in one SQLite read snapshot before it may commit.
+    pub fn recalled_term_is_current(&self, term: &UserTerm) -> UserDbResult<bool> {
+        let mut statement = self.connection.prepare_cached(
+            "SELECT EXISTS (
+                SELECT 1 FROM user_terms AS u
+                WHERE u.input_code = ?1 AND u.text = ?2 AND u.reading = ?3 AND u.id = ?4
+                  AND u.restored_at_ms IS ?5 AND u.source = ?6
+                  AND u.status = 'active' AND u.source IN ('manual_add', 'manual_import')
+                  AND NOT EXISTS (
+                      SELECT 1 FROM deleted_terms AS d
+                      WHERE d.input_code = u.input_code AND d.text = u.text AND d.reading = u.reading
+                  )
+            )",
+        )?;
+        Ok(statement.query_row(
+            params![
+                term.input_code,
+                term.text,
+                normalized_optional(term.reading.as_deref()),
+                term.id,
+                term.restored_at_ms,
+                term.source.as_str(),
+            ],
+            |row| row.get(0),
+        )?)
+    }
+
     /// Reads all ranking inputs for one candidate page from a single snapshot.
     pub fn ranking_signals(
         &mut self,

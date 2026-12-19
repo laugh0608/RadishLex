@@ -117,11 +117,12 @@ radishlex_session_new(error_out)
 radishlex_session_new_with_options(options, error_out)
 radishlex_session_new_rime(options, error_out)
 radishlex_session_new_personalized_rime(options, error_out)
+radishlex_session_new_personalized_rime_with_user_phrase_recall(options, error_out)
 ```
 
 规则：
 
-- session 创建成功后，后续 `reset`、`set_schema`、`handle_key_event`、`snapshot_new`、`select_candidate` 和 `engine_kind` 都必须回到创建线程调用。
+- session 创建成功后，后续 `reset`、`set_schema`、`handle_key_event`、`snapshot_new`、`select_candidate`、`select_candidate_from_snapshot` 和 `engine_kind` 都必须回到创建线程调用。
 - 跨线程误用返回 `InvalidState`；无 `error_out` 的 session 读取入口返回空值，例如 `radishlex_session_engine_kind` 返回 `0`。
 - 不要把 `RadishLexSession*` 放进全局并允许多个平台线程直接调用。
 - 如果平台输入事件来自多个线程，先投递到 session owner thread，再调用 C ABI。
@@ -215,44 +216,48 @@ RadishLexError*            -> radishlex_error_free
 
 ### 输入热路径
 
-推荐调用形态：
+按会话选择配对的创建和选词入口。两种产品会话都使用 `RadishLexPersonalizedRimeSessionOptions`。
+
+| 平台 | 创建会话 | 选择当前候选 |
+| --- | --- | --- |
+| [macOS IMK](../../platforms/macos-imk/Sources/RadishLexBridge.m) | `radishlex_session_new_personalized_rime_with_user_phrase_recall` | `radishlex_session_select_candidate_from_snapshot(session, selection_id, index, result_out, error_out)` |
+| [Linux Fcitx5](../../platforms/linux-fcitx5/src/linked_ffi_api.cpp) | `radishlex_session_new_personalized_rime` | `radishlex_session_select_candidate(session, index, result_out, error_out)` |
+
+按键和选词各返回独立的 `RadishLexKeyResult`。以下为一次成功按键的读取顺序。选择时先更新学习上下文，按上表调用对应入口，再对新结果执行同一套读取、复制和释放步骤。
 
 ```text
-radishlex_session_new_personalized_rime(options, error_out)  // product input
-radishlex_session_new_rime(options, error_out)               // non-personalized smoke
-radishlex_session_set_schema(session, schema, error_out)
 radishlex_session_set_learning_context(session, context, error_out)
 radishlex_session_handle_key_event(session, event, result_out, error_out)
 radishlex_key_result_consumed(result)
 radishlex_key_result_commit_present(result)
-radishlex_key_result_commit(result)
+radishlex_key_result_commit(result)  // 仅在有提交时复制
 radishlex_key_result_learning_disposition(result)
 radishlex_key_result_snapshot(result)
 radishlex_snapshot_personalization_status(borrowed_snapshot)
-radishlex_snapshot_candidate(borrowed_snapshot, index, candidate_out, error_out)
-radishlex_session_select_candidate(session, index, result_out, error_out)
-radishlex_key_result_commit_present(result)
-radishlex_key_result_commit(result)
-radishlex_key_result_snapshot(result)
+radishlex_snapshot_preedit(borrowed_snapshot)
+radishlex_snapshot_cursor(borrowed_snapshot)
+radishlex_snapshot_candidate_count(borrowed_snapshot)
+radishlex_snapshot_selection_id(borrowed_snapshot)  // 召回会话保存所见代号
+radishlex_snapshot_candidate(borrowed_snapshot, index, candidate_out, error_out)  // 逐项复制
 radishlex_key_result_free(result)
-radishlex_session_free(session)
-radishlex_rime_runtime_shutdown(error_out)  // process teardown only
 ```
+
+按 `candidate_count` 展示全部候选，索引从零开始。macOS 满页时引擎提供五项，追加项的显示索引为 `5`，可用数字键 6 选择。数字键 5 仍选索引 `4`，它可能只确认一段并更新预编辑。切勿把页大小当作显示上限，或把数字键值、`engine_index` 当作显示索引。
 
 规则：
 
 - 真实平台壳必须使用 `radishlex_session_handle_key_event`；`push_key` 与 `push_key_event` 会丢弃 KeyOutcome，只保留为兼容和测试入口。
 - 产品输入必须创建 personalized Rime session；普通 Rime session 的个人化状态为 `not_enabled`，对其调用 `set_learning_context` 返回 `InvalidState`。
-- 平台在按键、候选选择或 composition commit 前，根据 secure input、敏感应用、隐私模式和上下文可信度更新版本化 learning context。context kind 只能使用受控枚举，不能传 App ID、窗口标题或正文；上下文变化后若已有 composition，先使用刷新后的 snapshot 再允许选择。
+- 平台在按键、候选选择或 composition commit 前，根据 secure input、敏感应用、隐私模式和上下文可信度更新版本化 learning context。context kind 只能使用受控枚举。上下文变化后刷新已有 composition 的 snapshot；显式启用召回时，刷新前发起的选择仍使用它原来显示的代号，由 Rust 拒绝过期选择。
 - secure input、敏感应用或未知上下文必须得到 `policy_blocked` 的 engine-only snapshot；隐私模式可以读既有本地摘要，但 learning disposition 不能为 `recorded`。
 - `consumed = 0` 时平台把按键交还宿主；`commit_present = 1` 时立即复制并提交 commit。
 - key result 中的 snapshot 与 consumed / commit 来自同一次按键处理，不能用下一次独立 snapshot 调用拼接。
 - `radishlex_key_result_snapshot` 返回借用指针，不得调用 `radishlex_snapshot_free`；释放 key result 后该 snapshot 与全部 view 一并失效。
 - 候选选择返回 owned key result；分段候选可能 `commit_present = 0`，此时平台只应用同一结果中的 snapshot，不得把候选展示文本直接提交。
-- 独立 `snapshot_new` 只保留为兼容和调试入口；snapshot 不会跟随 session 后续输入自动更新。
-- `RadishLexCandidateView.index` 是 display index，`engine_index` 只供诊断和映射复验；平台始终把 display index 原样传给 `radishlex_session_select_candidate`，不得自行换算或假定两者相等。提交前如 session 状态已变化，平台层应重新取 snapshot。
+- 独立 `radishlex_session_snapshot_new` 用于主动取得当前状态，例如上下文变化后的刷新。复制后调用 `radishlex_snapshot_free`。已有 snapshot 不会跟随 session 后续输入自动更新。
+- `RadishLexCandidateView.index` 是 display index，`engine_index` 用于诊断和映射复验，召回项的值为 `SIZE_MAX`。旧会话将 display index 传给 `radishlex_session_select_candidate`。通过 `radishlex_session_new_personalized_rime_with_user_phrase_recall` 创建的会话在复制 snapshot 时保存 `radishlex_snapshot_selection_id`，选择时将所见代号和 display index 传给 `radishlex_session_select_candidate_from_snapshot`。过期结果无 commit，平台应用返回的刷新快照。[快照选择合同](../ffi-boundary.md#key-result-与候选选择)
 - `learning_disposition = failed` 不撤销 engine commit；平台仍须提交文本，只记录不含输入内容、候选和路径的受控状态码。
-- `session_free` 只销毁该 session；不要在应用切换或 client 切换时 shutdown 进程 runtime。最终 shutdown 可重复调用，但活动 session 存在时必须按 `InvalidState` 处理为生命周期错误。
+- `radishlex_session_free` 只销毁该 session。不要在应用或 client 切换时关闭进程 runtime。进程退出时释放全部会话，再调用 `radishlex_rime_runtime_shutdown(error_out)`。该调用可重复，仍有活动会话时须将 `InvalidState` 作为生命周期错误处理。
 
 ### Userdb 和 dictionary 管理
 
