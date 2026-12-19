@@ -1,4 +1,4 @@
-"""Offline model for a quiescent, already seeded IMK acceptance handoff.
+"""Offline model for a quiescent IMK acceptance handoff at one exact phase.
 
 The caller supplies an independently pinned, latest historical observation and
 two samples from one current inspection. No filesystem or receipt I/O. Neither
@@ -47,6 +47,29 @@ FILES = {Role.DATABASE, Role.WAL, Role.SHM}
 EMPTY_SHA256 = hashlib.sha256(b"").hexdigest()
 
 
+class Phase(Enum):
+    ABSENT = "absent"
+    EMPTY_ROOT = "empty-root"
+    RESERVED = "reserved"
+    SEEDED = "seeded"
+    CLOSED = "runtime-closed"
+    RETAINED = "seeded-quiescent-wal-shm"
+    ROLLED_BACK = "rolled-back"
+
+    @property
+    def roles(self) -> tuple[Role, ...]:
+        data = {
+            Phase.ABSENT: (),
+            Phase.EMPTY_ROOT: (Role.ROOT,),
+            Phase.RESERVED: (Role.ROOT, Role.DATABASE),
+            Phase.SEEDED: (Role.ROOT, Role.DATABASE),
+            Phase.CLOSED: (Role.ROOT, Role.RIME, Role.DATABASE),
+            Phase.RETAINED: (Role.ROOT, Role.RIME, Role.DATABASE, Role.WAL, Role.SHM),
+            Phase.ROLLED_BACK: (),
+        }
+        return tuple(r for r in Role if r in ANCESTORS or r is Role.BUNDLE) + data[self]
+
+
 @dataclass(frozen=True, repr=False)
 class Node:
     role: Role
@@ -64,7 +87,7 @@ class Node:
     mtime_ns: int
     ctime_ns: int
 
-    def validate(self, uid: int) -> None:
+    def validate(self, uid: int, phase: Phase) -> None:
         require(type(self.volume) is UUID and self.volume.int != 0, "volume_uuid")
         for value in (self.device, self.file_id, self.birth_ns, self.nlink,
                       self.mtime_ns, self.ctime_ns):
@@ -77,16 +100,22 @@ class Node:
         require(self.uid == uid, "owner")
         if self.role in FILES:
             require(self.mode == stat.S_IFREG | 0o600 and self.nlink == 1, "unsafe_file")
-            require(self.role is Role.WAL or self.size > 0, "empty_file")
+            if self.role is Role.DATABASE and phase is Phase.RESERVED:
+                require(self.size == 0, "reservation_not_empty")
+            else:
+                require(self.role is Role.WAL or self.size > 0, "empty_file")
         elif self.role in (Role.ROOT, Role.RIME):
             require(self.mode == stat.S_IFDIR | 0o700, "private_directory")
         else:
             require((self.mode & ~0o055) == (stat.S_IFDIR | 0o700), "unsafe_directory")
 
+    def object_identity(self) -> tuple:
+        return (self.role, self.volume, self.file_id, self.birth_ns,
+                self.uid, self.gid, self.mode, self.flags)
+
     def persistent_identity(self) -> tuple:
         # Unrelated siblings can change a shared ancestor's directory counters.
-        identity = (self.role, self.volume, self.file_id, self.birth_ns,
-                    self.uid, self.gid, self.mode, self.flags)
+        identity = self.object_identity()
         if self.role in ANCESTORS:
             return identity
         version = identity + (self.nlink, self.size)
@@ -95,14 +124,15 @@ class Node:
         return version + (self.mtime_ns, self.ctime_ns)
 
 
-def validate_nodes(nodes: tuple[Node, ...], uid: int) -> None:
-    require(type(nodes) is tuple and len(nodes) == len(Role), "incomplete_roles")
-    for role, node in zip(Role, nodes):
+def validate_nodes(nodes: tuple[Node, ...], uid: int, phase: Phase) -> None:
+    require(type(phase) is Phase, "unknown_phase")
+    require(type(nodes) is tuple and len(nodes) == len(phase.roles), "incomplete_roles")
+    for role, node in zip(phase.roles, nodes):
         require(type(node) is Node and node.role is role, "role_order")
-        node.validate(uid)
+        node.validate(uid, phase)
     require(len({n.volume for n in nodes}) == 1, "mixed_volumes")
     require(len({n.device for n in nodes}) == 1, "mixed_devices")
-    require(len({n.file_id for n in nodes}) == len(Role), "aliased_roles")
+    require(len({n.file_id for n in nodes}) == len(nodes), "aliased_roles")
 
 
 @dataclass(frozen=True, repr=False)
@@ -110,7 +140,7 @@ class Observation:
     version: int
     boot: UUID
     uid: int
-    nodes: tuple[Node, ...]  # Exactly one per role, in Role order.
+    nodes: tuple[Node, ...]  # Exactly the roles of this phase, in Role order.
     unique_internal_apfs: bool
     persistent_ids_verified: bool
     file_ids_64bit_verified: bool
@@ -123,8 +153,9 @@ class Observation:
     cdhash: str
     candidate_tree_sha256: str
     installed_tree_sha256: str
-    database_sha256: str
-    wal_sha256: str
+    database_sha256: str | None
+    wal_sha256: str | None
+    phase: Phase = Phase.RETAINED
 
     def validate(self) -> None:
         require(type(self.version) is int and self.version == 2, "unsupported_version")
@@ -135,16 +166,20 @@ class Observation:
         require(self.inventory_verified is True and self.signature_verified is True
                 and self.registration_verified is True, "origin_or_inventory")
         require(self.quiescent is True and self.transaction_clear is True, "unsafe_handoff")
-        validate_nodes(self.nodes, self.uid)
+        validate_nodes(self.nodes, self.uid, self.phase)
         require(type(self.cdhash) is str and re.fullmatch("[0-9a-f]{40}", self.cdhash) is not None,
                 "cdhash")
-        for digest in (self.manifest_sha256, self.candidate_tree_sha256,
-                       self.installed_tree_sha256, self.database_sha256, self.wal_sha256):
+        for digest in (self.manifest_sha256, self.candidate_tree_sha256, self.installed_tree_sha256):
             require(type(digest) is str and re.fullmatch("[0-9a-f]{64}", digest) is not None,
                     "digest")
-        wal = next(node for node in self.nodes if node.role is Role.WAL)
-        require((wal.size == 0) == (self.wal_sha256 == EMPTY_SHA256), "wal_length")
-        require(self.database_sha256 != EMPTY_SHA256, "empty_database_digest")
+        for role, digest in ((Role.DATABASE, self.database_sha256), (Role.WAL, self.wal_sha256)):
+            if role not in self.phase.roles:
+                require(digest is None, "unexpected_digest")
+                continue
+            require(type(digest) is str and re.fullmatch("[0-9a-f]{64}", digest) is not None,
+                    "digest")
+            node = next(n for n in self.nodes if n.role is role)
+            require((node.size == 0) == (digest == EMPTY_SHA256), "digest_length")
 
 
 def compare_metadata(previous: Observation, boot: UUID, nodes: tuple[Node, ...]) -> Comparison:
@@ -152,7 +187,7 @@ def compare_metadata(previous: Observation, boot: UUID, nodes: tuple[Node, ...])
     require(type(previous) is Observation, "requires_v2_observation")
     previous.validate()
     require(type(boot) is UUID and boot.int != 0, "boot_uuid")
-    validate_nodes(nodes, previous.uid)
+    validate_nodes(nodes, previous.uid, previous.phase)
     for old, new in zip(previous.nodes, nodes):
         require(old.persistent_identity() == new.persistent_identity(), "object_changed")
     if previous.nodes[0].device == nodes[0].device:
@@ -167,6 +202,7 @@ def compare(previous: Observation, first: Observation, last: Observation) -> Com
         require(type(sample) is Observation, "requires_v2_observation")
         sample.validate()
     require(first == last, "window_changed")
+    require(previous.phase is first.phase, "phase_changed")
     require(previous.manifest_sha256 == first.manifest_sha256
             and previous.cdhash == first.cdhash
             and previous.candidate_tree_sha256 == first.candidate_tree_sha256

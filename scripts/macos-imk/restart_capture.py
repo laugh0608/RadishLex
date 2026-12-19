@@ -1,4 +1,4 @@
-"""Read-only IMK acceptance comparison. No CLI, baseline creation or receipt writes.
+"""Read-only IMK acceptance capture. No CLI, mutations or receipt writes.
 
 Only a trusted acceptance runner can supply the independent latest pin, approved
 paths, verified native reader, live session checks and separate read authority.
@@ -8,6 +8,8 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
+import stat
 import subprocess
 import sys
 from contextlib import ExitStack
@@ -20,7 +22,8 @@ import restart_darwin as darwin
 import restart_files as files
 import verify_origin as origin
 from restart_identity import (
-    Comparison, Observation, Rejected, Role, compare, compare_metadata, require,
+    Comparison, Node, Observation, Phase, Rejected, Role, compare, compare_metadata,
+    require, validate_nodes,
 )
 
 
@@ -43,6 +46,22 @@ class Inspection:
     observe: Callable[[darwin.Volume], Conditions]
     authorize_read: Callable[[UUID, Role], bool]
 
+    def rehearsal_root(self) -> Path:
+        """Only isolated acceptance fixtures may issue a new stage."""
+        base = self.home.parent
+        require(base.parent == origin.ROOT / "target" and base.name.startswith("imk-restart-test.")
+                and self.home.name == "home" and self.candidate == base / origin.BUNDLE,
+                "outside_rehearsal")
+        try:
+            for path in (base, self.home):
+                require(path.resolve(strict=True) == path, "rehearsal_alias")
+                info = path.lstat()
+                require(info.st_uid == os.getuid() == os.geteuid() != 0
+                        and info.st_mode == stat.S_IFDIR | 0o700, "unsafe_rehearsal")
+        except OSError:
+            raise Rejected("rehearsal_unavailable") from None
+        return base
+
     def check_conditions(self, volume: darwin.Volume) -> Conditions:
         require(origin.console_home() == self.home, "console_home")
         facts = self.observe(volume)
@@ -53,8 +72,8 @@ class Inspection:
         return facts
 
 
-def handoff_digest(previous: Observation, inspection: Inspection) -> str:
-    """Commit to a validated in-memory record. The expected pin must come separately."""
+def handoff_bytes(previous: Observation, inspection: Inspection) -> bytes:
+    """Canonical phase-bound payload. Preserve the original retained-WAL encoding."""
     require(type(previous) is Observation, "requires_v2_observation")
     previous.validate()
     require(type(inspection.batch) is UUID and inspection.batch.int != 0, "batch")
@@ -62,27 +81,50 @@ def handoff_digest(previous: Observation, inspection: Inspection) -> str:
             and inspection.home.is_absolute() and inspection.candidate.is_absolute()
             and ".." not in inspection.home.parts and ".." not in inspection.candidate.parts
             and inspection.candidate.name == origin.BUNDLE, "anchor_paths")
-    data = ["imk-acceptance-v2", "seeded-quiescent-wal-shm", inspection.batch.hex,
-            str(inspection.home), str(inspection.candidate), asdict(previous)]
+    fields = asdict(previous)
+    phase = fields.pop("phase")
+    data = ["imk-acceptance-v2", phase.value, inspection.batch.hex,
+            str(inspection.home), str(inspection.candidate), fields]
 
     def encode(value: UUID | Role) -> str:
         return value.hex if type(value) is UUID else value.name
 
-    raw = json.dumps(data, default=encode, sort_keys=True, separators=(",", ":")).encode()
-    return hashlib.sha256(raw).hexdigest()
+    return json.dumps(data, default=encode, sort_keys=True, separators=(",", ":")).encode()
 
 
-def _sample(inspection: Inspection, previous: Observation, manifest: dict[str, str],
+def handoff_digest(previous: Observation, inspection: Inspection) -> str:
+    return hashlib.sha256(handoff_bytes(previous, inspection)).hexdigest()
+
+
+@dataclass(frozen=True, repr=False)
+class Capture:
+    phase: Phase
+    manifest_sha256: str
+    cdhash: str
+    previous: Observation | None
+    # Only the lifecycle issuer supplies a transition proof. Ordinary handoffs
+    # always compare against the exact previous phase, file versions and bytes.
+    created: tuple[UUID, tuple[Node, ...]] | None = None
+
+
+def _sample(inspection: Inspection, request: Capture, manifest: dict[str, str],
             first: Observation | None) -> Observation:
+    previous = request.previous
     boot = darwin.boot_session()
     volume = darwin.data_volume()
-    require(volume.uuid == previous.nodes[0].volume, "volume_changed")
+    if previous is not None:
+        require(volume.uuid == previous.nodes[0].volume, "volume_changed")
     facts = inspection.check_conditions(volume)
     with ExitStack() as stack:
         inventory = files.Inventory(stack, volume)
-        user = inventory.user_files(inspection.home)
-        nodes = tuple(user[role].node(role) for role in Role)
-        compare_metadata(previous, boot, nodes)
+        user = inventory.user_files(inspection.home, request.phase)
+        nodes = tuple(user[role].node(role) for role in request.phase.roles)
+        validate_nodes(nodes, os.geteuid(), request.phase)
+        if request.created is None:
+            require(previous is not None and previous.phase is request.phase, "phase_changed")
+            compare_metadata(previous, boot, nodes)
+        else:
+            require(request.created == (boot, nodes), "transition_changed")
         if first is not None:
             require(first.boot == boot and first.nodes == nodes, "window_changed")
 
@@ -90,26 +132,31 @@ def _sample(inspection: Inspection, previous: Observation, manifest: dict[str, s
         installed = user[Role.BUNDLE]
         trees = (inventory.program(candidate, manifest), inventory.program(installed, manifest))
         candidate_hash, installed_hash = map(files.tree_digest, trees)
-        require(candidate_hash == previous.candidate_tree_sha256
-                and installed_hash == previous.installed_tree_sha256, "program_changed")
+        if previous is not None:
+            require(candidate_hash == previous.candidate_tree_sha256
+                    and installed_hash == previous.installed_tree_sha256, "program_changed")
         for tree in trees:
             files.check_program(tree, manifest, inspection.metadata)
             inventory.recheck()
-            result = origin.read_native(inspection.native_reader, tree["."].path, previous.cdhash, None)
+            result = origin.read_native(inspection.native_reader, tree["."].path, request.cdhash, None)
             require(result == b"static\n", "static_signature")
 
         digests = {}
-        for role, expected in ((Role.DATABASE, previous.database_sha256),
-                               (Role.WAL, previous.wal_sha256)):
+        for role in (Role.DATABASE, Role.WAL):
+            if role not in user:
+                continue
             require(inspection.authorize_read(inspection.batch, role) is True, "read_not_authorized")
             inspection.check_conditions(volume)
             inventory.recheck()
+            files.check_layout(user, request.phase)
             digests[role] = files.read_data(user[Role.ROOT], user[role], role)
-            require(digests[role] == expected, "data_changed")
+            if request.created is None:
+                expected = previous.database_sha256 if role is Role.DATABASE else previous.wal_sha256
+                require(digests[role] == expected, "data_changed")
         require(darwin.boot_session() == boot and darwin.data_volume() == volume,
                 "mount_or_boot_changed")
         inspection.check_conditions(volume)
-        files.check_members(user[Role.ROOT])
+        files.check_layout(user, request.phase)
         inventory.recheck()
 
     # Positive flags below correspond to mandatory checks on every descriptor,
@@ -119,11 +166,48 @@ def _sample(inspection: Inspection, previous: Observation, manifest: dict[str, s
         unique_internal_apfs=facts.unique_volume, persistent_ids_verified=True,
         file_ids_64bit_verified=True, inventory_verified=True, signature_verified=True,
         registration_verified=facts.registration_verified, quiescent=facts.quiescent,
-        transaction_clear=facts.transaction_clear, manifest_sha256=previous.manifest_sha256,
-        cdhash=previous.cdhash, candidate_tree_sha256=candidate_hash,
-        installed_tree_sha256=installed_hash, database_sha256=digests[Role.DATABASE],
-        wal_sha256=digests[Role.WAL],
+        transaction_clear=facts.transaction_clear, manifest_sha256=request.manifest_sha256,
+        cdhash=request.cdhash, candidate_tree_sha256=candidate_hash, phase=request.phase,
+        installed_tree_sha256=installed_hash, database_sha256=digests.get(Role.DATABASE),
+        wal_sha256=digests.get(Role.WAL),
     )
+
+
+def capture_pair(inspection: Inspection, request: Capture) -> tuple[Observation, Observation]:
+    """Collect two complete observations for one strictly declared layout."""
+    require(type(inspection) is Inspection, "inspection")
+    if request.created is not None:
+        inspection.rehearsal_root()
+    require(type(request.phase) is Phase and type(request.cdhash) is str
+            and re.fullmatch("[0-9a-f]{40}", request.cdhash) is not None, "capture_inputs")
+    if request.previous is None:
+        require(request.phase is Phase.ABSENT and request.created is not None, "initial_phase")
+    else:
+        request.previous.validate()
+        require(request.previous.uid == os.geteuid() and request.previous.cdhash == request.cdhash
+                and request.previous.manifest_sha256 == request.manifest_sha256, "capture_source")
+    require(sys.platform == "darwin" and hasattr(os, "O_NOFOLLOW_ANY")
+            and hasattr(os, "O_EVTONLY"), "darwin_required")
+    require(os.getuid() == os.geteuid() != 0, "console_user")
+    require(type(inspection.manifest) is bytes and isinstance(inspection.native_reader, Path)
+            and inspection.native_reader.is_absolute() and ".." not in inspection.native_reader.parts
+            and type(inspection.metadata) is origin.ProductMetadata
+            and callable(inspection.observe) and callable(inspection.authorize_read),
+            "inspection_inputs")
+    try:
+        manifest = origin.parse_manifest(inspection.manifest, request.manifest_sha256)
+        first = _sample(inspection, request, manifest, None)
+        first.validate()
+        last = _sample(inspection, request, manifest, first)
+        last.validate()
+        require(first == last, "window_changed")
+        return first, last
+    except Rejected:
+        raise
+    except origin.Rejected:
+        raise Rejected("origin_rejected") from None
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError):
+        raise Rejected("observation_failed") from None
 
 
 def verify_handoff(previous: Observation, latest_pin: str, inspection: Inspection) -> Comparison:
@@ -131,22 +215,6 @@ def verify_handoff(previous: Observation, latest_pin: str, inspection: Inspectio
     require(type(inspection) is Inspection, "inspection")
     require(type(latest_pin) is str and handoff_digest(previous, inspection) == latest_pin,
             "handoff_pin")
-    require(sys.platform == "darwin" and hasattr(os, "O_NOFOLLOW_ANY")
-            and hasattr(os, "O_EVTONLY"), "darwin_required")
-    require(os.getuid() == os.geteuid() == previous.uid, "console_user")
-    require(type(inspection.manifest) is bytes and isinstance(inspection.native_reader, Path)
-            and inspection.native_reader.is_absolute() and ".." not in inspection.native_reader.parts
-            and type(inspection.metadata) is origin.ProductMetadata
-            and callable(inspection.observe) and callable(inspection.authorize_read),
-            "inspection_inputs")
-    try:
-        manifest = origin.parse_manifest(inspection.manifest, previous.manifest_sha256)
-        first = _sample(inspection, previous, manifest, None)
-        last = _sample(inspection, previous, manifest, first)
-        return compare(previous, first, last)
-    except Rejected:
-        raise
-    except origin.Rejected:
-        raise Rejected("origin_rejected") from None
-    except (OSError, subprocess.SubprocessError, ValueError, KeyError):
-        raise Rejected("observation_failed") from None
+    request = Capture(previous.phase, previous.manifest_sha256, previous.cdhash, previous)
+    first, last = capture_pair(inspection, request)
+    return compare(previous, first, last)

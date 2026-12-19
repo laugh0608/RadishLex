@@ -13,7 +13,9 @@ from pathlib import Path
 import restart_darwin as darwin
 import verify_origin as origin
 from fresh_userdb import DB, ROOT
-from restart_identity import FILES, Node, Role, require
+from restart_identity import FILES, Node, Phase, Rejected, Role, require
+
+DATA_NAMES = {Role.RIME: "Rime", Role.DATABASE: DB, Role.WAL: DB + "-wal", Role.SHM: DB + "-shm"}
 
 
 @dataclass(frozen=True, repr=False)
@@ -88,7 +90,7 @@ class Inventory:
         for entry in self.entries.values():
             entry.recheck()
 
-    def user_files(self, home: Path) -> dict[Role, Entry]:
+    def user_files(self, home: Path, phase: Phase = Phase.RETAINED) -> dict[Role, Entry]:
         expected = {
             Role.APPLICATIONS: (Role.HOME, "Applications"),
             Role.LIBRARY: (Role.HOME, "Library"),
@@ -96,17 +98,15 @@ class Inventory:
             Role.SUPPORT: (Role.LIBRARY, "Application Support"),
             Role.BUNDLE: (Role.INPUT_METHODS, origin.BUNDLE),
             Role.ROOT: (Role.SUPPORT, ROOT),
-            Role.RIME: (Role.ROOT, "Rime"),
-            Role.DATABASE: (Role.ROOT, DB),
-            Role.WAL: (Role.ROOT, DB + "-wal"),
-            Role.SHM: (Role.ROOT, DB + "-shm"),
+            **{role: (Role.ROOT, name) for role, name in DATA_NAMES.items()},
         }
         entries = {Role.HOME: self.open(home)}
-        for role, (key, name) in expected.items():
+        for role in phase.roles[1:]:
+            key, name = expected[role]
             parent = entries[key]
             entries[role] = self.open(parent.path / name, parent=parent,
                                       directory=role not in FILES, metadata_only=role in FILES)
-        check_members(entries[Role.ROOT])
+        check_layout(entries, phase)
         return entries
 
     def program(self, root: Entry, manifest: dict[str, str]) -> dict[str, Entry]:
@@ -129,9 +129,15 @@ class Inventory:
         return tree
 
 
-def check_members(root: Entry) -> None:
-    require(set(os.listdir(root.fd)) == {"Rime", DB, DB + "-wal", DB + "-shm"},
-            "unexpected_data_members")
+def check_layout(entries: dict[Role, Entry], phase: Phase) -> None:
+    if Role.ROOT not in phase.roles:
+        try:
+            os.stat(ROOT, dir_fd=entries[Role.SUPPORT].fd, follow_symlinks=False)
+        except FileNotFoundError:
+            return
+        raise Rejected("root_already_present")
+    expected = {DATA_NAMES[r] for r in phase.roles if r in DATA_NAMES}
+    require(set(os.listdir(entries[Role.ROOT].fd)) == expected, "unexpected_data_members")
 
 
 def tree_digest(tree: dict[str, Entry]) -> str:
@@ -175,7 +181,6 @@ def read_data(root: Entry, entry: Entry, role: Role) -> str:
     require(role in (Role.DATABASE, Role.WAL) and entry.path.parent == root.path
             and entry.path.name == (DB if role is Role.DATABASE else DB + "-wal"),
             "unexpected_read_target")
-    check_members(root)
     root.recheck()
     entry.recheck()
     fd = os.open(entry.path.name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=root.fd)

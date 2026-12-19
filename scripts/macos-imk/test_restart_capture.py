@@ -98,7 +98,7 @@ class DarwinTests(unittest.TestCase):
                 darwin.data_volume()
 
 
-class Fixture(unittest.TestCase):
+class ProgramFixture(unittest.TestCase):
     def setUp(self):
         self.stack = ExitStack()
         self.addCleanup(self.stack.close)
@@ -111,13 +111,7 @@ class Fixture(unittest.TestCase):
         self.home.mkdir(mode=0o700)
         (self.home / "Applications").mkdir(mode=0o700)
         self.root = self.home / "Library/Application Support" / ROOT
-        self.root.mkdir(mode=0o700, parents=True)
-        (self.root / "Rime").mkdir(mode=0o700)
-        self.data = {DB: b"d" * 4096, DB + "-wal": b"w" * 4096, DB + "-shm": b"s" * 4096}
-        for name, data in self.data.items():
-            path = self.root / name
-            path.write_bytes(data)
-            path.chmod(0o600)
+        self.root.parent.mkdir(mode=0o700, parents=True)
 
         # No .app suffix, signed product, native helper or real registry calls.
         self.stack.enter_context(patch.object(origin, "BUNDLE", "fixture"))
@@ -152,6 +146,33 @@ class Fixture(unittest.TestCase):
         self.run = Inspection(UUID(int=500), self.home, self.candidate, raw, metadata,
                               self.base / "unused-reader", self.observe, self.authorize)
         self.boot, self.volume = self.environment()
+        self.manifest = manifest
+
+    def environment(self):
+        fd = os.open(self.base, os.O_DIRECTORY | os.O_RDONLY)
+        try:
+            attrs = darwin.read_attributes(fd)
+            volume = darwin.Volume(attrs.volume, os.fstat(fd).st_dev)
+        finally:
+            os.close(fd)
+        boot = UUID(int=1234)
+        self.mount = self.stack.enter_context(patch.object(darwin, "data_volume", return_value=volume))
+        self.session = self.stack.enter_context(patch.object(darwin, "boot_session", return_value=boot))
+        return boot, volume
+
+
+class Fixture(ProgramFixture):
+    def setUp(self):
+        super().setUp()
+        manifest, raw = self.manifest, self.run.manifest
+        self.root.mkdir(mode=0o700, parents=True)
+        (self.root / "Rime").mkdir(mode=0o700)
+        self.data = {DB: b"d" * 4096, DB + "-wal": b"w" * 4096, DB + "-shm": b"s" * 4096}
+        for name, data in self.data.items():
+            path = self.root / name
+            path.write_bytes(data)
+            path.chmod(0o600)
+
         # The fixture owner knows the bytes independently. There is no collector
         # API that can issue a baseline from arbitrary discovered files.
         with ExitStack() as stack:
@@ -170,18 +191,6 @@ class Fixture(unittest.TestCase):
             )
         self.pin = handoff_digest(self.previous, self.run)
         self.read = self.stack.enter_context(patch.object(files, "read_data", wraps=files.read_data))
-
-    def environment(self):
-        fd = os.open(self.base, os.O_DIRECTORY | os.O_RDONLY)
-        try:
-            attrs = darwin.read_attributes(fd)
-            volume = darwin.Volume(attrs.volume, os.fstat(fd).st_dev)
-        finally:
-            os.close(fd)
-        boot = UUID(int=1234)
-        self.mount = self.stack.enter_context(patch.object(darwin, "data_volume", return_value=volume))
-        self.session = self.stack.enter_context(patch.object(darwin, "boot_session", return_value=boot))
-        return boot, volume
 
     def verify(self):
         return verify_handoff(self.previous, self.pin, self.run)

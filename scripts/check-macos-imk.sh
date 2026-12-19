@@ -39,6 +39,7 @@ python3 -I -B "${repo_root}/scripts/macos-imk/test_registration_isolation.py"
 python3 -I -B "${repo_root}/scripts/macos-imk/test_fresh_userdb.py"
 python3 -I -B "${repo_root}/scripts/macos-imk/test_restart_identity.py"
 python3 -I -B "${repo_root}/scripts/macos-imk/test_restart_capture.py" DarwinTests CaptureTests
+python3 -I -B "${repo_root}/scripts/macos-imk/test_restart_lifecycle.py" LifecycleTests RecordTests
 "${platform_dir}/build-bundle.sh" contract
 
 smoke_dir="${repo_root}/target/macos-imk/contract-smoke"
