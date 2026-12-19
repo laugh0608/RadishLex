@@ -234,9 +234,13 @@ fn execute(
                 _ => unreachable!(),
             };
             check_current(install, &outer_guard, previous)?;
-            observe(&authorization, observer, &root, ExecutionPoint::Admission)?;
+            let available = observe(&authorization, observer, &root, ExecutionPoint::Admission)?;
             check_current(install, &outer_guard, previous)?;
-            let store = UpgradeReceiptStore::open(verified()?)?;
+            let data_root = verified()?;
+            data_root
+                .inspect_preparation_source()?
+                .require_available(available)?;
+            let store = UpgradeReceiptStore::open(data_root)?;
             let guard = store.acquire_guard()?;
             (PreparationJournalStore::attach(store, &guard)?, guard)
         };
@@ -246,8 +250,11 @@ fn execute(
             if journal.load_guarded(&inner_guard)?.is_some() {
                 return Err(Error::InvalidPhase);
             }
-            observe(&authorization, observer, &root, ExecutionPoint::Admission)?;
+            let available = observe(&authorization, observer, &root, ExecutionPoint::Admission)?;
             check_current(install, &outer_guard, previous)?;
+            verified()?
+                .inspect_preparation_source()?
+                .require_available(available)?;
             let operation = operation_ids
                 .next_operation_id()
                 .map_err(|_| Error::OperationId)?;
@@ -280,6 +287,11 @@ fn execute(
                 }
                 _ => None,
             };
+            // Seal consumes a unique history slot. Bind a valid source before
+            // touching that slot, then reject any change across the callbacks.
+            let family = journal.observe_source_family(&inner_guard, &MacOsPreparationHasher)?;
+            authorization.require_active()?;
+            check_current(install, &outer_guard, previous)?;
             let evidence =
                 outer::seal(install, &outer_guard, previous, reused.as_ref(), |point| {
                     // Outer metadata creation also runs under a freshly checked
@@ -307,6 +319,11 @@ fn execute(
                 &previous.encode().map_err(|_| Error::InvalidBinding)?,
             )?;
             check_current(install, &outer_guard, previous)?;
+            if journal.observe_source_family(&inner_guard, &MacOsPreparationHasher)? != family {
+                return Err(Error::InvalidBinding);
+            }
+            authorization.require_active()?;
+            check_current(install, &outer_guard, previous)?;
             let inventory = journal.capture_previous_inventory(
                 &inner_guard,
                 &operation,
@@ -319,7 +336,6 @@ fn execute(
                 &inventory,
                 &MacOsPreparationHasher,
             )?;
-            let family = journal.observe_source_family(&inner_guard, &MacOsPreparationHasher)?;
             let mut prep = PreparationReceipt::new(
                 PreparationBinding {
                     operation_id: operation,

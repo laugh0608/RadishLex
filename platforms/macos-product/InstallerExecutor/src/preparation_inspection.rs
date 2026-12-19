@@ -184,12 +184,12 @@ pub fn inspect_source_preparation(
         {
             return Err(Error::InvalidBinding);
         }
+        let root =
+            VerifiedDataRoot::verify(install.data_root_path(), install.root_identity().owner_id())?;
+        root.inspect_preparation_source()?;
         let state = install.data_root_path().join(".radishlex-upgrade-v1");
         if outer::present(&state)? {
-            let journal = PreparationJournalStore::open_existing(VerifiedDataRoot::verify(
-                install.data_root_path(),
-                install.root_identity().owner_id(),
-            )?)?;
+            let journal = PreparationJournalStore::open_existing(root)?;
             let (data, lifecycle) =
                 journal.inspect_preparation_predecessor(&MacOsPreparationHasher)?;
             if data

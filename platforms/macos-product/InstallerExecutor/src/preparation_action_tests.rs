@@ -100,3 +100,136 @@ fn preparation_selection_rejects_foreign_products_active_guards_and_unbound_mate
     assert!(inspect_source_preparation(&store, &f.target).is_err());
     assert_eq!(tree(&f.path), before);
 }
+
+#[test]
+fn source_precheck_rejects_unsafe_families_before_consuming_history() {
+    for existing_state in [false, true] {
+        for case in [
+            "absent",
+            "orphan_wal",
+            "journal",
+            "linked_wal",
+            "unsafe_shm",
+            "unsafe_settings",
+            "symlink",
+        ] {
+            let f = Fixture::without_database();
+            if existing_state {
+                UpgradeReceiptStore::open(VerifiedDataRoot::verify(&f.path, f.owner()).unwrap())
+                    .unwrap();
+            }
+            let db = f.path.join("userdb.sqlite3");
+            if !matches!(case, "absent" | "orphan_wal" | "symlink") {
+                put(&db, b"synthetic-source");
+            }
+            match case {
+                "absent" => (),
+                "orphan_wal" => put(&f.path.join("userdb.sqlite3-wal"), b"orphan"),
+                "journal" => put(&f.path.join("userdb.sqlite3-journal"), b"journal"),
+                "linked_wal" => {
+                    let wal = f.path.join("userdb.sqlite3-wal");
+                    put(&wal, b"wal");
+                    fs::hard_link(wal, f.path.join("alias")).unwrap();
+                }
+                "unsafe_shm" => {
+                    let shm = f.path.join("userdb.sqlite3-shm");
+                    put(&shm, b"shm");
+                    fs::set_permissions(shm, fs::Permissions::from_mode(0o644)).unwrap();
+                }
+                "unsafe_settings" => fs::set_permissions(
+                    f.path.join("manager-settings.json"),
+                    fs::Permissions::from_mode(0o644),
+                )
+                .unwrap(),
+                "symlink" => std::os::unix::fs::symlink("manager-settings.json", db).unwrap(),
+                _ => unreachable!(),
+            }
+            let before = tree(&f.path);
+            assert!(
+                inspect_source_preparation(&f.install(), &f.target).is_err(),
+                "{case}"
+            );
+            assert!(f.run(&mut Observer::default()).is_err(), "{case}");
+            assert_eq!(tree(&f.path), before, "{case}, existing={existing_state}");
+        }
+    }
+}
+
+#[test]
+fn source_precheck_rejects_drift_across_admission_and_sealing() {
+    for point in [ExecutionPoint::Admission, ExecutionPoint::BeforeInventory] {
+        let f = Fixture::without_database();
+        let db = f.path.join("userdb.sqlite3");
+        put(&db, b"synthetic");
+        put(&f.path.join("userdb.sqlite3-wal"), b"wal");
+        put(&f.path.join("userdb.sqlite3-shm"), b"shm");
+        assert!(observe(&f)
+            .unwrap()
+            .offers(InstallerAction::BeginSourcePreparation));
+        let mut observer = Observer {
+            mutation: Some((
+                point,
+                Box::new(move || {
+                    if point == ExecutionPoint::Admission {
+                        put(&db.with_extension("sqlite3-journal"), b"unexpected");
+                    } else {
+                        fs::rename(&db, db.with_extension("retained")).unwrap();
+                        put(&db, b"synthetic");
+                    }
+                }),
+            )),
+            ..Observer::default()
+        };
+        assert!(f.run(&mut observer).is_err());
+        assert!(observer.mutation.is_none());
+        assert_eq!(f.install().load().unwrap().unwrap(), f.previous);
+        assert!(!f.path.join(STATE).join("source-preparation.json").exists());
+        let original = f
+            .path
+            .join(".radishlex-install-history-v1")
+            .join(OLD)
+            .join("receipt.json");
+        if point == ExecutionPoint::Admission {
+            assert!(!original.exists());
+        } else {
+            assert_eq!(fs::read(original).unwrap(), f.previous.encode().unwrap());
+            assert!(inspect_source_preparation(&f.install(), &f.target).is_err());
+        }
+    }
+}
+
+#[test]
+fn source_precheck_includes_settings_and_allows_retry_before_reservation() {
+    for existing_state in [false, true] {
+        let f = Fixture::without_database();
+        put(&f.path.join("userdb.sqlite3"), b"synthetic");
+        if existing_state {
+            UpgradeReceiptStore::open(VerifiedDataRoot::verify(&f.path, f.owner()).unwrap())
+                .unwrap();
+        }
+        let before = tree(&f.path);
+        let minimum =
+            64 * 1024 * 1024 + 6 * b"synthetic".len() as u64 + b"synthetic-settings".len() as u64;
+        assert_eq!(
+            f.run(&mut Observer {
+                available: Some((ExecutionPoint::Admission, minimum - 1)),
+                ..Observer::default()
+            }),
+            Err(Error::Preparation(
+                SourcePreparationError::InsufficientSpace
+            ))
+        );
+        assert_eq!(tree(&f.path), before);
+        // Stop before SQLite. No incomplete history may prevent the retry.
+        let mut observer = Observer {
+            available: Some((ExecutionPoint::Admission, minimum)),
+            fail: Some(ExecutionPoint::OuterPersisted),
+            ..Observer::default()
+        };
+        assert_eq!(f.run(&mut observer), Err(Error::NativeObservation));
+        assert!(observer.seen.contains(&ExecutionPoint::OuterPersisted));
+        assert!(observe(&f)
+            .unwrap()
+            .offers(InstallerAction::ResumeSourcePreparation));
+    }
+}

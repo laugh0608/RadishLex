@@ -4,6 +4,52 @@ use crate::{PreparationFamily, PreparationFileIdentity};
 
 use super::*;
 
+impl VerifiedDataRoot {
+    /// Metadata only, before offering or starting a new WAL preparation. Never
+    /// use this to classify a maintenance journal during resume or cancellation.
+    /// The physical size gives a lower bound. Recompute with the logical
+    /// snapshot size during protected preparation.
+    pub fn inspect_preparation_source(&self) -> Result<SourcePreparationSpaceBudget> {
+        self.revalidate()?;
+        let source = self.path.join("userdb.sqlite3");
+        let bytes = self.preparation_file_metadata(&source)?.len();
+        for suffix in ["-wal", "-shm"] {
+            let path = sidecar(&source, suffix);
+            if path_exists(&path)? {
+                self.preparation_file_metadata(&path)?;
+            }
+        }
+        if path_exists(&sidecar(&source, "-journal"))? {
+            return Err(Error::Maintenance(UserDbMaintenanceError::SidecarRemaining));
+        }
+        let settings = self.preparation_settings_bytes()?;
+        self.revalidate()?;
+        SourcePreparationSpaceBudget::required(bytes, settings)
+    }
+
+    fn preparation_settings_bytes(&self) -> Result<u64> {
+        let settings = self.path.join("manager-settings.json");
+        if path_exists(&settings)? {
+            Ok(self.preparation_file_metadata(&settings)?.len())
+        } else {
+            Ok(0)
+        }
+    }
+
+    fn preparation_file_metadata(&self, path: &Path) -> Result<Metadata> {
+        let metadata = fs::symlink_metadata(path).map_err(|_| Error::EvidenceChanged)?;
+        if !metadata.file_type().is_file()
+            || metadata.dev() != self.identity.device_id()
+            || metadata.uid() != self.expected_owner_id
+            || metadata.mode() & 0o7777 != 0o600
+            || metadata.nlink() != 1
+        {
+            return Err(Error::EvidenceChanged);
+        }
+        Ok(metadata)
+    }
+}
+
 impl PreparationJournalStore {
     /// One bounded observation: the returned digest describes exactly the
     /// returned bytes. Nothing survives a callback, write or later invocation.
@@ -86,16 +132,7 @@ impl PreparationJournalStore {
     }
 
     pub(super) fn private_metadata(&self, path: &Path) -> Result<Metadata> {
-        let metadata = fs::symlink_metadata(path).map_err(|_| Error::EvidenceChanged)?;
-        if !metadata.file_type().is_file()
-            || metadata.dev() != self.store.root.identity.device_id()
-            || metadata.uid() != self.store.root.expected_owner_id
-            || metadata.mode() & 0o7777 != 0o600
-            || metadata.nlink() != 1
-        {
-            return Err(Error::EvidenceChanged);
-        }
-        Ok(metadata)
+        self.store.root.preparation_file_metadata(path)
     }
 
     pub(super) fn family(&self, hasher: &impl PreparationHasher) -> Result<PreparationFamily> {
@@ -162,12 +199,7 @@ impl PreparationJournalStore {
         logical_bytes: u64,
         port: &mut impl SourcePreparationPort,
     ) -> Result<SourcePreparationSpaceBudget> {
-        let settings = self.store.root.path.join("manager-settings.json");
-        let settings_bytes = if path_exists(&settings)? {
-            self.private_metadata(&settings)?.len()
-        } else {
-            0
-        };
+        let settings_bytes = self.store.root.preparation_settings_bytes()?;
         let source_bytes = self.private_metadata(&self.source_path())?.len();
         SourcePreparationSpaceBudget::evaluate(
             logical_bytes.max(source_bytes),

@@ -21,16 +21,7 @@ pub(crate) struct Fixture {
 }
 impl Fixture {
     pub(crate) fn new() -> Self {
-        let mut nonce = [0; 8];
-        getrandom::getrandom(&mut nonce).unwrap();
-        let path = fs::canonicalize(std::env::temp_dir())
-            .unwrap()
-            .join(format!(
-                "radishlex-preparation-task-{}-{}",
-                std::process::id(),
-                u64::from_ne_bytes(nonce)
-            ));
-        DirBuilder::new().mode(0o700).create(&path).unwrap();
+        let path = Self::private_root();
         let mut db = UserDb::open(path.join("userdb.sqlite3")).unwrap();
         db.record_selection(SelectionEventDraft::new(
             "synthetic-prepare",
@@ -50,6 +41,25 @@ impl Fixture {
         .unwrap();
         db.delete_term("shan", "删", None).unwrap();
         drop(db);
+        Self::with_install_receipt(path)
+    }
+    pub(super) fn without_database() -> Self {
+        Self::with_install_receipt(Self::private_root())
+    }
+    fn private_root() -> PathBuf {
+        let mut nonce = [0; 8];
+        getrandom::getrandom(&mut nonce).unwrap();
+        let path = fs::canonicalize(std::env::temp_dir())
+            .unwrap()
+            .join(format!(
+                "radishlex-preparation-task-{}-{}",
+                std::process::id(),
+                u64::from_ne_bytes(nonce)
+            ));
+        DirBuilder::new().mode(0o700).create(&path).unwrap();
+        path
+    }
+    fn with_install_receipt(path: PathBuf) -> Self {
         put(&path.join("manager-settings.json"), b"synthetic-settings");
         let owner = fs::metadata(&path).unwrap().uid();
         let install =
@@ -297,7 +307,7 @@ pub(crate) struct Observer {
     pub(super) seen: Vec<ExecutionPoint>,
     pub(super) fail: Option<ExecutionPoint>,
     pub(super) mutation: Option<(ExecutionPoint, Box<dyn FnOnce()>)>,
-    pub(super) available: Option<u64>,
+    pub(super) available: Option<(ExecutionPoint, u64)>,
     pub(super) exit: bool,
 }
 impl PreparationObserver for Observer {
@@ -318,6 +328,9 @@ impl PreparationObserver for Observer {
             }
             return Err(Error::NativeObservation);
         }
-        Ok(self.available.unwrap_or(u64::MAX))
+        Ok(match self.available {
+            Some((at, bytes)) if at == point => bytes,
+            _ => u64::MAX,
+        })
     }
 }

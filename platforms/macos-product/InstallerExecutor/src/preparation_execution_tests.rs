@@ -241,9 +241,10 @@ fn root_guards_capacity_and_replaced_history_fail_closed() {
     let guard = install.acquire_guard().unwrap();
     assert!(fixture.run(&mut Observer::default()).is_err());
     drop(guard);
+    // Capacity can fall after the admission check and durable reservation.
     assert!(fixture
         .run(&mut Observer {
-            available: Some(1),
+            available: Some((ExecutionPoint::Capacity, 1)),
             ..Observer::default()
         })
         .is_err());

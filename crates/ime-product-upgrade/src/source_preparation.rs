@@ -174,24 +174,32 @@ impl SourcePreparationSpaceBudget {
         settings_bytes: u64,
         available_bytes: u64,
     ) -> Result<Self> {
+        Self::required(database_bytes, settings_bytes)?.require_available(available_bytes)
+    }
+
+    fn required(database_bytes: u64, settings_bytes: u64) -> Result<Self> {
         let required = database_bytes
             .checked_mul(6)
             .and_then(|bytes| bytes.checked_add(settings_bytes))
             .and_then(|bytes| bytes.checked_add(64 * 1024 * 1024))
             .ok_or(Error::InsufficientSpace)?;
-        if available_bytes < required {
-            return Err(Error::InsufficientSpace);
-        }
         Ok(Self {
             required_available_bytes: required,
         })
+    }
+
+    pub fn require_available(self, available_bytes: u64) -> Result<Self> {
+        if available_bytes < self.required_available_bytes {
+            return Err(Error::InsufficientSpace);
+        }
+        Ok(self)
     }
 }
 
 impl PreparationJournalStore {
     /// Read and hash only the fixed source family for a new reservation. The
-    /// outer caller must already prove source authority/quiescence and persist
-    /// its previous-operation inventory before creating the reserved journal.
+    /// outer caller must already prove source authority/quiescence. Compare
+    /// the family again after sealing and before creating the reserved journal.
     pub fn observe_source_family(
         &self,
         guard: &UpgradeProcessGuard,

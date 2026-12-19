@@ -67,10 +67,6 @@ fn begin(f: &TestFixture) -> SourcePreparationObservation {
 }
 fn reserve(f: &TestFixture, previous: &InstallReceipt) {
     let _outer = f.store.acquire_guard().unwrap();
-    write_private(
-        &f.data_root.join("userdb.sqlite3"),
-        b"synthetic-source-physical-fixture",
-    );
     let history = f.data_root.join(".radishlex-install-history-v1");
     let directory = history.join(OLD);
     create_directory(&directory, 0o700);
@@ -134,6 +130,11 @@ fn reserve(f: &TestFixture, previous: &InstallReceipt) {
 fn production_task_selector_routes_real_begin_resume_and_cancellation_records() {
     let f = TestFixture::new();
     let previous = previous(&f);
+    assert!(inspect_source_preparation(&f.store, &product_at("26.7.1", 41, 'b')).is_err());
+    write_private(
+        &f.data_root.join("userdb.sqlite3"),
+        b"synthetic-source-physical-fixture",
+    );
     let start = begin(&f);
     assert!(matches!(
         authorize_task(
