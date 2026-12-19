@@ -38,8 +38,8 @@ Windows / Linux 原生兼容验收等目标设备具备后安排。移动模拟�
 
 ## 接下来的事项
 
-1. macOS REV-03 / REV-04 [跨重启身份](../remediation/macos-restart-identity.md)仅完成合成验证。先做验收用只读采集器和隔离验证，再评审新起点。
-2. 重新准入并核实来源与等价起点后，在 TextEdit [实测 `lanlvzhou` 分段与取消](../runbooks/macos-inputmethodkit-development.md#rev-03-与-rev-04-实机复验)。保留两次学习，`shi` 可能重排。
+1. macOS REV-03 / REV-04 跨重启只读采集器通过隔离验证。先[评审独立新起点](../remediation/macos-restart-identity.md#新起点评审)，核定交接凭据、现场检查和回滚条件。实机暂停。
+2. 重新准入并核实来源与等价起点后，在 TextEdit [实测 `lanlvzhou` 分段与取消](../runbooks/macos-inputmethodkit-development.md#rev-03-与-rev-04-实机复验)。保留旧批次两次学习，不跨批累计。
 3. 再验其余选词、隐私切换及普通与争锁时的上屏延迟。各组及回滚另授权。晋级前对同一候选补常规质量与适用的 macOS 恢复专项，每轮独立授权。
 4. 过期选择被拒、有效提交不重复、隐私切换不学习且无持续卡顿时，记录收益与误伤，转 REV-09 的 Manager 导入、预览与错误提示。仅凭压力样本不启动排序器重写。
 

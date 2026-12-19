@@ -244,7 +244,7 @@ InputMethodKit 候选条属于输入法进程的独立浮层。只截取宿主�
 
 ### REV-03 与 REV-04 实机复验
 
-**跨重启复核。** 若历史设备号与现状不一致，保留原始凭据和现场，在打开学习库或恢复输入前停止。不得替换设备号、重算旧摘要或只凭程序签名、inode 一致继续。[跨重启判据](../remediation/macos-restart-identity.md)目前只在合成样本上验证，不接管新数据根凭据、回滚或生产事务。
+**跨重启复核。** 若历史设备号与现状不一致，保留原始凭据和现场，在打开学习库或恢复输入前停止。不得替换设备号、重算旧摘要或只凭程序签名、inode 一致继续。[只读采集器](../remediation/macos-restart-identity.md#第二批只读采集)仅通过隔离验证，无实机入口。它需要独立固定的 V2 交接摘要，不能接管旧数据根凭据、回滚或生产事务。
 
 先核对[现场停止线](../status/current.md#停止线)。[启动入口](../../platforms/macos-imk/Sources/main.m)与[输入会话](../../platforms/macos-imk/Sources/RadishLexRuntime.m)均从当前用户域解析 `Application Support/RadishLex`。仅更换 bundle 路径或构建目录仍会触及同一数据根。
 
