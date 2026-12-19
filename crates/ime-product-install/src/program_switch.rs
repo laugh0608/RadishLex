@@ -555,11 +555,19 @@ pub fn restore_program_source_with_faults(
         return Err(error(ProgramSwitchErrorCode::InvalidOperationState));
     }
     if let Some(installed) = receipt.artifact(installed_slot(program_store.component())) {
-        let already_returned = program_store
-            .inspect_optional(program_store.staged_bundle_path())?
-            .as_ref()
-            == Some(installed.filesystem_identity());
-        if !already_returned {
+        // Once the original is back, the target is no longer the source of
+        // ReturnTargetToStage. The restore below will re-sync both directories.
+        let target = program_store.inspect_optional(program_store.target_path())?;
+        let restored = receipt
+            .artifact(source_slot(program_store.component()))
+            .is_some_and(|source| target.as_ref() == Some(source.filesystem_identity()));
+        if restored {
+            verify_identity_at_path(
+                program_store,
+                program_store.staged_bundle_path(),
+                installed.filesystem_identity(),
+            )?;
+        } else {
             ensure_moved(
                 program_store,
                 program_store.target_path(),
@@ -579,7 +587,8 @@ pub fn restore_program_source_with_faults(
             program_store.staged_bundle_path(),
             staged.filesystem_identity(),
         )?;
-        verify_absent(program_store, program_store.target_path())?;
+        // The check below allows only an absent target or the exact restored
+        // source when this component never committed its staged replacement.
     }
 
     if let Some(source) = receipt.artifact(source_slot(program_store.component())) {
@@ -717,50 +726,44 @@ fn ensure_moved(
     let target_identity = store.inspect_optional(target)?;
     match (source_identity.as_ref(), target_identity.as_ref()) {
         (Some(actual), None) if actual == expected => {
-            rename_durable(
-                source,
-                target,
-                action,
-                directories.target,
-                directories.source,
-                faults,
-            )?;
-            verify_identity_at_path(store, target, expected)
+            check_fault(faults, action, ProgramSwitchBoundary::BeforeRename)?;
+            store.revalidate()?;
+            verify_identity_at_path(store, source, expected)?;
+            verify_absent(store, target)?;
+            fs::rename(source, target).map_err(|_| error(ProgramSwitchErrorCode::Io))?;
+            check_fault(faults, action, ProgramSwitchBoundary::AfterRename)?;
         }
-        (None, Some(actual)) if actual == expected => Ok(()),
-        _ => Err(error(ProgramSwitchErrorCode::ArtifactIdentityChanged)),
+        (None, Some(actual)) if actual == expected => {}
+        _ => return Err(error(ProgramSwitchErrorCode::ArtifactIdentityChanged)),
     }
+    // A visible move does not tell us which directory syncs survived an
+    // interruption. Replay both in order before allowing receipt advancement.
+    let verify_moved = || {
+        store.revalidate()?;
+        verify_absent(store, source)?;
+        verify_identity_at_path(store, target, expected)
+    };
+    verify_moved()?;
+    sync_directory(directories.target)?;
+    check_fault(
+        faults,
+        action,
+        ProgramSwitchBoundary::AfterTargetDirectorySync,
+    )?;
+    verify_moved()?;
+    sync_directory(directories.source)?;
+    check_fault(
+        faults,
+        action,
+        ProgramSwitchBoundary::AfterSourceDirectorySync,
+    )?;
+    verify_moved()
 }
 
 #[derive(Clone, Copy)]
 struct RenameDirectories<'a> {
     target: &'a Path,
     source: &'a Path,
-}
-
-fn rename_durable(
-    source: &Path,
-    target: &Path,
-    action: ProgramSwitchAction,
-    target_directory: &Path,
-    source_directory: &Path,
-    faults: &mut dyn ProgramSwitchFaultInjector,
-) -> Result<(), ProgramSwitchError> {
-    check_fault(faults, action, ProgramSwitchBoundary::BeforeRename)?;
-    fs::rename(source, target).map_err(|_| error(ProgramSwitchErrorCode::Io))?;
-    check_fault(faults, action, ProgramSwitchBoundary::AfterRename)?;
-    sync_directory(target_directory)?;
-    check_fault(
-        faults,
-        action,
-        ProgramSwitchBoundary::AfterTargetDirectorySync,
-    )?;
-    sync_directory(source_directory)?;
-    check_fault(
-        faults,
-        action,
-        ProgramSwitchBoundary::AfterSourceDirectorySync,
-    )
 }
 
 fn check_fault(

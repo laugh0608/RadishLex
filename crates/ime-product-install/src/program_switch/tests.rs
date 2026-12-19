@@ -419,6 +419,27 @@ fn upgrade_recovers_a_partial_program_switch_back_to_exact_source_inodes() {
         &fixture.receipt,
     )
     .expect("restore Manager");
+    // The new IMK was staged but never installed. Its old inode can already
+    // be back in place when the rollback is retried.
+    let mut fault = FailOnce {
+        point: ProgramSwitchFaultPoint::new(
+            ProgramSwitchAction::RestoreSource,
+            ProgramSwitchBoundary::AfterRename,
+        ),
+        fired: false,
+    };
+    assert_eq!(
+        restore_program_source_with_faults(
+            &fixture.receipt_store,
+            fixture.guard.as_ref().expect("guard"),
+            &fixture.input_method,
+            &fixture.receipt,
+            &mut fault,
+        )
+        .unwrap_err()
+        .code(),
+        ProgramSwitchErrorCode::FaultInjected
+    );
     restore_program_source(
         &fixture.receipt_store,
         fixture.guard.as_ref().expect("guard"),
@@ -740,4 +761,156 @@ fn product(version: &str, build: u64, marker: u8) -> ProductArtifactIdentity {
         ),
     )
     .expect("product identity")
+}
+
+#[test]
+fn moved_program_replays_both_directory_syncs_before_advancing() {
+    use ProgramSwitchAction::*;
+    use ProgramSwitchBoundary::*;
+
+    for action in [
+        PreserveSource,
+        CommitTarget,
+        ReturnTargetToStage,
+        RestoreSource,
+    ] {
+        let mut f = Fixture::upgrade_ready();
+        if action != PreserveSource {
+            f.preserve_both();
+        }
+        if matches!(action, ReturnTargetToStage | RestoreSource) {
+            f.commit_both();
+            f.require_rollback();
+        }
+        let previous = f.receipt.clone();
+        let run = |fixture: &mut Fixture, faults: &mut dyn ProgramSwitchFaultInjector| {
+            let store = &fixture.receipt_store;
+            let guard = fixture.guard.as_ref().unwrap();
+            let manager = &fixture.manager;
+            match action {
+                PreserveSource => preserve_program_source_with_faults(
+                    store,
+                    guard,
+                    manager,
+                    &mut fixture.receipt,
+                    faults,
+                ),
+                CommitTarget => commit_program_target_with_faults(
+                    store,
+                    guard,
+                    manager,
+                    &mut fixture.receipt,
+                    faults,
+                ),
+                ReturnTargetToStage | RestoreSource => restore_program_source_with_faults(
+                    store,
+                    guard,
+                    manager,
+                    &fixture.receipt,
+                    faults,
+                ),
+            }
+        };
+        // Interrupt the rename, then interrupt each successive replay. Even
+        // after the second sync the next attempt must establish durability.
+        for boundary in [
+            AfterRename,
+            AfterTargetDirectorySync,
+            AfterSourceDirectorySync,
+        ] {
+            let mut fail = FailOnce {
+                point: ProgramSwitchFaultPoint::new(action, boundary),
+                fired: false,
+            };
+            assert_eq!(
+                run(&mut f, &mut fail).unwrap_err().code(),
+                ProgramSwitchErrorCode::FaultInjected,
+                "{action:?} {boundary:?}"
+            );
+            assert!(fail.fired);
+            drop(f.guard.take());
+            let guard = f.receipt_store.acquire_guard().unwrap();
+            f.receipt = f.receipt_store.load_guarded(&guard).unwrap().unwrap();
+            assert_eq!(f.receipt, previous);
+            f.guard = Some(guard);
+        }
+        let mut replay = Trace::default();
+        run(&mut f, &mut replay).unwrap();
+        let observed: Vec<_> = replay
+            .0
+            .iter()
+            .filter(|point| point.action() == action)
+            .map(|point| point.boundary())
+            .collect();
+        assert_eq!(
+            observed,
+            [AfterTargetDirectorySync, AfterSourceDirectorySync],
+            "{action:?}"
+        );
+        f.receipt_store
+            .verify_current(f.guard.as_ref().unwrap(), &f.receipt)
+            .unwrap();
+    }
+}
+
+#[derive(Default)]
+struct Trace(Vec<ProgramSwitchFaultPoint>);
+
+impl ProgramSwitchFaultInjector for Trace {
+    fn should_fail(&mut self, point: ProgramSwitchFaultPoint) -> bool {
+        self.0.push(point);
+        false
+    }
+}
+
+#[test]
+fn switch_rejects_occupation_before_rename_and_between_syncs() {
+    use ProgramSwitchBoundary::*;
+
+    struct Occupy<'a> {
+        boundary: ProgramSwitchBoundary,
+        path: &'a Path,
+    }
+    impl ProgramSwitchFaultInjector for Occupy<'_> {
+        fn should_fail(&mut self, point: ProgramSwitchFaultPoint) -> bool {
+            if point.boundary() == self.boundary {
+                create_directory(self.path, 0o755);
+            }
+            false
+        }
+    }
+
+    for boundary in [
+        BeforeRename,
+        AfterTargetDirectorySync,
+        AfterSourceDirectorySync,
+    ] {
+        let mut f = Fixture::upgrade_ready();
+        let previous = f.receipt.clone();
+        let source = f.manager.target_path();
+        let backup = f.manager.source_backup_bundle_path();
+        let original = filesystem_identity(source);
+        let (path, retained) = if boundary == BeforeRename {
+            (backup, source)
+        } else {
+            (source, backup)
+        };
+        let guard = f.guard.as_ref().unwrap();
+        assert_eq!(
+            preserve_program_source_with_faults(
+                &f.receipt_store,
+                guard,
+                &f.manager,
+                &mut f.receipt,
+                &mut Occupy { boundary, path },
+            )
+            .unwrap_err()
+            .code(),
+            ProgramSwitchErrorCode::ArtifactIdentityChanged
+        );
+        assert_ne!(filesystem_identity(path), original);
+        assert_eq!(filesystem_identity(retained), original);
+        assert_eq!(f.receipt, previous);
+        f.receipt_store.verify_current(guard, &previous).unwrap();
+    }
 }
