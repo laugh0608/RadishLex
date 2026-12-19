@@ -110,7 +110,15 @@ impl CancellationArchiveStore {
             file.sync_all().map_err(|_| Error::Io)?;
             checkpoint(WritePoint::FileSynced, &current, &temporary, port)?;
             checkpoint(WritePoint::BeforeRename, &current, &temporary, port)?;
-            fs::rename(&path, self.active(ARCHIVE)).map_err(|_| Error::Io)?;
+            let target = self.active(ARCHIVE);
+            if current.is_none() {
+                let state = self.journal.state_directory_identity();
+                self.journal
+                    .move_cancellation_file(&path, &state, &target, &state, &written)?;
+            } else {
+                // A progress update has already passed can_replace and readback.
+                fs::rename(&path, &target).map_err(|_| Error::Io)?;
+            }
             temporary = None;
             current = Some((next.clone(), written));
             checkpoint(WritePoint::Renamed, &current, &temporary, port)?;
@@ -210,14 +218,11 @@ impl CancellationArchiveStore {
             Point::BeforeCompatibilityPublish,
         )?;
         let location = self.unique(&path, &target)?;
-        self.sync_file(
-            &location,
-            record
-                .compatibility
-                .as_ref()
-                .ok_or(Error::EvidenceChanged)?,
-            hasher,
-        )?;
+        let identity = record
+            .compatibility
+            .as_ref()
+            .ok_or(Error::EvidenceChanged)?;
+        self.sync_file(&location, identity, hasher)?;
         self.checkpoint(
             guard,
             record,
@@ -226,10 +231,13 @@ impl CancellationArchiveStore {
             Point::BeforeCompatibilityPublish,
         )?;
         if location == path {
-            if path_exists(&target)? {
-                return Err(Error::EvidenceChanged);
-            }
-            fs::rename(&path, &target).map_err(|_| Error::Io)?;
+            self.journal.move_cancellation_file(
+                &path,
+                &record.directories[1],
+                &target,
+                &record.outer.state_directory,
+                identity,
+            )?;
         }
         self.checkpoint(guard, record, port, hasher, Point::CompatibilityPublished)?;
         sync_directory(target.parent().ok_or(Error::EvidenceChanged)?)?;

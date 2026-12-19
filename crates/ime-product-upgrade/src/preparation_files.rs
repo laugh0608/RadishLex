@@ -71,6 +71,45 @@ impl VerifiedDataRoot {
 }
 
 impl PreparationJournalStore {
+    /// An empty destination is part of the cancellation proof. Check the pinned
+    /// source and use the kernel's no-replace operation, including for files
+    /// crossing the two state directories. Callers verify full hashes around
+    /// the move and keep their own directory sync and recovery checkpoints.
+    pub(super) fn move_cancellation_file(
+        &self,
+        source: &Path,
+        from: &PreparationDirectoryIdentity,
+        target: &Path,
+        to: &PreparationDirectoryIdentity,
+        expected: &PreparationFileIdentity,
+    ) -> Result<()> {
+        let verify = |path: &Path| {
+            let metadata = self.private_metadata(path)?;
+            if metadata.dev() != expected.device_id
+                || metadata.ino() != expected.inode
+                || metadata.len() != expected.byte_len
+            {
+                return Err(Error::EvidenceChanged);
+            }
+            Ok(())
+        };
+        verify(source)?;
+        radishlex_ime_exclusive_rename::rename_exclusive(
+            source,
+            (from.device_id, from.inode),
+            target,
+            (to.device_id, to.inode),
+        )
+        .map_err(|error| match error.kind() {
+            ErrorKind::AlreadyExists | ErrorKind::InvalidInput => Error::EvidenceChanged,
+            _ => Error::Io,
+        })?;
+        if path_exists(source)? {
+            return Err(Error::EvidenceChanged);
+        }
+        verify(target)
+    }
+
     /// One bounded observation: the returned digest describes exactly the
     /// returned bytes. Nothing survives a callback, write or later invocation.
     /// Check both the open descriptor and the private pathname before/after;

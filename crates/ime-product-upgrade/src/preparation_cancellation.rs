@@ -193,7 +193,14 @@ impl PreparationCancellationStore {
                 Some((STAGED_REQUEST, &written)),
             )?;
         }
-        fs::rename(&path, self.journal.path(REQUEST)).map_err(|_| Error::Io)?;
+        let state = self.journal.state_directory_identity();
+        self.journal.move_cancellation_file(
+            &path,
+            &state,
+            &self.journal.path(REQUEST),
+            &state,
+            &written,
+        )?;
         self.checkpoint(
             guard,
             &request,

@@ -12,6 +12,98 @@ const MARKER: &str = "preparation-cancellation.json";
 const INDEX: &str = "latest-release.json";
 const ACTIVE_OUTER: &str = ".radishlex-install-v1/receipt.json";
 
+#[test]
+fn occupied_destinations_leave_both_the_source_and_the_competing_file_intact() {
+    use radishlex_ime_product_upgrade::{
+        CancellationArchiveCheckpoint as Archive, CancellationArchiveSlot as Slot,
+        CancellationSourcePhase,
+    };
+    use ExecutionCheckpoint as At;
+    use PreparationCancellationCheckpoint::BeforeRename;
+    let state = Path::new(STATE);
+    let history = Path::new(HISTORY);
+    let op = history.join(NEW);
+    for (point, source, target) in [
+        (
+            At::Request(BeforeRename),
+            state.join("preparation-cancellation.json.tmp"),
+            state.join(MARKER),
+        ),
+        (
+            At::Source(CancellationSourceCheckpoint::Write(
+                CancellationSourcePhase::Finishing,
+                BeforeRename,
+            )),
+            state.join("cancellation-source.json.tmp"),
+            state.join("cancellation-source.json"),
+        ),
+        (
+            At::Archive(Archive::Record(BeforeRename)),
+            state.join("cancellation-archive.json.tmp"),
+            state.join("cancellation-archive.json"),
+        ),
+        (
+            At::Archive(Archive::FileSynced(Slot::NewOuter)),
+            ACTIVE_OUTER.into(),
+            op.join("cancelled-outer.json"),
+        ),
+        (
+            At::Archive(Archive::BeforeCompatibilityPublish),
+            op.join("compatibility-outer.json"),
+            ACTIVE_OUTER.into(),
+        ),
+        (
+            At::Release(Point::ProofFileSynced),
+            op.join("cancellation-release.json.tmp"),
+            op.join("cancellation-release.json"),
+        ),
+        (
+            At::Release(Point::ArchiveFileSynced),
+            state.join("cancellation-archive.json"),
+            op.join("cancellation-archive.json"),
+        ),
+        (
+            At::Release(Point::IndexFileSynced),
+            history.join("latest-release.json.tmp"),
+            history.join(INDEX),
+        ),
+        (
+            At::Release(Point::MarkerFileSynced),
+            state.join(MARKER),
+            op.join(MARKER),
+        ),
+    ] {
+        let f = Fixture::reserved_bytes(true);
+        let source = f.path.join(source);
+        let target = f.path.join(target);
+        let (src, dst) = (source.clone(), target.clone());
+        let (send, receive) = std::sync::mpsc::channel();
+        let mut observer = Observer {
+            mutation: Some((
+                point,
+                Box::new(move || {
+                    put(&dst, b"competing owner");
+                    send.send((tree(&src), tree(&dst))).unwrap();
+                }),
+            )),
+            ..Observer::default()
+        };
+        if point == At::Release(Point::MarkerFileSynced) {
+            let proof = preserve(&f, &mut Observer::default()).unwrap();
+            assert!(finish(&f, &proof, &mut observer).is_err());
+        } else {
+            assert!(preserve(&f, &mut observer).is_err());
+        }
+        assert_eq!(observer.seen.last(), Some(&point));
+        assert_eq!(
+            (tree(&source), tree(&target)),
+            receive.try_recv().unwrap(),
+            "{point:?}"
+        );
+        assert_eq!(query(&f).phase(), InstallerViewPhase::Blocked);
+    }
+}
+
 fn preserve(f: &Fixture, observer: &mut Observer) -> Result<CancellationReleaseReceipt> {
     let (grant, _control) = f.grant();
     preserve_with_observer(grant, &f.install(), observer)

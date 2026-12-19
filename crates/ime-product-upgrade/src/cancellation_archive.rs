@@ -232,10 +232,23 @@ impl CancellationArchiveStore {
             self.sync_file(&location, identity, hasher)?;
             self.checkpoint(guard, &record, port, hasher, Point::FileSynced(slot))?;
             if location == source {
-                if path_exists(&target)? {
-                    return Err(Error::EvidenceChanged);
-                }
-                fs::rename(&source, &target).map_err(|_| Error::Io)?;
+                let state = &record.request.preparation().binding().state_directory;
+                let operation = &record.directories[1];
+                let (from, to) = match slot {
+                    ArchiveSlot::Previous(_) => (
+                        state,
+                        &record
+                            .previous_directories
+                            .as_ref()
+                            .ok_or(Error::EvidenceChanged)?[2],
+                    ),
+                    ArchiveSlot::NewOuter => (&record.outer.state_directory, operation),
+                    ArchiveSlot::Preparation
+                    | ArchiveSlot::SourceProgress
+                    | ArchiveSlot::Snapshot => (state, operation),
+                };
+                self.journal
+                    .move_cancellation_file(&source, from, &target, to, identity)?;
             }
             self.checkpoint(guard, &record, port, hasher, Point::Moved(slot))?;
             sync_directory(target.parent().ok_or(Error::EvidenceChanged)?)?;

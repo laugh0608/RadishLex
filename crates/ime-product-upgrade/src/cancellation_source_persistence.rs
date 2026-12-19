@@ -127,7 +127,15 @@ impl PreparationCancellationStore {
             for point in [Point::FileSynced, Point::BeforeRename] {
                 self.source_write_checkpoint(guard, &write, port, hasher, point)?;
             }
-            fs::rename(&path, self.journal.path(SOURCE_PROGRESS)).map_err(|_| Error::Io)?;
+            let target = self.journal.path(SOURCE_PROGRESS);
+            if write.current.is_none() {
+                let state = self.journal.state_directory_identity();
+                self.journal
+                    .move_cancellation_file(&path, &state, &target, &state, &written)?;
+            } else {
+                // Only an exact, rechecked predecessor may be advanced.
+                fs::rename(&path, &target).map_err(|_| Error::Io)?;
+            }
             write.current = Some((next.clone(), written));
             write.slot = None;
             self.source_write_checkpoint(guard, &write, port, hasher, Point::Renamed)?;

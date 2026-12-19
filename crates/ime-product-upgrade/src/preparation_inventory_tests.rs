@@ -40,6 +40,57 @@ impl PreparationHasher for SyntheticHash {
 }
 
 #[test]
+fn cancellation_file_move_refuses_collision_parent_drift_and_replaced_source() {
+    let fixture = Fixture::new();
+    let (store, _guard) = fixture.open();
+    let source = store.path(RECEIPT_FILE_NAME);
+    let directory = fixture.0.join("operation");
+    DirBuilder::new().mode(0o700).create(&directory).unwrap();
+    let target = directory.join(RECEIPT_FILE_NAME);
+    let from = store.state_directory_identity();
+    let to = store.history_directory(&directory).unwrap();
+    let original = store.evidence(&source, &SyntheticHash).unwrap();
+    let move_file = || store.move_cancellation_file(&source, &from, &target, &to, &original);
+    let put = |path: &Path, bytes: &[u8]| {
+        OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(path)
+            .unwrap()
+            .write_all(bytes)
+            .unwrap();
+    };
+
+    // Supply an occupied destination directly to the kernel operation.
+    put(&target, b"other transaction");
+    let occupied = store.evidence(&target, &SyntheticHash).unwrap();
+    assert_eq!(move_file(), Err(Error::EvidenceChanged));
+    assert_eq!(store.evidence(&target, &SyntheticHash).unwrap(), occupied);
+    assert_eq!(store.evidence(&source, &SyntheticHash).unwrap(), original);
+
+    let saved = fixture.0.join("saved");
+    fs::rename(&directory, &saved).unwrap();
+    DirBuilder::new().mode(0o700).create(&directory).unwrap();
+    assert_eq!(move_file(), Err(Error::EvidenceChanged));
+    assert!(!target.exists());
+    assert_eq!(store.evidence(&source, &SyntheticHash).unwrap(), original);
+    fs::rename(&directory, fixture.0.join("other")).unwrap();
+    fs::rename(&saved, &directory).unwrap();
+    fs::rename(&target, fixture.0.join("occupied")).unwrap();
+
+    fs::rename(&source, &saved).unwrap();
+    put(&source, &fs::read(&saved).unwrap());
+    assert_eq!(move_file(), Err(Error::EvidenceChanged));
+    assert!(!target.exists());
+    fs::rename(&source, fixture.0.join("replacement")).unwrap();
+    fs::rename(&saved, &source).unwrap();
+    move_file().unwrap();
+    assert!(!source.exists());
+    assert_eq!(store.evidence(&target, &SyntheticHash).unwrap(), original);
+}
+
+#[test]
 fn verified_history_read_binds_bytes_and_digest_in_one_bounded_observation() {
     let fixture = Fixture::new();
     let (store, _guard) = fixture.open();

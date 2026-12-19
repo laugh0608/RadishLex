@@ -1,5 +1,6 @@
-//! Exact released predecessors use real SQLite/files and explicit synthetic
-//! qualification only. These tests never execute an old binary or native host.
+//! Exact released predecessors use explicit synthetic qualification only.
+//! The Reserved-only test uses opaque bytes. Later stages exercise SQLite.
+//! These tests never execute an old binary or native host.
 use super::*;
 use radishlex_ime_product_upgrade::*;
 use radishlex_ime_userdb::SelectionEventDraft;
@@ -191,6 +192,51 @@ fn cancel(fixture: &Fixture, operation: &str) -> CancellationReleaseReceipt {
         .finish_cancellation_release(&guard, operation, &mut Synthetic, &MacOsPreparationHasher)
         .unwrap()
         .1
+}
+
+#[test]
+fn reserved_cancellation_moves_legacy_files_once_and_advances_the_bound_index() {
+    let f = Fixture::without_database();
+    put(&f.path.join("userdb.sqlite3"), b"synthetic source");
+    f.legacy_metadata(UpgradeState::Completed);
+    let active = f.path.join(STATE);
+    let history = f.path.join(".radishlex-upgrade-history-v1");
+    let data = history.join(DATA).join("data");
+    let index = history.join("latest-release.json");
+    let old_slots = tree(&active);
+    let stop = || Observer {
+        fail: Some(ExecutionPoint::OuterPersisted),
+        ..Observer::default()
+    };
+    assert_eq!(f.run(&mut stop()), Err(Error::NativeObservation));
+    let first = cancel(&f, NEW);
+    assert_eq!(
+        first.predecessor_kind(),
+        CancellationPredecessorKind::NoIndex
+    );
+    assert_eq!(&tree(&data)[1..], &old_slots[1..]);
+    let preserved = tree(&history.join(NEW));
+    let first_index = fs::read(&index).unwrap();
+    let (auth, _control) = f.grant();
+    assert_eq!(
+        execute(auth, &f.install(), &mut stop(), &mut NextId(NEXT)),
+        Err(Error::NativeObservation)
+    );
+    assert_eq!(fs::read(&index).unwrap(), first_index);
+    let second = cancel(&f, NEXT);
+    assert_eq!(
+        second.predecessor_kind(),
+        CancellationPredecessorKind::CancellationV2
+    );
+    assert_eq!(second.data_receipt(), first.data_receipt());
+    assert_ne!(fs::read(&index).unwrap(), first_index);
+    assert_eq!(tree(&history.join(NEW)), preserved);
+    assert_eq!(&tree(&data)[1..], &old_slots[1..]);
+    let observation = inspect_maintenance(&f.path, f.owner(), &MacOsPreparationHasher)
+        .unwrap()
+        .unwrap();
+    assert_eq!(observation.phase(), MaintenancePhase::CancellationReleased);
+    assert_eq!(observation.preparation().binding().operation_id, NEXT);
 }
 
 #[test]

@@ -87,7 +87,9 @@ impl CancellationReleaseStore {
         {
             return Err(Error::EvidenceChanged);
         }
-        fs::rename(&staged, &path).map_err(|_| Error::Io)?;
+        let operation = &proof.archive.directories[1];
+        self.journal
+            .move_cancellation_file(&staged, operation, &path, operation, &written)?;
         self.checkpoint(
             guard,
             proof,
@@ -170,10 +172,16 @@ impl CancellationReleaseStore {
             pass,
         )?;
         if location == source {
-            if path_exists(&target)? || self.journal.evidence(&source, hasher)? != *identity {
+            if self.journal.evidence(&source, hasher)? != *identity {
                 return Err(Error::EvidenceChanged);
             }
-            fs::rename(&source, &target).map_err(|_| Error::Io)?;
+            self.journal.move_cancellation_file(
+                &source,
+                &proof.preparation().binding().state_directory,
+                &target,
+                &proof.archive.directories[1],
+                identity,
+            )?;
         }
         self.checkpoint(
             guard,
@@ -297,7 +305,14 @@ impl CancellationReleaseStore {
         {
             return Err(Error::EvidenceChanged);
         }
-        fs::rename(&staged, &path).map_err(|_| Error::Io)?;
+        if proof.previous_index.is_none() {
+            let history = &proof.archive.directories[0];
+            self.journal
+                .move_cancellation_file(&staged, history, &path, history, &written)?;
+        } else {
+            // The exact bound lifecycle head must be replaced atomically.
+            fs::rename(&staged, &path).map_err(|_| Error::Io)?;
+        }
         if self.journal.evidence(&path, hasher)? != written {
             return Err(Error::EvidenceChanged);
         }
