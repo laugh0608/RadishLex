@@ -9,7 +9,7 @@
 - 显式区分 `first_install`、`upgrade`、`repair` 和 `remove_programs`；
 - 保存 source/target 产品逻辑身份与只追加的 source/staging/backup/installed evidence；
 - 约束从 `prepared` 到终态的单步状态转换；
-- 在 `.radishlex-install-v1` 原子持久化 receipt，并以 Unix socket guard 拒绝并发 operation；
+- 在 `.radishlex-install-v1` 原子持久化 receipt，保留 Unix socket，macOS 增加[状态目录锁](../ime-exclusive-rename/README.md#事务互斥)。启动只读持共享锁，程序身份回调后复核同一份回执。
 - 在两个目标各自的文件系统内固定私有 staging/backup，按 Manager、InputMethod 顺序 rename/fsync，并按精确 inode 恢复中断现场；
 - 通过四类 operation 共用的终态 port 分别复验并持久化 `final_verified`、`completed`，第二段中断后重新取证续跑；
 - 只读 startup gate 同时检查事务终态与当前运行 bundle 身份。

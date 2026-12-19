@@ -94,7 +94,7 @@ phase=<code> action=<code> error=<code> state=<code>
 
 Bridge ABI v1 的结构大小、字段、symbol 与 contract version 保持；phase 整数 7–12 为上述六项的顺序扩展。新 Rust/C/Objective-C 映射一致，旧 reader 对未知 phase/action 失败关闭。action `10` 只接受完整接续投影与 preparing_source/upgrade/实际 outer 进度/静止提示组合；`11–13` 只接受下文列出的无 v1 进度组合。其他维护动作、旧 receipt 进度或提示的矛盾组合仍拒绝。稳定摘要仍仅含既有四个 code 字段。
 
-普通 v1 Executor 在取得 outer guard 后再次检查维护状态，拒绝查询后已过期的旧 intent；upgrade bootstrap 前也检查，避免先创建新的数据事务。专用 `10–13` 不得经普通 v1 Executor 执行。新准备/续跑、取消保存和交接后的升级接续各自进入专用任务；维护查询不调用写入口。独立资格提供者及最终取消释放动作未开放。
+普通 v1 Executor 在取得 outer guard 后复核维护状态与当前回执。旧升级入口在同一次调用中连续持有 outer → inner 两层 guard，复核根和前驱后才允许写入。缺失数据回执仅在 `prepared` 阶段允许初始化。只持外层的通用入口拒绝升级。见[互斥设计](remediation/macos-restart-identity.md#生产身份与互斥设计)。专用 `10–13` 不得经普通 v1 Executor 执行。新准备/续跑、取消保存和交接后的升级接续各自进入专用任务；维护查询不调用写入口。独立资格提供者及最终取消释放动作未开放。
 
 ## 新准备 Executor 任务入口
 

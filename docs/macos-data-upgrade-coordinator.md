@@ -362,9 +362,9 @@ Manager 与 InputMethod 在产品启动前必须检查是否存在非终态升�
 
 升级协调器的互斥范围是同一用户、同一固定产品数据根。单进程 mutex 不足以跨安装器、Manager 和 InputMethod 进程证明所有权；实现必须使用带身份校验的跨进程 guard，并覆盖异常退出后的恢复。
 
-当前 guard 使用 root-owned、sticky `01777` 的短临时根，固定命名为 `rlx-upgrade-<uid>-<data-root-device>-<data-root-inode>.sock`，socket 必须属于目标用户且保持 `0600`。名称只绑定固定数据根身份，不包含 home、真实路径或用户数据 hash；使用短路径也避免 macOS `sockaddr_un` 长度受深层 Application Support 路径影响。
+macOS 在外层 guard 内先独占打开数据状态目录，再绑定原 socket，所有准备、取消和终态释放路径复用同一顺序。只读观察在已有目录上持非阻塞共享锁，socket 丢失也不能越过仍在持有的写锁。创建状态目录后先核对原数据根再刷新链接数。锁与 v1 文件身份的边界见[生产设计](remediation/macos-restart-identity.md#同一启动内的锁顺序)。
 
-新调用先验证既有对象确为同用户私有 socket：连接成功视为活动 operation；仅在精确 socket 返回 `ConnectionRefused` 时按异常退出残留删除并重新绑定。symlink、普通文件、owner/mode/type 漂移或其他连接错误一律失败关闭且不删除现场。guard 释放时也只删除与取得时 device/inode 身份完全一致的 socket，不扫描或清理其他临时内容。
+原 socket 位于 root 所有的 sticky `01777` 短临时根，命名为 `rlx-upgrade-<uid>-<data-root-device>-<data-root-inode>.sock`。短路径避免 macOS `sockaddr_un` 长度限制，名称不含 home、用户路径或数据摘要。只有目标用户的 0600 单链接 socket 返回 `ConnectionRefused`，且探测前后与删除前身份一致时才可回收。连接成功视为活动事务。其他连接错误、链接、类型、属主或权限异常均阻断并保留。释放只移除本次取得的同一 socket。
 
 macOS preflight host 不接受调用方路径或进程名。它从产品 manifest 固定 Manager/InputMethod bundle ID，通过 `NSRunningApplication` 判断双端是否仍运行，并以系统固定 `/usr/sbin/lsof` 检查已存在的 `userdb.sqlite3` family、`manager-settings.json` 与其原子写临时文件是否仍有打开句柄；输出只包含 format、result、available bytes、quiescent 和稳定 blocker，不回显路径、进程详情或 `lsof` 内容。unsafe root/file、容量不可得或检测工具异常都失败关闭。
 

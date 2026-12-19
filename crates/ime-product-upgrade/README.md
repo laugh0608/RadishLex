@@ -4,7 +4,7 @@
 
 ## 组件定位
 
-`ime-product-upgrade` 是产品数据升级协调核心。receipt/state 类型不依赖平台 API，当前文件系统编排、身份检查与 Unix socket guard 只在 Unix 构建中提供。它保存严格的 receipt、文件身份、SQLite 一致快照、settings 保留副本、隔离 migration candidate、启动门禁和双端 validation evidence。SQLite schema 与 migration SQL 仍由 `ime-userdb` 独占，macOS 固定路径、容量和进程检查由平台宿主提供。
+`ime-product-upgrade` 是产品数据升级协调核心。receipt/state 类型不依赖平台 API，当前文件系统编排、身份检查与 Unix socket guard 只在 Unix 构建中提供。macOS 的数据事务、准备、取消和释放共用[状态目录锁](../ime-exclusive-rename/README.md#事务互斥)与原 socket。根目录链接数改变时仍严格核对原设备号、inode、属主和权限。它保存严格的 receipt、文件身份、SQLite 一致快照、settings 保留副本、隔离 migration candidate、启动门禁和双端 validation evidence。SQLite schema 与 migration SQL 仍由 `ime-userdb` 独占，macOS 固定路径、容量和进程检查由平台宿主提供。
 
 ```text
 macOS product host

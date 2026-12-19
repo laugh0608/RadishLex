@@ -204,7 +204,7 @@ SQLite 用户数据层：
 
 ### ime-exclusive-rename
 
-[独占改名](../crates/ime-exclusive-rename/README.md)封装父目录描述符与系统原语。程序切换、准备记录和前驱目录发布共用这一能力，调用方负责检查身份、同步目录及推进事务。
+[本地文件操作](../crates/ime-exclusive-rename/README.md)封装状态目录锁、旧版 socket 身份检查及基于父目录描述符的独占改名。程序切换、准备记录和前驱目录发布共用这一能力，调用方负责检查身份、同步目录及推进事务。
 
 ### ime-product-upgrade
 

@@ -36,7 +36,7 @@ Library/Application Support/RadishLex/.radishlex-install-v1/
 
 data root 与状态目录必须是 canonical、非 symlink、目标 uid 所有的 `0700` 目录；receipt 必须是单 link、目标 uid 所有的 `0600` 普通文件。当前格式只接受上述两个文件名。未知对象、symlink、hardlink、权限/owner/identity 漂移和中断临时 receipt 均失败关闭并保留现场。
 
-写路径只接受已经由平台安全创建的 data root。`InstallReceiptStore::open` 可以创建固定状态子目录，但不能创建任意父目录、chmod 既有对象或清理未知现场。跨进程 guard 使用绑定 data-root device/inode/uid 的固定 Unix socket；同一 root 同时只能有一个外层事务。
+写路径只接受已经由平台安全创建的 data root。`InstallReceiptStore::open` 可以创建固定状态子目录，但不能创建任意父目录、chmod 既有对象或清理未知现场。跨进程 guard 保留绑定 data-root device/inode/uid 的固定 Unix socket，macOS 先持有安装状态目录非阻塞独占锁。启动观察持共享锁，程序身份回调后再次核对目录、socket、回执字节与文件身份。当前 v1 设备号漂移仍拒绝。见[生产身份与互斥设计](remediation/macos-restart-identity.md#生产身份与互斥设计)。
 
 ## Operation kind
 

@@ -143,7 +143,7 @@ M4-P03 以未公证社区 ad-hoc DMG 内的独立用户域 Installer app 承担�
 
 ### ime-product-install
 
-程序切换与升级准备共用 [ime-exclusive-rename](../crates/ime-exclusive-rename/README.md)。两个事务核心分别持有程序证据与数据证据。InstallerExecutor 在首次准备记录发布后才把旧安装回执和需要新建的数据清单放到正式历史槽。[中断判定](remediation/macos-wal-source-preparation-design.md#本机连续升级的准备与恢复)不改变 v1 回执格式。
+程序切换与升级准备共用 [ime-exclusive-rename](../crates/ime-exclusive-rename/README.md)。macOS 以状态目录和原 socket 双重互斥，v1 严格校验设备号。[新版生产身份](remediation/macos-restart-identity.md#新版生产记录与迁移设计)尚未启用。两个事务核心分别持有程序证据与数据证据。InstallerExecutor 在首次准备记录发布后才把旧安装回执和需要新建的数据清单放到正式历史槽。[中断判定](remediation/macos-wal-source-preparation-design.md#本机连续升级的准备与恢复)不改变 v1 回执格式。
 
 `ime-product-install` 是独立于数据协调器的程序事务核心。它显式区分首次安装、升级、修复和默认程序移除，以 source/target ProductManifest、bundle tree 与 canonical code identity evidence 的 SHA-256 表达逻辑产品身份；receipt 不保存绝对路径、签名输出或用户数据。source、staged、backup 和 installed evidence 只能按 operation 阶段追加，首个程序目标提交后失败必须进入程序回滚。
 

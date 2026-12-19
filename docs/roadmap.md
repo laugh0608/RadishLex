@@ -170,7 +170,7 @@ M3 开发期间，真实用户同步在退出标准全部满足前保持关闭�
 
 ### macOS 本机连续升级
 
-2026-12-19 起，本机开发复用独立 Installer 和既有双层事务。先修复[升级准入](macos-installer-app-boundary.md#新准备-executor-任务入口)和[程序切换恢复](macos-installation-transaction.md)，再单独评审[生产回执跨重启身份与互斥](remediation/macos-restart-identity.md#兼容与后续)，补齐源程序正常运行资格、取消释放、回滚及 WAL 内部故障验证，按[源库准备专题](remediation/macos-wal-source-preparation-design.md)分别复核会话隔离（Q2）、策略来源（F0）和故障现场保留（W0）。完善 Installer 交互、签名来源核验和历史装配留存。使用本地安装包，在线检查、下载和公开分发后置。[当前顺位与停止线](status/current.md#接下来的事项)
+2026-12-19 起，本机开发复用独立 Installer 和既有双层事务。先修复[升级准入](macos-installer-app-boundary.md#新准备-executor-任务入口)和[程序切换恢复](macos-installation-transaction.md)，按[跨重启身份与互斥设计](remediation/macos-restart-identity.md#生产身份与互斥设计)保留 v1 严格身份并加固双锁，另批确认新版基线和迁移，补齐源程序正常运行资格、取消释放、回滚及 WAL 内部故障验证，按[源库准备专题](remediation/macos-wal-source-preparation-design.md)分别复核会话隔离（Q2）、策略来源（F0）和故障现场保留（W0）。完善 Installer 交互、签名来源核验和历史装配留存。使用本地安装包，在线检查、下载和公开分发后置。[当前顺位与停止线](status/current.md#接下来的事项)
 
 首个受管版本从可证明的空基线首装。安装器创建数据根和事务记录后，按本次安装回执核对对象归属，再建立独立合成词库。开发签名的 build 41 仅作保留，旧库和旧凭据不导入。受管版本实机输入前需单独确认社区签名的运行来源核验与回滚范围。
 
