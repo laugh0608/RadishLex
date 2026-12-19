@@ -100,6 +100,8 @@ Installer 自身只从当前 executable 反推 `Contents/Resources/InstallPayloa
 
 ## E. 升级、故障恢复与回滚
 
+**常规升级验收不要选择“保存取消请求与材料”。**一旦记录请求，本次升级不能继续，本版安装器也无法完成取消。若已保存或看到“取消请求已归档，结果待核实”，保留全部材料并停止，不启动旧版本。单独的取消验收须先解决[旧程序资格与最终释放](../remediation/macos-preparation-cancellation-compatibility.md#本机连续升级的取消边界)。
+
 升级必须使用真实上一发布产物作为 source，不得用同代码改版本冒充跨发布证据：
 
 1. 冻结 source/target product、InstallPayload、双 designated requirement 和基线数据身份。

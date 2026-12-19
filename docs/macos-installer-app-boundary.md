@@ -86,11 +86,11 @@ phase=<code> action=<code> error=<code> state=<code>
 | `cancellation_finishing_source` | 已记录源库收尾，尚未完成 |
 | `cancellation_preserving` | 源库收尾已有记录，封存或索引发布尚未完成 |
 | `cancellation_awaiting_qualification` | 完整证明和索引就绪，活动请求 marker 仍阻断最后释放 |
-| `cancellation_completed` | 完整历史、祖先、当前旧 outer 和 marker 最终位置已核验 |
+| `cancellation_completed` | ABI v1 阶段 `12`。最后请求已归档，结果待核实。完整历史、祖先、索引、当前旧 outer 及空活动槽均已核验 |
 
-维护阶段的基础投影只提供 `refresh`，无 secondary action/manual prompt；operation 为 upgrade，receipt state 为 none，进度为 0，界面隐藏旧 receipt 进度。新准备、准备续跑与取消保存经专用只读准入后，按下文 `11–13` 合同提供动作和静止提示。完整 handoff 或终态封存经 Executor 与生产 Bridge 核验后，`preparing_source` 可提供专用 `continue_prepared_upgrade`、实际 outer state/progress 和手动静止提示；这表示等待当次确认，不表示升级完成。`cancellation_completed` 只描述持久化取消结果，不重新认证旧程序资格，也不授权启动、重试或移除；活动请求存在时绝不显示该阶段。
+维护阶段的基础投影只提供 `refresh`，无 secondary action/manual prompt；operation 为 upgrade，receipt state 为 none，进度为 0，界面隐藏旧 receipt 进度。新准备、准备续跑与取消保存经专用只读准入后，按下文 `11–13` 合同提供动作和静止提示。完整 handoff 或终态封存经 Executor 与生产 Bridge 核验后，`preparing_source` 可提供专用 `continue_prepared_upgrade`、实际 outer state/progress 和手动静止提示；这表示等待当次确认，不表示升级完成。`cancellation_completed` 只说明请求的位置。改名后仍有两侧目录同步和四次资格检查，期间中断也可留下相同的布局。此时只可刷新，提示保留文件、暂勿启动旧版本。活动请求存在时绝不显示该阶段。见[取消边界](remediation/macos-preparation-cancellation-compatibility.md#本机连续升级的取消边界)。
 
-读取使用现有严格 decoder 和共享物理关系检查，不创建目录、不取得或清理 guard、不写回/补同步记录、不打开 SQLite。活动/未知 guard 阻断；已确认拒绝连接且身份稳定的 stale guard 原样保留。读取前后核对 guard、私有文件和索引身份，并复读结果；缺失索引但有历史、孤立记录、未知/临时对象、证明损坏或身份漂移均失败关闭。历史取消完成后的正常学习不受旧运行库摘要约束；中间状态仍核对其绑定的物理材料。只读观察不能代替执行时的双 guard、逻辑等价、静止或独立资格。
+读取使用现有严格 decoder 和共享物理关系检查，不创建目录、不取得或清理 guard、不写回/补同步记录、不打开 SQLite。活动/未知 guard 阻断；已确认拒绝连接且身份稳定的 stale guard 原样保留。读取前后核对 guard、私有文件和索引身份，并复读结果；缺失索引但有历史、孤立记录、未知/临时对象、证明损坏或身份漂移均失败关闭。历史查询不以旧运行库摘要限制正常学习。最新取消对应的活动旧 outer 必须是原件或已绑定兼容副本，同字节替换仍拒绝。复制回活动槽的历史 data 回执也不能当作普通前驱。只读观察不能代替执行时的双 guard、逻辑等价、静止或独立资格。
 
 Bridge ABI v1 的结构大小、字段、symbol 与 contract version 保持；phase 整数 7–12 为上述六项的顺序扩展。新 Rust/C/Objective-C 映射一致，旧 reader 对未知 phase/action 失败关闭。action `10` 只接受完整接续投影与 preparing_source/upgrade/实际 outer 进度/静止提示组合；`11–13` 只接受下文列出的无 v1 进度组合。其他维护动作、旧 receipt 进度或提示的矛盾组合仍拒绝。稳定摘要仍仅含既有四个 code 字段。
 
@@ -116,7 +116,7 @@ action `11/12` 要求历史 Product 与旧安装回执的[完整产品身份](ma
 
 准备查询复用 handoff 的物理关系核验，覆盖 receipt、保护快照和 marker 的已绑定移动位置；不调用 SQLite 等价检查。marker 已位于历史时，核心返回 `PreparationHandedOff` 及活动 v1 receipt，复验准备证明、保护快照、旧 inventory/lifecycle 全链和当前 receipt 的不可变字段及原始 artifact 子集。后续 v1 新快照、候选、备份使用原 v1 reader；`switch_prepared` 的三种 rename 场景沿实际槽位检查。查询前后核对活动 receipt、准备 proof、索引与 guard 身份；Executor 另核验 sealed 旧 outer、当前 outer 产品/前驱、outer/data 状态组合，并前后复验 outer 文件身份。没有证明时不能把活动新事务当成旧终态或首次路径。
 
-`rebind_prepared_upgrade` 由已经持有 outer guard 的调用方使用，取得并返回 inner guard，绑定精确 preparation 与已存在的 v1 链。它不创建 receipt、不补同步、不打开 SQLite，也不赋予 mutation 权限；未知或部分终态释放材料交由后续专用流程，不能被重绑认领。首个 v1 mutation 前仍须 fresh 任务授权、程序/静止观察及 handoff 持久化重验。完整交接或终态封存关系可提供 `preparing_source + continue_prepared_upgrade`；部分交接/取消状态继续只刷新，普通 intent 仍阻断。ABI v1 POD/symbol/version 不变。
+`rebind_prepared_upgrade` 由已经持有 outer guard 的调用方使用，取得并返回 inner guard，绑定精确 preparation 与已存在的 v1 链。它不创建 receipt、不补同步、不打开 SQLite，也不赋予 mutation 权限；未知或部分终态释放材料交由后续专用流程，不能被重绑认领。首个 v1 mutation 前仍须 fresh 任务授权、程序/静止观察及 handoff 持久化重验。完整交接或终态封存关系可提供 `preparing_source + continue_prepared_upgrade`；部分交接或取消状态须按下文专用准入判断可用动作，普通 intent 仍阻断。ABI v1 POD/symbol/version 不变。
 
 ### 专用接续准入与待开放动作合同
 
@@ -161,7 +161,7 @@ Driver/Bridge/AppKit 已按以下合同接入 action `10`；新准备/取消保�
 
 持久请求不恢复任务授权。撤销、到期、进程退出后须重新确认；续跑只采用核心能够验证的已绑定位置，未知或未绑定临时文件原样阻断。已进入 handoff、记录变化、错误 root/产品、活动 guard 或证据漂移都不能转入取消。preservation 任务不会调用旧程序资格、不会移动最后 marker；最终入口没有默认资格提供者，资格返回后再次核验 outer、程序、静止与授权。
 
-Bridge 的 action `13` 只连接 preservation，不连接最终释放。生产旧程序资格尚缺，保存成功仍显示等待资格且保持启动阻断；最终取消按钮关闭。回归使用合成用户根、显式合成资格和进程退出，不启动真实 GUI、复制冻结程序或试开真实用户库。
+Bridge 的 action `13` 只连接 preservation。生产旧程序资格尚缺，保存成功仍显示等待资格且保持启动阻断。最终取消按钮关闭。回归使用合成用户根、显式合成资格和进程退出，不启动真实 GUI、复制冻结程序或试开真实用户库。
 
 ## 用户授权
 
@@ -175,14 +175,14 @@ Bridge 的 action `13` 只连接 preservation，不连接最终释放。生产�
 | 继续源库准备 | `ResumeSourcePreparation` / `resume_source_preparation` / `12` | 精确绑定当前准备及旧 outer 原件；只续跑同一准备，完成交接后由另外确认的 action `10` 继续升级 |
 | 保存取消请求与材料 | `PreservePreparationCancellation` / `preserve_preparation_cancellation` / `13` | 仅可取消的准备或已有取消请求/收尾/封存；调用现有取消 preservation 任务，成功仅进入等待独立资格，最后 marker 保留 |
 
-三项动作沿用 ABI v1 POD、symbol 和 contract version；既有 `0–10` 不变，未知动作失败关闭。不增加最终取消释放动作，不提供默认合格提供者，不调用最终释放入口。取消保存的确认文字必须说明：取消请求记录后本次准备不能转回升级，必要时继续安全的源库收尾，数据和材料保留，但独立旧程序资格未完成时仍不能启动旧版本。不能用“已取消”描述保存成功。
+三项动作沿用 ABI v1 POD、symbol 和 contract version；既有 `0–10` 不变，未知动作失败关闭。不增加最终取消释放动作，不提供默认合格提供者，不调用最终释放入口。首次保存前、继续保存和等待页都要说明，记录请求后无法继续本次升级，本版安装器无法完成取消，旧版本兼容性尚未确认，暂不能启动。确认框说明数据和材料保留、必要的源库收尾及重新核验程序和占用。操作为“确认保存”和“返回”，后者关闭确认框。保存成功只能显示等待资格。
 
 展示合同：
 
 - 开始和续跑均为 `preparing_source + upgrade + state none + progress 0 + error none`，并提供手动中立输入源/关闭 Manager 提示；开始动作只作为 primary，secondary 为 none。
 - 续跑作为 primary；只有严格证明尚无交接意图且可取消时，secondary 才能为 `13`。已记录交接意图后不得请求取消；可验证的部分交接只由准备续跑处理。
 - 取消保存可以在可取消的准备阶段作为独立 primary 或续跑的 secondary；已有 `cancellation_requested`、`cancellation_finishing_source`、`cancellation_preserving` 只可提供 primary `13`，并保留上述无 v1 进度和手动提示的合同。
-- `cancellation_awaiting_qualification` 与 `cancellation_completed` 继续只刷新；最终取消按钮关闭。完整交接和终态封存仍使用 action `10` 既有投影，不能混入 `11–13`。
+- `cancellation_awaiting_qualification` 与 `cancellation_completed` 均只提供刷新，分别显示“取消仍被阻断”和“取消请求已归档，结果待核实”。完整交接和终态封存仍使用 action `10` 既有投影，不能混入 `11–13`。
 - 缺失、未知、未绑定材料或矛盾投影失败关闭；取消封存中的 outer 暂缺只能由核心已有的精确封存位置证明解释，不能退回首次安装或扫描认领。
 
 每次 perform 从 authoritative 用户根和 sealed payload 重新读取、重验提供的动作，取得四项当次确认和最多 5 分钟的可撤销内存任务。control 持有到本次同步调用结束；退出、释放、撤销或到期后不得复用。只读 snapshot 不创建目录/guard、不打开 SQLite、不补同步；执行仍由既有 Executor 在连续 outer → inner 双锁中完成，UI 不传路径、身份或 operation ID。

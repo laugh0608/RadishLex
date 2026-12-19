@@ -59,7 +59,7 @@ first install、repair 和 remove 在 `programs_committed` 后共用核心终态
 
 `finish_preparation_cancellation` 要求针对该完整 proof 另取 `authorize_cancellation_release` 授权，并显式传入可信独立资格提供者；没有默认实现。核心要求资格时才允许最后释放，提供者返回后重新核验 outer、程序、静止和任务有效性。生产入口固定使用真实安装适配器与专用 native 预检，不暴露可替换的合成观察器；预检现保留经验证的实际可用容量供源库预算使用。
 
-重开任务重新授权，执行器不从持久请求续权。各阶段中断按核心证明继续同一 operation，active outer 暂缺也只能沿已有封存证明恢复；未绑定临时文件、handoff 或材料漂移保持拒绝。新准备、续跑和取消保存已接 Bridge/UI action `11–13`；真实资格未完成时最终 marker 与最终取消按钮继续阻断。细节见 [Installer 边界](../../../docs/macos-installer-app-boundary.md#取消-executor-任务入口)。
+重开任务重新授权，执行器不从持久请求续权。各阶段中断按核心证明继续同一 operation，active outer 暂缺也只能沿已有封存证明恢复；未绑定临时文件、handoff 或材料漂移保持拒绝。新准备、续跑和取消保存已接 Bridge/UI action `11–13`；动作 `13` 不移动最后请求。本版无法通过该动作完成取消，记录请求后本次升级也不能继续。只读查询核对活动旧 outer 原件或兼容副本及最新索引。请求改名后仍可能在目录同步和资格复核期间中断，历史阶段 `12` 只说明请求已归档。细节见 [Installer 边界](../../../docs/macos-installer-app-boundary.md#取消-executor-任务入口)。
 
 ## 失败关闭
 
@@ -71,7 +71,7 @@ first install、repair 和 remove 在 `programs_committed` 后共用核心终态
 
 macOS 的 `SourceSchemaAuthority` 桥接复用 `MacOsCancellationQuiescenceAuthority` 当前 grant 的截止时间和共享撤销状态，完整 proof/source 不匹配、control 被撤销或释放即失效，不生成新授权或续期。该桥只支撑协调层观察库，未接生产 issuer；副本生命周期与 reader 绑定见[协调层说明](../InstallCoordinatorAdapter/README.md#源-schema-观察与证据-reader)。
 
-准备/取消的只读维护查询已接入 driver/bridge/UI；基础维护投影只提供刷新，经专用准入后可提供 action `10–13`；等待资格与已完成取消仍只刷新，普通 v1 执行器在 outer guard 内复核维护记录以拒绝旧 intent。查询不创建目录、取得 guard 或打开 SQLite，损坏/缺失证据继续阻断；完整规则见 [Installer 边界](../../../docs/macos-installer-app-boundary.md#准备与取消的只读维护投影)。取消任务执行入口已接入本 crate，保存 action `13` 已接，独立旧程序资格提供者仍缺失。现有 source validation host 不能证明无新 data receipt 的正常打开/再学习/重启资格；必须通过专用副本验证取得对应证据，缺少时仍阻断最后 marker。产品入口完整接线按[取消设计](../../../docs/remediation/macos-preparation-cancellation-compatibility.md)推进。
+准备/取消的只读维护查询已接入 driver/bridge/UI；基础维护投影只提供刷新，经专用准入后可提供 action `10–13`；等待资格与请求已归档仍只刷新，普通 v1 执行器在 outer guard 内复核维护记录以拒绝旧 intent。查询不创建目录、取得 guard 或打开 SQLite，损坏/缺失证据继续阻断；完整规则见 [Installer 边界](../../../docs/macos-installer-app-boundary.md#准备与取消的只读维护投影)。取消任务执行入口已接入本 crate，保存 action `13` 已接，独立旧程序资格提供者仍缺失。现有 source validation host 不能证明无新 data receipt 的正常打开/再学习/重启资格；必须通过专用副本验证取得对应证据，缺少时仍阻断最后 marker。产品入口完整接线按[取消设计](../../../docs/remediation/macos-preparation-cancellation-compatibility.md)推进。
 
 - active guard、中断/损坏 receipt、未知对象、root/程序身份漂移由核心或平台 port 保留稳定错误并拒绝执行；
 - stale begin/confirm/resume intent、operation/source/target 不匹配和缺失 upgrade context 均拒绝；

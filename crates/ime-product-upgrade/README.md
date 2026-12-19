@@ -112,7 +112,7 @@ preflighted -> quiesced -> snapshot_ready -> candidate_migrated
 
 中断重载只接续持久意图绑定的唯一对象；新回执已活动或 marker 已封存时均交叉核验旧 inventory、准备后 DB、保护快照、当前 settings/Rime、目录和回执。未封存身份的新 operation 目录/文件、两槽冲突、未知记录/版本/临时对象、缺失及身份漂移保持原样并阻断。只有已存在且匹配前驱 inventory 的共享历史根可在新 operation 创建前重新核验；首次路径留下但未绑定的历史根不能认领。marker 移出后的同 operation 重放补做同步并回读，不改写历史证明，也不重复维护 SQLite。
 
-`handoff_intent` 是可选新字段，无字段编码保持；旧严格准备 reader 拒绝含该字段的记录。交接后的 v1 仍非终态，startup gate 继续拒绝启动；原 v1 链创建自己的 migration snapshot，保留独立保护快照。macOS 新准备 outer/Executor、初始接续准入及同锁程序/data/终态执行已接线，完成交接后可由 Bridge action `10` 重读并授权；新准备/取消 dispatch 与独立程序资格仍待闭合，本能力仍仅取得仓库合成验证。
+`handoff_intent` 是可选新字段，无字段编码保持；旧严格准备 reader 拒绝含该字段的记录。交接后的 v1 仍非终态，startup gate 继续拒绝启动；原 v1 链创建自己的 migration snapshot，保留独立保护快照。macOS 新准备 outer/Executor、初始接续准入及同锁程序/data/终态执行已接线，完成交接后可由 Bridge action `10` 重读并授权；准备与取消保存分别使用动作 `11/12` 和 `13`。旧程序独立资格仍缺，当前证据限于仓库合成验证。
 
 `reaffirm_current` 在已持有 guard 和严格 v1 场景校验下补同步当前文件与父目录，不替换回执 inode、不赋予后续执行权。`verify_process_guard` 只核验锁及目录归属，不能绕过各生命周期 reader 的对象白名单。
 
@@ -128,7 +128,7 @@ preflighted -> quiesced -> snapshot_ready -> candidate_migrated
 
 `inspect_terminal_release` 在匹配 guard 下定位精确 operation 的活动/历史 marker，严格核验完整材料及最多一个已绑定的领先移动。`inspect_terminal_release_readonly` 用于零写入投影，活动/未知 guard 阻断；`inspect_maintenance` 将活动封存标记为 `PreparationTerminalRelease`，不把已经移走的 v1 receipt 当作丢失或首次路径。这些观察均不是启动或修改授权。
 
-`load_latest_release` 只读定位并交叉核验已封存证明、目录、私有材料及准备证据；索引单独存在、marker 仍活动或证明不匹配均不能认定已释放。此查询不是 startup 授权，也不以历史运行 DB hash 拒绝后续正常学习、删除和 WAL。无新 data receipt 的取消由 `load_latest_lifecycle` 返回独立类型，旧查询对该类型拒绝；接续 Executor 已在真实双 guard 下先封存数据结果，再核验完整证明并结清 outer，最后释放 marker；新准备/取消产品入口及独立程序资格仍待完成。不新增 v1 失败码或伪造主动取消的错误原因。
+`load_latest_release` 只读定位并交叉核验已封存证明、目录、私有材料及准备证据；索引单独存在、marker 仍活动或证明不匹配均不能认定已释放。此查询不是 startup 授权，也不以历史运行 DB hash 拒绝后续正常学习、删除和 WAL。无新 data receipt 的取消由 `load_latest_lifecycle` 返回独立类型，旧查询对该类型拒绝；接续 Executor 已在真实双 guard 下先封存数据结果，再核验完整证明并结清 outer，最后释放 marker；新准备与取消保存已有专用入口，独立运行资格和最终取消动作仍缺。不新增 v1 失败码或伪造主动取消的错误原因。
 
 共享 reader 沿绑定的 `previous_index` 逐级复验所有祖先，校验旧 canonical 索引的长度/摘要、data 前驱和 source release 连续性及准备证据中的索引/证明身份；重复 operation、缺失和漂移拒绝。查询前后固定当前索引；释放各写入/发布/marker 检查点前后也复验祖先，不能靠最新证明或产品回调豁免旧材料损坏。v1 格式与历史字节保持，具体合同见[数据协调边界](../../docs/macos-data-upgrade-coordinator.md#终态封存外层确认与释放索引)。
 
@@ -138,7 +138,7 @@ preflighted -> quiesced -> snapshot_ready -> candidate_migrated
 
 准备记录新增可选且不可改认的 `previous_release_index_identity`，原字段缺失时编码保持，旧严格准备 reader 拒绝新字段。证明摘要复用 `previous_inventory_sha256`，数据回执摘要仍绑定真正的旧 v1 receipt；前一 outer/data 链分别保留。源 release/product 必须与已释放证明匹配；索引或证明即使同字节换 inode 也拒绝，缺失、冲突、临时文件或提前出现的未绑定新 operation 目录不能进入 SQLite 写路径。
 
-新 family 和保护快照从当前运行数据重新取得，允许上次释放后的合法 WAL 学习/删除。准备和 handoff 各检查点复验已固定的索引、证明及历史材料；已释放槽不再移动，`archived_slots` 保持空，`previous_archived` 只记录既有封存证明通过。新 v1 handoff、后续终态释放和下一次准备继续使用同一套历史校验；多个保留的旧 operation 不被认领或改写。新准备/handoff 产品入口及初始接续准入已接，后续执行、终态释放产品入口与旧程序取消资格仍待完成；取消 Executor 不补齐这些入口，合成产品 port 不构成产品授权。
+新 family 和保护快照从当前运行数据重新取得，允许上次释放后的合法 WAL 学习/删除。准备和 handoff 各检查点复验已固定的索引、证明及历史材料；已释放槽不再移动，`archived_slots` 保持空，`previous_archived` 只记录既有封存证明通过。新 v1 handoff、后续终态释放和下一次准备继续使用同一套历史校验；多个保留的旧 operation 不被认领或改写。产品已接入准备、交接后接续及终态释放，取消保存仍需单独授权。合成产品 port 不提供旧程序运行资格。
 
 ### 准备取消意图与源库收尾
 
@@ -154,7 +154,7 @@ preflighted -> quiesced -> snapshot_ready -> candidate_migrated
 
 ### 准备与取消的只读检查
 
-`inspect_maintenance` 返回经过严格记录、文件身份/摘要和历史祖先核验的 `MaintenanceInspection`，区分准备、取消请求、源库收尾、封存、等待资格及已释放取消。证明或索引已发布仍不能代替最后请求 marker 的释放；已释放历史允许后续正常学习/WAL。查询前后复验 guard 和材料，活动 guard、身份漂移、缺失或孤立对象失败关闭；稳定 stale guard 原样保留，不取得锁、不创建目录、不补同步、不打开 SQLite。它不授予 mutation 或 startup 权限，产品层还须交叉核验实际 outer 与程序绑定。
+`inspect_maintenance` 核验记录、文件身份、摘要和历史祖先，区分准备、取消请求、源库收尾、封存、等待资格与请求已归档。`CancellationReleased` 表示请求位于历史槽。该布局在改名后发生中断时也可能出现。查询前后复验 guard 和材料，活动 guard、身份漂移、缺失或孤立对象失败关闭。稳定 stale guard 原样保留，不创建目录、不补同步、不打开 SQLite。只读结果不授予写入或启动权限，产品层还须核验实际 outer 与程序绑定。
 
 ### 启动门禁
 
@@ -233,13 +233,13 @@ cargo clippy -p radishlex-ime-product-upgrade --all-targets -- -D warnings
 
 数据核心处理受证明约束的字节和文件关系，不解析外层 v1 状态或接管程序 staging/backup；`ime-product-install` 校验旧终态与无 artifact 的新 `prepared` 合同，组合层持有 outer guard 并绑定 root/产品/授权。每次动作重新核验物理身份；源库等价在接续入口复验；未知或未绑定临时对象失败关闭。固定外层历史槽、文件顺序和产品前置条件见[取消兼容设计](../../docs/remediation/macos-preparation-cancellation-compatibility.md#2026-09-29取消材料封存与-outer-兼容恢复)。
 
-返回 `preserved` 仍保留活动请求与封存进度，旧 reader/startup gate 继续阻断；不发布取消生命周期索引、不解除 marker、不表示完整取消或旧程序资格。独立取消释放协调器承接完整证明、v2 取消分支及接续；本封存入口不承担这些步骤。macOS Executor 已组合真实程序观察、专用静止/容量预检、可撤销任务授权与连续双 guard；Bridge/action 和独立旧程序资格仍缺失。测试只证明仓库与隔离合成范围，详见 [Executor 说明](../../platforms/macos-product/InstallerExecutor/README.md#准备取消任务)。
+返回 `preserved` 仍保留活动请求与封存进度，旧 reader/startup gate 继续阻断；不发布取消生命周期索引、不解除 marker、不表示完整取消或旧程序资格。独立取消释放协调器承接完整证明、v2 取消分支及接续；本封存入口不承担这些步骤。macOS Executor 已组合真实程序观察、专用静止/容量预检、可撤销任务授权与连续双 guard；Bridge 动作 `13` 只负责保存，独立旧程序资格与最终释放动作未开放。测试只证明仓库与隔离合成范围，详见 [Executor 说明](../../platforms/macos-product/InstallerExecutor/README.md#准备取消任务)。
 
 
 ### 取消完整证明与类型化生命周期
 
 `CancellationReleaseReceipt` 是独立 `radishlex-cancellation-release-v1` 不可变证明，绑定 `preserved` 原件、请求/源库/准备/旧 outer/私有材料、可空真实 data receipt 和精确前驱索引。`prepare_cancellation_release` 将证明保存为历史 `cancellation-release.json`，保留原 archive，再发布唯一 v2 索引；请求 marker 仍活动。`finish_cancellation_release` 只有在 `CancellationReleasePort` 逐检查点证明 `QualifiedSource` 时才最后移出原请求并同步/回读；旧程序资格不成立即阻断。macOS 产品组合层与取消 Executor 已实现该 port 的 guard/程序/授权接线；独立旧程序资格提供者仍缺失，没有默认放行实现，合成测试不证明产品可取消。
 
-`CancellationReleaseStore::verify_cancellation_observation` 在调用方连续持有的 inner guard 下只读核验精确 pending proof、source family 与完整历史；不打开原库 SQLite，不发布记录或移动 marker。outer guard、程序身份、静止及任务授权由产品层另外复验。`PreparationHasher::before_read` 为有界原始记录读取预留预算，参数为零时检查元数据遍历；流式 hash 仍由实现逐块控制，默认 hook 保持既有事务调用行为。该接口不生成取消资格，生产观察合同见[源 schema 观察](../../docs/remediation/macos-source-schema-observation-contract.md)。
+`CancellationReleaseStore::verify_cancellation_observation` 只接受请求仍活动、封存记录已归档且精确索引已发布的等待资格阶段。在调用方连续持有的 inner guard 下只读核验本次证明、源库族与完整历史；不打开原库 SQLite，不发布记录或移动 marker。outer guard、程序身份、静止及任务授权由产品层另外复验。`PreparationHasher::before_read` 为有界原始记录读取预留预算，参数为零时检查元数据遍历；流式 hash 仍由实现逐块控制，默认 hook 保持既有事务调用行为。该接口不生成取消资格，生产观察合同见[源 schema 观察](../../docs/remediation/macos-source-schema-observation-contract.md)。
 
-`load_latest_lifecycle` 返回 `LifecycleReleaseReceipt::Terminal` 或 `Cancellation`，核验完整祖先链。无索引而有历史、未知类型/版本、活动 marker、错误前驱、循环和实物身份漂移拒绝；原 `load_latest_release` 只返回真实数据终态。取消后新准备分别绑定 lifecycle 证明、旧 outer 和实际 data（可空），复用已封存材料，不改写 v1 历史，也不把取消 ID 写成新 v1 data 前驱。详细文件顺序、资格边界与矩阵见[取消兼容设计](../../docs/remediation/macos-preparation-cancellation-compatibility.md)。
+`load_latest_lifecycle` 返回 `LifecycleReleaseReceipt::Terminal` 或 `Cancellation`，核验完整祖先链。无索引而有历史、未知类型/版本、活动 marker、错误前驱、循环和实物身份漂移拒绝；原 `load_latest_release` 只返回真实数据终态。取消后新准备分别绑定 lifecycle 证明、旧 outer 和实际 data（可空），复用已封存材料，不改写 v1 历史，也不把取消 ID 写成新 v1 data 前驱。活动数据槽为空且最新索引指向取消时复核当前旧 outer 原件或已绑定兼容副本。已归档的旧 data 回执即使逐字复制回活动槽，也不能再次用作活动前驱。见[取消兼容设计](../../docs/remediation/macos-preparation-cancellation-compatibility.md#本机连续升级的取消边界)。

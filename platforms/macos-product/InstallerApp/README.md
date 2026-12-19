@@ -13,7 +13,9 @@
 
 未知字段、未知 contract 版本和未知 action 失败关闭，只允许刷新。UI 不读取 receipt、不解析 `HOME`、不接受路径参数、不调用 TIS 修改 API，也不把用户勾选当作平台静止证明。
 
-准备未交接及取消状态只提供刷新，隐藏旧 receipt 进度并清除旧状态与手动静止提示。完整 handoff 或终态封存关系可显示“继续升级或恢复”（action `10`）、实际 outer 进度及手动静止提示；点击重新确认保留数据、切换其他输入源及关闭 Manager，Rust 再读取并授权同一事务。原生 reader 拒绝矛盾的 phase/action/state/prompt 组合，未知值继续失败关闭。等待旧程序资格仍不显示为完成，新准备和主动取消按钮未开放；完整证明与最后 marker 的校验由 Rust 执行。
+完整 handoff 或终态封存关系可显示“继续升级或恢复”（动作 `10`）和实际 outer 进度。新准备、准备续跑和保存取消请求与材料（动作 `11–13`）经专用准入后显示，隐藏旧回执进度。每次执行都要重新确认保留数据、切换其他输入源及关闭 Manager，Rust 再读取并授权同一事务。原生 reader 拒绝矛盾的 phase/action/state/prompt 组合。
+
+第一次保存和继续保存前都提示，记录取消请求后无法继续本次升级，本版安装器也无法完成取消。确认框提供“确认保存”和“返回”。等待资格与请求已归档时只可刷新。历史阶段 `12` 显示“取消请求已归档，结果待核实”，提醒暂勿启动旧版本。见[安装器边界](../../../docs/macos-installer-app-boundary.md#准备与取消的只读维护投影)。
 
 正常退出只终止 Installer UI 进程，不代表取消或完成事务，也不清理 receipt、guard、staging、backup 或历史 operation。重新打开后由 Rust bridge 重新读取持久化状态并形成 fresh snapshot。
 

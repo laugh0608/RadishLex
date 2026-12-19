@@ -114,7 +114,7 @@ upgrade 产品终态在 `final_verified` 与 `completed` 前分别复验外层/d
 
 执行器不接受 UI 路径、`HOME`、release、bundle identity 或 available bytes 自报值。随机 operation ID 来自系统熵；active guard、stale intent、缺失 upgrade context、preflight/receipt/identity 失败均关闭。
 
-新准备 Executor 已连接旧 outer 封存、reservation、源库准备与新 v1 handoff。接续任务保留 outer → inner 双锁，连接程序切换、数据协调、成功或失败恢复，以及终态封存与最后 marker 释放；进展态重新绑定精确记录并取得当次授权。Driver/Bridge/AppKit 已接完整交接或封存的 `ContinuePreparedUpgrade` / `10`，新准备、续跑与取消保存已接 action `11–13`，普通 intent 仍阻断；等待资格与已完成取消仅刷新。独立旧程序资格与真实升级验收仍未完成，最终取消仍需显式资格，详见 [Executor 说明](InstallerExecutor/README.md#接续准入任务)。
+新准备 Executor 已连接旧 outer 封存、reservation、源库准备与新 v1 handoff。接续任务保留 outer → inner 双锁，连接程序切换、数据协调、成功或失败恢复，以及终态封存与最后 marker 释放；进展态重新绑定精确记录并取得当次授权。Driver/Bridge/AppKit 已接完整交接或封存的 `ContinuePreparedUpgrade` / `10`，新准备、续跑与取消保存已接 action `11–13`，普通 intent 仍阻断；等待资格和请求已归档时仅可刷新。改名后仍可能中断，历史位置不能证明取消已完成。独立旧程序资格与真实升级验收仍未完成，最终取消仍需显式资格，详见 [Executor 说明](InstallerExecutor/README.md#接续准入任务)。
 
 ## InstallerBridge
 

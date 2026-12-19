@@ -59,7 +59,7 @@ M4-P02 要证明程序升级不会把用户数据置于只有新版本能打开�
 
 ### 新升级的源库维护原语
 
-已批准的 [WAL 准备与接续方案](remediation/macos-wal-source-preparation-design.md)已实现以下仓库原语，并由专用 Executor 任务连接准备与 handoff；初始接续准入、同锁执行/进展态恢复及接续 Bridge action `10` 已接线，新准备/取消 dispatch 和独立旧程序资格仍未完成，不改变冻结活动事务：
+[WAL 准备与接续方案](remediation/macos-wal-source-preparation-design.md)通过专用 Executor 连接准备、交接、初始接续准入、同锁执行与进展态恢复。Bridge 动作 `10` 接续升级，`11–13` 分别用于新准备、续跑和取消保存。独立旧程序资格与最终取消动作仍缺，冻结事务保持原状。
 
 - `UserDb::verify_maintenance_snapshot` 在只读事务中比较源库与独立 standalone 保护快照。比较受支持的表和索引定义、数据库属性、所有表的 rowid 与逐列 storage class/值，保留重复记录和 sequence 语义；未知表、视图、trigger、未支持的隐藏列或 WITHOUT ROWID 表失败关闭。不向协调层输出行内容。
 - `UserDb::prepare_source_for_upgrade` 在调用方已持久化意图、证明静止并验证文件 family 后，使用不含 CREATE 且带 NOFOLLOW 的连接，完整 truncate WAL、转为 DELETE、显式检查关闭、复验内容等价及零 sidecar；不调用普通 `UserDb::open` 或 migration。错误只返回固定分类，物理文件可能已变化，错误不表示回滚。
@@ -122,13 +122,13 @@ v2 索引使用 `radishlex-latest-release-v2`，显式包含 `operation_id`、`l
 
 源库收尾已接入独立 `CancellationSourceReceipt`，在固定 `cancellation-source.json` / `.tmp` 中绑定不可改认的请求文件身份与工作准备副本；只允许 `finishing`、受限 journal 恢复身份追加及 `source_ready`，不改原准备记录、请求或保护快照。维护意图前不打开 SQLite，保持请求 family 原身份/字节；维护意图后在 `CancellationSourcePort` 的 fresh outer/产品/静止与容量证明下完成原准备，核验 standalone、源 schema、全量内容/删除语义和显式关闭，再同步主文件与数据根。已准备/已归档路径重新校验等价，旧私有材料只核验，不搬动。
 
-请求入口仍拒绝现存 journal；只有取消收尾意图已持久化，专用恢复才可在同一主 inode、无 WAL/SHM 和下述单 journal 资格成立后记录恢复身份并重放。物理 `load_source_guarded` 不代表 fresh 授权或逻辑复验；这些由 `finish_source` 完成。未知临时进度、身份/内容漂移、busy 或授权/容量不足均保留阻断。`source_ready` 不等于 `cancel_ready`。后续 `CancellationArchiveStore` 已实现取消材料封存与 outer 兼容恢复，固定原件、目录和逐槽位置证明；组合层持有真实 outer guard 并调用安装核心严格校验旧/新 v1 合同。返回 `preserved` 仍保留活动取消请求与封存进度；独立 `CancellationReleaseStore` 已接入完整不可变证明、v2 取消索引和受资格约束的最后 marker 协调，取消 Executor 已组合真实产品观察与双锁任务，旧程序资格及 Bridge/action 仍缺；只读 UI 按完整证明和 marker 位置区分状态，不开放执行按钮。固定槽位、顺序与验证口径见[取消兼容设计](remediation/macos-preparation-cancellation-compatibility.md)。
+请求入口仍拒绝现存 journal。取消收尾意图持久化后，专用恢复才可在同一主 inode、无 WAL/SHM 和下述单 journal 资格成立后记录恢复身份并重放。`finish_source` 须重新授权并复验逻辑等价，单独的 `load_source_guarded` 只核对物理关系。未知临时进度、身份或内容漂移、busy、撤权和容量不足均阻断。`source_ready` 后由 `CancellationArchiveStore` 封存材料并恢复兼容 outer，绑定原件、目录和逐槽位置。组合层持有 outer guard，调用安装核心严格校验旧/新 v1 合同。`preserved` 仍保留活动请求与封存进度。
 
-`CancellationReleaseStore::prepare_cancellation_release` 消费完整封存证据，独占发布历史 `cancellation-release.json`，封存原 archive，再发布唯一索引；活动原请求继续阻断。独立 `finish_cancellation_release` 必须在每个检查点取得 `QualifiedSource` port 证明，才最后原 inode 移走请求、同步两目录并回读。组合层 `CancellationReleaseAuthority` 持有真实 outer guard，核验严格旧/新 v1 原件及活动旧终态，并绑定 source 完整双程序身份、schema 和本次完整证明的资格返回值；资格回调后复验产品/静止，两类回调前后核对外层。Executor 已提供绑定完整 proof/source、可撤销且最长 5 分钟的内存任务授权与专用 native 静止观察，helper 前后复核授权及 target manifest，核对实际 root。结构化资格返回值不是独立旧程序资格本身；资格提供者及 Bridge/action 尚未接线，不能放行真实产品取消。源库等价在每次恢复入口重新验证，各 I/O 回调前后复验全部实物。
+Bridge 动作 `13` 只调用[取消保存任务](macos-installer-app-boundary.md#取消-executor-任务入口)，接续请求、源库收尾和封存。`CancellationReleaseStore::prepare_cancellation_release` 发布不可变证明 `cancellation-release.json`，归档封存记录，再发布唯一 v2 索引。首次发布和归档移位独占目标，只有经核验的进度更新及前驱索引推进可替换原槽。保存期间最后请求始终活动。源观察要求封存记录已归档、本次索引已发布。保存成功只表示等待资格。
 
-取消 Executor 的 preservation 任务完整接续请求、源库收尾、封存与证明发布，成功只表示等待资格；最终释放另需完整 proof 授权和显式独立资格。两个入口在同一调用中连续持有 outer → inner 双锁，阶段切换不释放再取；root guard 复验与下述目录身份合同一致，创建历史目录引起的链接数变化不改变锁归属。程序实物、专用 native 静止及容量、任务撤销/到期均在回调前后重新核验。未绑定临时材料不接纳，执行器不清理证据，详见 [Installer 任务入口](macos-installer-app-boundary.md#取消-executor-任务入口)。
+`finish_cancellation_release` 另需针对完整证明和 source 的授权。`CancellationReleaseAuthority` 绑定旧/新 v1 原件、活动旧终态、源程序双组件、schema 与本次资格返回值。每次调用固定索引身份，前四次 `QualifiedSource` 检查保持请求起始位置，后四次仅接受历史位置。首次移动保留原 inode，随后同步两侧目录并回读。中途退出也可留下同样的归档布局，刷新无法证明收尾成功。生产资格提供者及最终释放的 Bridge 动作均未开放。详见[取消保存与归档](remediation/macos-preparation-cancellation-compatibility.md#本机连续升级的取消边界)。
 
-历史查询不检查旧运行库 hash，但继续验证请求、封存证明、准备/保护快照、旧 outer 原件、兼容关系及真实 data 材料。取消首次封存但没有旧 release proof 的 inventory 由取消证明承载，不能猜造终态；连续取消及取消后新准备分别绑定 lifecycle、outer、data 链。缺失索引且存在历史不能回退首次路径。新记录、索引、归档及最后 marker 的子进程中断测试只证明仓库恢复语义，不代表内部 pager 断电或旧程序资格。
+两个入口各自在同一调用中连续持有 outer → inner 双锁。root guard 按下述目录身份合同复验，创建历史目录引起的链接数变化不改变锁归属。内存授权可撤销，最长 5 分钟。每次恢复重新验证源库等价，回调前后核对实际 root、程序和 target manifest、授权、专用 native 静止与容量、所有绑定实物。资格返回后再查产品与静止。未绑定临时材料不接纳，执行器不清理证据。历史查询不检查旧运行库 hash，仍核对请求、封存证明、准备及保护快照、旧 outer 原件和真实 data 材料。最新取消对应空槽时核对活动旧 outer 原件或绑定副本。将历史 data 回执复制回活动槽，即使没有私有快照也拒绝接续。初次封存的旧清单可由取消证明承载。连续取消和新准备分别绑定 lifecycle、outer、data 链，已有历史却缺少索引时停止。子进程中断测试只覆盖仓库恢复语义，未验证内部 pager 断电或旧程序资格。
 
 #### 维护中断的受限 journal 恢复
 
