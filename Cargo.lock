@@ -685,6 +685,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "radishlex-ime-exclusive-rename"
+version = "0.1.0"
+dependencies = [
+ "libc",
+]
+
+[[package]]
 name = "radishlex-ime-ffi"
 version = "0.1.0"
 dependencies = [
@@ -706,6 +713,7 @@ dependencies = [
 name = "radishlex-ime-product-install"
 version = "0.1.0"
 dependencies = [
+ "radishlex-ime-exclusive-rename",
  "serde",
  "serde_json",
 ]
@@ -714,6 +722,7 @@ dependencies = [
 name = "radishlex-ime-product-upgrade"
 version = "0.1.0"
 dependencies = [
+ "radishlex-ime-exclusive-rename",
  "radishlex-ime-userdb",
  "serde",
  "serde_json",
@@ -826,6 +835,7 @@ name = "radishlex-macos-installer-executor"
 version = "0.1.0"
 dependencies = [
  "getrandom",
+ "radishlex-ime-exclusive-rename",
  "radishlex-ime-product-install",
  "radishlex-ime-product-upgrade",
  "radishlex-ime-userdb",

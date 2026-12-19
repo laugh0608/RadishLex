@@ -730,7 +730,28 @@ fn ensure_moved(
             store.revalidate()?;
             verify_identity_at_path(store, source, expected)?;
             verify_absent(store, target)?;
-            fs::rename(source, target).map_err(|_| error(ProgramSwitchErrorCode::Io))?;
+            let parent = |path: &Path| {
+                let id = if path == store.transaction_directory {
+                    store.transaction_identity
+                } else {
+                    store.target.parent_identity
+                };
+                (id.device_id, id.inode)
+            };
+            radishlex_ime_exclusive_rename::rename_exclusive(
+                source,
+                parent(directories.source),
+                target,
+                parent(directories.target),
+            )
+            .map_err(|e| {
+                error(match e.kind() {
+                    ErrorKind::AlreadyExists | ErrorKind::InvalidInput => {
+                        ProgramSwitchErrorCode::ArtifactIdentityChanged
+                    }
+                    _ => ProgramSwitchErrorCode::Io,
+                })
+            })?;
             check_fault(faults, action, ProgramSwitchBoundary::AfterRename)?;
         }
         (None, Some(actual)) if actual == expected => {}

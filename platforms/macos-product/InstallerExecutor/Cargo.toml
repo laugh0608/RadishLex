@@ -17,6 +17,7 @@ name = "radishlex_macos_installer_executor"
 path = "src/lib.rs"
 
 [dependencies]
+radishlex-ime-exclusive-rename = { path = "../../../crates/ime-exclusive-rename" }
 getrandom = "0.2.17"
 radishlex-ime-product-install = { path = "../../../crates/ime-product-install" }
 radishlex-ime-product-upgrade = { path = "../../../crates/ime-product-upgrade" }

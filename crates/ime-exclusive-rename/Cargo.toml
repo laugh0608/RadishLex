@@ -1,0 +1,11 @@
+[package]
+name = "radishlex-ime-exclusive-rename"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license-file = "../../LICENSE"
+description = "Descriptor-relative no-replace rename for RadishLex product transactions."
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2.186"
