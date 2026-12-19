@@ -4,10 +4,18 @@ import Darwin
 import FlutterMacOS
 
 class MainFlutterWindow: NSWindow {
+  private var hasStartedFlutter = false
   private var runtimeBridge: RadishLexManagerRuntimeBridge?
 
   override func awakeFromNib() {
+    // The main nib loads before AppDelegate can check either startup gate.
     _ = umask(0o077)
+    super.awakeFromNib()
+  }
+
+  func startFlutter() -> Bool {
+    guard !hasStartedFlutter, contentViewController == nil else { return false }
+    hasStartedFlutter = true
     let flutterViewController = FlutterViewController()
     let windowFrame = self.frame
     self.contentViewController = flutterViewController
@@ -17,8 +25,7 @@ class MainFlutterWindow: NSWindow {
     runtimeBridge = RadishLexManagerRuntimeBridge(
       binaryMessenger: flutterViewController.engine.binaryMessenger
     )
-
-    super.awakeFromNib()
+    return true
   }
 }
 

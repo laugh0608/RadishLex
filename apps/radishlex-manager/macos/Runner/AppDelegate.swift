@@ -37,6 +37,14 @@ class AppDelegate: FlutterAppDelegate {
         fflush(stderr)
         exit(EXIT_FAILURE)
       }
+      guard
+        let window = mainFlutterWindow as? MainFlutterWindow,
+        window.startFlutter()
+      else {
+        fputs("RadishLex Manager startup window unavailable\n", stderr)
+        fflush(stderr)
+        exit(EXIT_FAILURE)
+      }
       super.applicationWillFinishLaunching(notification)
       return
     }
