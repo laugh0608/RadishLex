@@ -371,6 +371,8 @@ REQUIRED_FILES = [
     "scripts/macos-imk/test_registration_isolation.py",
     "scripts/macos-imk/fresh_userdb.py",
     "scripts/macos-imk/test_fresh_userdb.py",
+    "scripts/macos-imk/restart_identity.py",
+    "scripts/macos-imk/test_restart_identity.py",
     "scripts/macos-imk/native_manifest.py",
     "scripts/macos-imk/test_native_manifest.py",
     "scripts/macos-imk/verify_origin.py",
