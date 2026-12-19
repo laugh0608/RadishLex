@@ -51,7 +51,7 @@ IMK 合同专项还运行[文件占用检查](../remediation/macos-restart-ident
 
 [凭据保管演练](../remediation/macos-restart-identity.md#保管验证与限制)的 `CustodyTests` 和 `InterruptionTests` 随 IMK 合同专项执行。`ProcessTests` 单独验证短时子进程竞争、确认前后退出和跨进程只读判定。全部使用仓库临时目录，不接入 Keychain 或外部服务。
 
-[交接隔离验证](../remediation/macos-restart-identity.md#交接隔离验证)的 `PlatformBoundaryTests` 和 `PreservationTests` 随 IMK 合同专项执行。覆盖安装副本或 Rime 缺失、数据根整体保留、新旧凭据隔离及主库版本漂移。合成目录用 Darwin 排他改名验证失效链接、第二项目标冲突和前后清单。保管用例另以独立内存值对照本地记录与控制方同时回退的结果。[另一台设备的人工回读](macos-inputmethodkit-development.md#build-41-离线保管准备单)、系统登记与真实 Rime 仍需独立验证。
+[交接隔离验证](../remediation/macos-restart-identity.md#交接隔离验证)的 `PlatformBoundaryTests` 和 `PreservationTests` 随 IMK 合同专项执行。覆盖安装副本或 Rime 缺失、数据根整体保留、新旧凭据隔离及主库版本漂移。合成目录用 Darwin 排他改名验证失效链接、第二项目标冲突和前后清单。保管用例另以独立内存值对照本地记录与控制方同时回退的结果。[另一台设备的人工回读](macos-inputmethodkit-development.md#先用虚构批次演练)独立进行，记录所有者回读范围和执行者判定。系统登记与真实 Rime 另行验证。
 
 两个专项都不安装输入法。真实输入源、运行来源、应用上屏与学习回读按[实机手册](macos-inputmethodkit-development.md#rev-03-与-rev-04-实机复验)单独验收。
 
