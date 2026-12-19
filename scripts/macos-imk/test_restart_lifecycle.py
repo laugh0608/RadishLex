@@ -1,9 +1,11 @@
 """Isolated SQLite lifecycle checks. No product launch, source registration or real home."""
 from __future__ import annotations
 
+import ctypes
 import json
 import os
 import sqlite3
+import stat
 import subprocess
 import sys
 import tempfile
@@ -311,18 +313,89 @@ class PreservationTests(ProgramFixture):
         self.rime = self.root / "Rime"
         (self.rime / "nested").mkdir(mode=0o700, parents=True)
         (self.rime / "nested" / "sample").write_bytes(b"synthetic")
+        self.kept = self.run.rehearsal_root() / "kept"
+        self.kept.mkdir(mode=0o700)
 
-    def test_moving_program_alone_does_not_free_the_data_root(self):
+    def move_fixture(self, role):
+        # Exercise Darwin's no-replace operation only on the two fixed test slots.
+        self.assertEqual(self.run.rehearsal_root(), self.base)
+        self.assertEqual(self.kept.parent, self.base)
+        source, slot = {
+            Role.BUNDLE: (self.installed, b"installed-imk"),
+            Role.ROOT: (self.root, b"data-root"),
+        }[role]
+        self.assertTrue(source.is_relative_to(self.home))
+        rename = ctypes.CDLL(None, use_errno=True).renameatx_np
+        rename.argtypes = (ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p,
+                           ctypes.c_uint)
+        rename.restype = ctypes.c_int
+        flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW_ANY
+        parent = os.open(source.parent, flags)
+        self.addCleanup(os.close, parent)
+        target = os.open(self.kept, flags)
+        self.addCleanup(os.close, target)
+        if rename(parent, os.fsencode(source.name), target, slot, 0x00000004) != 0:  # RENAME_EXCL
+            error = ctypes.get_errno()
+            raise OSError(error, os.strerror(error))
+
+    def snapshot(self, root):
+        # Renaming can change the root's ctime. Descendants must keep their versions.
+        info = root.lstat()
+        self.assertTrue(stat.S_ISDIR(info.st_mode))
+        tree = {".": fresh.version(info)[:-1]}
+        pending = list(root.iterdir())
+        while pending:
+            path = pending.pop()
+            info = path.lstat()
+            digest = None
+            if stat.S_ISDIR(info.st_mode):
+                pending.extend(path.iterdir())
+            else:
+                self.assertTrue(stat.S_ISREG(info.st_mode) and info.st_nlink == 1)
+                if path != root / (fresh.DB + "-shm"):
+                    digest = sha(path.read_bytes())
+            tree[str(path.relative_to(root))] = (fresh.version(info), digest)
+        return tree
+
+    def test_dangling_first_slot_cannot_be_overwritten(self):
+        slot = self.kept / "installed-imk"
+        slot.symlink_to("missing")
+        before = self.snapshot(self.installed), self.snapshot(self.root)
+        with self.assertRaises(FileExistsError):
+            self.move_fixture(Role.BUNDLE)
+        self.assertEqual(os.readlink(slot), "missing")
+        self.assertEqual((self.snapshot(self.installed), self.snapshot(self.root)), before)
+
+    def test_second_slot_collision_leaves_program_preserved_and_data_in_place(self):
         retain(self.db)
-        names = (fresh.DB, fresh.DB + "-wal", fresh.DB + "-shm", "Rime/nested/sample")
-        before = {name: fresh.version((self.root / name).lstat()) for name in names}
-        self.installed.rename(self.base / "kept-program")
+        program, data = self.snapshot(self.installed), self.snapshot(self.root)
+        self.move_fixture(Role.BUNDLE)
+        slot = self.kept / "data-root"
+        slot.mkdir(mode=0o700)
+        existing = fresh.version(slot.lstat())
+        with self.assertRaises(FileExistsError):
+            self.move_fixture(Role.ROOT)
+        self.assertEqual(fresh.version(slot.lstat()), existing)
+        self.assertFalse(os.path.lexists(self.installed))
+        self.assertEqual(self.snapshot(self.kept / "installed-imk"), program)
+        self.assertEqual(self.snapshot(self.root), data)
         with self.assertRaisesRegex(fresh.Rejected, "root_already_present"):
             fresh.baseline(self.support, self.manifest_digest)
 
-        # A synthetic move in a new private directory models a second, separate step.
-        kept = self.base / "kept-data"
-        self.root.rename(kept)
+    def test_moving_program_alone_does_not_free_the_data_root(self):
+        retain(self.db)
+        program, data = self.snapshot(self.installed), self.snapshot(self.root)
+        candidate = self.snapshot(self.candidate)
+        self.move_fixture(Role.BUNDLE)
+        self.assertFalse(os.path.lexists(self.installed))
+        self.assertEqual(self.snapshot(self.kept / "installed-imk"), program)
+        self.assertEqual(self.snapshot(self.root), data)
+        with self.assertRaisesRegex(fresh.Rejected, "root_already_present"):
+            fresh.baseline(self.support, self.manifest_digest)
+
+        kept = self.kept / "data-root"
+        self.move_fixture(Role.ROOT)
+        self.assertEqual(self.snapshot(kept), data)
         self.assertEqual(fresh.identity(kept.lstat()), self.receipt.root)
         initial = fresh.baseline(self.support, self.manifest_digest)
         new = fresh.reserve_database(self.support, fresh.create_root(self.support, initial))
@@ -330,7 +403,9 @@ class PreservationTests(ProgramFixture):
         self.assertNotEqual(new.database, self.receipt.database)
         with self.assertRaisesRegex(fresh.Rejected, "root_changed"):
             fresh.plan_removal(self.support, self.receipt, lambda: True)
-        self.assertEqual(before, {name: fresh.version((kept / name).lstat()) for name in names})
+        self.assertEqual(self.snapshot(kept), data)
+        self.assertEqual(self.snapshot(self.kept / "installed-imk"), program)
+        self.assertEqual(self.snapshot(self.candidate), candidate)
         self.assertEqual(self.db.stat().st_size, 0)
 
     def test_original_reservation_and_closed_version_survive_separate_withdrawal(self):

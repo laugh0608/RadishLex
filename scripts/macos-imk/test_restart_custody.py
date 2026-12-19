@@ -113,6 +113,8 @@ class CustodyTests(BatchFixture):
     def test_rollback_cannot_be_replayed_as_absent(self):
         self.start()
         first = self.head
+        state = self.custody / "state"
+        original = state.read_bytes()
         self.step(Phase.EMPTY_ROOT)
         self.step(Phase.ROLLED_BACK)
         terminal = self.head
@@ -134,6 +136,12 @@ class CustodyTests(BatchFixture):
                 action()
         with self.assertRaisesRegex(Rejected, "incomplete_or_stale_history"):
             review(self.journal)
+        # Now roll the local controller back too. Only the independently retained
+        # terminal head still distinguishes the two layouts with no data root.
+        state.write_bytes(original)
+        self.assertEqual(review(self.journal), Review(Status.CONFIRMED, Phase.ABSENT, first))
+        with self.assertRaisesRegex(Rejected, "custody_head_mismatch"):
+            resume(self.journal, terminal)
         self.assertFalse(self.root.exists())
         self.observe.assert_not_called()
         self.allow.assert_not_called()
@@ -179,6 +187,31 @@ class CustodyTests(BatchFixture):
 
 
 class InterruptionTests(BatchFixture):
+    def test_restoring_local_controller_can_hide_a_pending_operation(self):
+        self.start()
+        state = self.custody / "state"
+        old_state = state.read_bytes()
+        old_head = self.head
+        # Interrupt after the controller records intent but before any local write.
+        with patch.object(records, "_write", side_effect=OSError()), self.assertRaisesRegex(
+                Rejected, "record_io"):
+            self.step(Phase.EMPTY_ROOT)
+        pending = review(self.journal)
+        self.assertEqual(pending, Review(Status.PENDING, Phase.EMPTY_ROOT))
+        self.assertFalse(self.root.exists() or (self.anchors / "2.intent").exists())
+        # Keep a witness outside the files rolled back by this test, in memory only.
+        witnessed = sha(state.read_bytes())
+        state.write_bytes(old_state)
+        self.observe.reset_mock()
+        self.allow.reset_mock()
+        restored = review(self.journal)
+        self.assertEqual(restored, Review(Status.CONFIRMED, Phase.ABSENT, old_head))
+        self.assertNotEqual(sha(state.read_bytes()), witnessed)
+        self.assertNotEqual(restored, pending)
+        self.observe.assert_not_called()
+        self.allow.assert_not_called()
+        self.assertFalse(self.root.exists())
+
     def test_pending_fails_before_first_local_intent(self):
         with patch.object(records, "_write", side_effect=OSError()), self.assertRaisesRegex(
                 Rejected, "record_io"):
