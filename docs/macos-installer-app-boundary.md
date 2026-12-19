@@ -100,7 +100,11 @@ Bridge ABI v1 的结构大小、字段、symbol 与 contract version 保持；ph
 
 `authorize_source_preparation` 绑定合法旧 outer 终态与完整 source/target，`authorize_preparation_resume` 绑定精确准备记录；两者均要求当次显式动作、数据保留、中立输入源和 Manager 关闭四项确认，生成最长 5 分钟、可撤销的内存任务。生产 `prepare_upgrade_source` 不接受 UI 路径或可替换 observer，固定使用安装适配器与既有 root/manifest 绑定的 native 双程序静止/容量观察。
 
-同一次调用连续持有 outer → inner guard，顺序为：严格核对旧 data/lifecycle 前驱 → 独占保存旧 outer canonical 字节并同步/回读 → 绑定原件物理证据并持久化 reservation → 创建同 ID 的 artifact-free `prepared` outer → 源库准备 → 旧槽保留 → 新 v1 handoff。固定封存槽为 `.radishlex-install-history-v1/<previous-outer-operation>/receipt.json`；首次 reservation 的 `previous_install_evidence` 固定状态目录、历史目录与文件身份，后续不能改认。只有完整取消生命周期证明允许复用已有原件；无意图的部分初始化、临时文件、冲突、身份漂移保留阻断。
+action `11/12` 要求历史 Product 与旧安装回执的[完整产品身份](macos-installation-transaction.md)一致。Bridge 预检双版本 host，执行中复核历史装配、已装源程序及目标。旧 host 不可用时，动作投影返回 `product_identity_unavailable`，仅已满足取消保存条件的记录仍可单独提供 `13`。保存材料不授予恢复旧程序运行资格。
+
+新准备 `11` 只读选项检查要求固定主库存在，核对主库和存在的 WAL、SHM、Manager 设置均为同设备、同属主、单链接、权限 `0600` 的普通文件，拒绝残留 rollback journal。此时只查元数据，不打开 SQLite。执行时在创建缺失的内层状态前及双 guard 内检查最低可用空间（主库文件长度的六倍加设置长度及 64 MiB），后续仍按逻辑快照与主库长度较大值复算。进行中的 `12/13` 按绑定的准备或取消阶段检查，不能套用新准备条件。
+
+同一次调用连续持有 outer → inner guard，严格核对旧 data/lifecycle 前驱，在旧 outer 封存前记录源库族身份与摘要，封存后、写入 reservation 前分别复核。独占保存旧 outer canonical 字节并同步、回读后，绑定原件物理证据并持久化 reservation，再创建同 ID 的 artifact-free `prepared` outer，进入源库准备、旧槽保留和新 v1 handoff。固定封存槽为 `.radishlex-install-history-v1/<previous-outer-operation>/receipt.json`；首次 reservation 的 `previous_install_evidence` 固定状态目录、历史目录与文件身份，后续不能改认。只有完整取消生命周期证明允许复用已有原件；无意图的部分初始化、临时文件、冲突、身份漂移保留阻断。
 
 新 outer 创建前中断只允许 `reserved` 与精确旧终态接续；创建后必须保持同一个 `prepared` outer。每个检查点复核源/目标实物、双锁、当前授权、静止及封存材料，回调前后相同字节的 active outer 文件替换也拒绝。旧运行库在前次终态后的合法学习不受历史长度约束，旧私有材料仍逐件验证；无 data、未释放终态、v1/v2/取消前驱不混用。
 

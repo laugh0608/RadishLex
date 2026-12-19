@@ -62,6 +62,6 @@ M5 审计中旧 VM 数量、路径与 Move/adopt 候选是当时的资源输入�
 1. source-first：current → 基线审计 B1 → source-first 的 S/R/T、首批范围和 V1/V2；装配/seed/target入口见runbook，V3–V5另有环境、材料审阅和运行前置，当前授权只读current。
 2. 构建与资源：current 的系统停止线 → B2/B3 → 源码锁、实际 L1–L5 与新 source 资格；不把旧 pair 声明或路径迁移当新 target 通过。
 3. M5 产品收口：source / pair 资格 → 代表 crash 与连续 L6 → 独立 P05C 实测当前产品隐私、学习、删除与重启 → M5 退出审阅。
-4. 后置支线：macOS 资格 / WAL、输入质量或性能、同步开放和后续平台各沿 current 与原路线图的进入条件；本批不新建任务优先级或放宽门禁。
+4. [macOS 本机连续升级](roadmap.md#macos-本机连续升级)按[当前顺位](status/current.md#接下来的事项)推进，源程序资格、WAL 恢复及输入复验独立于 Linux M5。同步开放和后续平台保留原进入条件。
 
 未来双语释义、自研 Rust Engine 与 Server Admin Console 继续使用路线图的 Future Topic 边界，临近实施再细化，不能从地图归组推导为当前开发任务。

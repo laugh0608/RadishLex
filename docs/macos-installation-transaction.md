@@ -108,9 +108,9 @@ source evidence 必须在任何 rename 前持久化。这样中断恢复才能�
 3. upgrade/repair/remove 将 source 原 inode rename 到各自 `source-backup.app`；每次 rename 后同步目标目录与原目录，再记录 backup evidence。
 4. Manager 先把 staged 原 inode rename 到固定目标并记录 installed evidence，推进 `manager_committed`。
 5. InputMethod 再执行同样动作，推进 `programs_committed`；remove 则以固定目标不存在作为对应 committed 证据。
-6. 任一步重启都只根据 receipt evidence 与精确 inode 在 staged/backup/final 三个固定槽位中的位置续跑。
+6. 在回执和根身份仍可验证时，按 receipt evidence 与精确 inode 在 staged/backup/final 三个固定槽位中的位置续跑。中断后即使 rename 已可见，也要按目标目录、原目录的顺序重新同步，再推进回执。改名前、两次同步之间和最后同步后都复核目录与槽位。普通 rename 与最后一次查缺之间仍有竞争窗口，独占改名待实现。
 
-rollback 对每个已经提交的 target 先把失败 target 原 inode 移回 `staged.app`，再把 source backup 原 inode恢复到固定目标；首次安装没有 source，恢复结果是固定目标不存在；remove 没有 target staging，恢复结果是 source backup 回到固定目标。只有两个 component 都达到各自 source 结果，外层 receipt 才能推进 `programs_restored`。
+rollback 对每个已经提交的 target 先把失败 target 原 inode 移回 `staged.app`，再把 source backup 原 inode恢复到固定目标；首次安装没有 source，恢复结果是固定目标不存在；remove 没有 target staging，恢复结果是 source backup 回到固定目标。若只提交了 Manager，旧 InputMethod 恢复后重试还须确认新 InputMethod 保留在原 staged 槽，旧程序已回固定目标且 backup 为空。只有两个 component 都达到各自 source 结果，外层 receipt 才能推进 `programs_restored`。
 
 当前切面不递归清理 staged/backup 或历史 operation 目录。成功、回滚和诊断材料的身份绑定清理必须使用后续独立终态动作；不能为了开始下一次 operation 删除未知目录或未复验的 bundle。
 
@@ -125,7 +125,7 @@ macOS adapter 的输入只允许：
 
 adapter 内嵌 committed `packaging/macos/install-layout.json` 字节。payload 内 `InstallLayout.json` 必须逐字节一致，`InstallPayloadManifest.json` format v2 必须严格绑定 layout、target `ProductManifest.json`、版本/build、两个 component-to-target 映射、保留数据语义和 `UpgradeSources` 集合。每个历史 source 绑定精确 version/build、规范化固定目录、自己的 ProductManifest、许可证、完整双 bundle tree 和同发布要求 code identity；build 必须唯一、严格递增并早于 target。payload/product/source 根、manifest、bundle 与路径链中的真实目录不得由 symlink 或 hardlink 替换；未知顶层对象、字段、component、文件记录、source 或目标映射均失败关闭。
 
-历史 source 只提供旧版本 validation host 与回滚验证代码，不是 target staging 输入。production bridge 不接受 UI、参数或环境变量自报 source；新 upgrade 从 terminal receipt 的 installed product 选源，续跑则从非终态 upgrade receipt 的 source product 选源。精确 release 不存在时返回 `driver_unavailable`，错误 manifest、重复 build、非历史 release、tree/signature 漂移在创建新 receipt 或执行程序 mutation 前阻断。
+历史 source 只提供旧版本 validation host 与回滚验证代码，不是 target staging 输入。production bridge 不接受 UI、参数或环境变量自报 source；新 upgrade 从 terminal receipt 的 installed product 选源，续跑则从非终态 upgrade receipt 的 source product 选源。选源比较产品 ID、version/build、清单摘要和 Manager、InputMethod 各自的 tree 与签名身份。同版本重建也须完全匹配。普通升级找不到匹配项时返回 `driver_unavailable`。准备与接续任务的[独立准入](macos-installer-app-boundary.md#新准备-executor-任务入口)仍适用。错误 manifest、重复 build、非历史 release、tree/signature 漂移在创建新 receipt 或执行程序 mutation 前阻断。
 
 authoritative home 必须是 canonical、非 symlink、目标 uid 所有且不可由 group/other 写入的真实目录。adapter 只从 committed 相对路径形成：
 

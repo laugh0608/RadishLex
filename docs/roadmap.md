@@ -154,7 +154,7 @@ M3 开发期间，真实用户同步在退出标准全部满足前保持关闭�
 - App Group、App Support、sandbox entitlement、文件选择和数据库所有权边界。
 - 安装、升级、回滚、移除、数据迁移和故障恢复 runbook。
 - 外层程序 receipt 与数据 receipt 分层，产品终态分步持久化；Manager/InputMethod 在业务初始化前依次执行外层 install 与数据 upgrade gate。
-- InstallPayload 显式绑定可支持的历史 source assembly；production upgrade 只按外层 receipt 的精确 release 选择旧版本 validation/rollback host，缺失或身份漂移在事务写入前失败关闭。
+- InstallPayload 显式绑定可支持的历史 source assembly；production upgrade 按外层 receipt 的完整产品身份（版本、清单及双程序身份）选择旧版本 validation/rollback host，缺失或身份漂移在事务写入前失败关闭。
 - 产品 metadata 与 ProductManifest 固定版本化 distribution identity；首发 `community-adhoc-v1` 的 strict ad-hoc bundle、未公证 UDIF、SHA-256 evidence、人工放行提示与隔离下载复验绑定同一冻结产物。
 - Rust fmt/check/test/clippy/MSRV、Go test/race/vet、Flutter format/analyze/test、native-rime 和 macOS bundle CI。
 - 依赖安全、许可证和必要供应链检查。
@@ -168,11 +168,19 @@ M3 开发期间，真实用户同步在退出标准全部满足前保持关闭�
 - distribution identity、双 bundle/Installer identity、DMG SHA-256 evidence 和用户安装提示精确绑定同一发布候选；社区模式不得宣称 Developer ID、公证或 Gatekeeper 自动通过。
 - 发布候选通过自动门禁、安装 smoke 和非敏感日常输入复验。
 
+### macOS 本机连续升级
+
+2026-12-19 起，本机开发复用独立 Installer 和既有双层事务。先修复[升级准入](macos-installer-app-boundary.md#新准备-executor-任务入口)和[程序切换恢复](macos-installation-transaction.md)，再单独评审[生产回执跨重启身份与互斥](remediation/macos-restart-identity.md#兼容与后续)，补齐源程序正常运行资格、取消释放、回滚及 WAL 内部故障验证，按[源库准备专题](remediation/macos-wal-source-preparation-design.md)分别复核会话隔离（Q2）、策略来源（F0）和故障现场保留（W0）。完善 Installer 交互、签名来源核验和历史装配留存。使用本地安装包，在线检查、下载和公开分发后置。[当前顺位与停止线](status/current.md#接下来的事项)
+
+首个受管版本从可证明的空基线首装。安装器创建数据根和事务记录后，按本次安装回执核对对象归属，再建立独立合成词库。开发签名的 build 41 仅作保留，旧库和旧凭据不导入。受管版本实机输入前需单独确认社区签名的运行来源核验与回滚范围。
+
+以三个不同开发成果连续升两次。每次保留最终签名的 Product、清单及对应 Installer，下一版显式携带精确前驱。第一轮核对设置、词库、学习、删除语义与双端启动，第二轮先新增合成学习，再核对上轮历史接续和新增数据。另验重启、中断、取消及回滚。单版本修复、合成旧版及分散证据均不计为真实连续升级。[实机验收](runbooks/macos-installer-user-domain-acceptance.md#e-升级故障恢复与回滚)
+
 ## M5：Linux Fcitx5 离线输入与个人化产品
 
-2026-12-08 调整开发排期。先在本机 macOS 完善输入、个人化和管理功能。发布准备从[Linux M5 剩余验收](status/current.md#发布准备期的-linux-m5-交付收口)开始。M5 退出后才按[后续平台顺序](#后续平台与统一发布评审)推进，五端达到各自出口后再统一评审公开发布。各平台原交付范围与退出标准保持不变。
+2026-12-08 调整开发排期。优先在本机 macOS 完善安装升级、输入、个人化和管理功能。发布准备从[Linux M5 剩余验收](status/current.md#发布准备期的-linux-m5-交付收口)开始。M5 退出后才按[后续平台顺序](#后续平台与统一发布评审)推进，五端达到各自出口后再统一评审公开发布。各平台原交付范围与退出标准保持不变。
 
-第二平台选择已通过 [ADR 0009](adr/0009-second-platform-linux-fcitx5.md) 固定为 Linux Fcitx5。macOS `26.7.1 (38)` 作为冻结参考产品保留；公开发布、Git tag 和真实跨发布升级证据延期，不阻塞 M5 开发。
+第二平台选择已通过 [ADR 0009](adr/0009-second-platform-linux-fcitx5.md) 固定为 Linux Fcitx5。macOS `26.7.1 (38)` 作为冻结参考产品保留；公开发布、Git tag 和正式发布版之间的升级证据延期。本机开发版本之间的连续升级独立推进，不增加 M5 退出条件。
 
 目标：
 

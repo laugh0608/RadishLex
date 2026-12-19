@@ -178,7 +178,7 @@ macOS 安装组合层提供 `abort_pre_switch_install_upgrade`，只接受数据
 | `Rime/` | 保留并验证根对象身份，不进入 userdb 候选切换 | Rime 部署与数据升级由独立产品边界管理 |
 | 其他对象 | 拒绝自动升级 | 不扫描、移动或删除未知内容 |
 
-数据库不存在时协调器记录 `absent` 并跳过数据 migration；新版本在正常首次启动时创建数据库。preflight 本身不得创建空库。空的现存 SQLite 文件则作为 schema 0 候选处理，必须经过隔离 migration 和双端验证。
+原 v1 协调器支持在数据库不存在时记录 `absent` 并跳过数据 migration，由新版本在正常首次启动时创建数据库。[生产 WAL 新准备入口](macos-installer-app-boundary.md#新准备-executor-任务入口)尚不能证明从未建库，缺少主库时在封存旧安装回执前阻断。没有历史数据事务回执也不能证明从未建库。preflight 本身不得创建空库。空的现存 SQLite 文件则作为 schema 0 候选处理，必须经过隔离 migration 和双端验证。
 
 ## 升级状态机
 
