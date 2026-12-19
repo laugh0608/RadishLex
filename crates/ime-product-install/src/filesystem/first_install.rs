@@ -1,13 +1,15 @@
 //! The platform selects the fixed paths. The core exclusively creates both
 //! private directories and issues a one-use publication handle.
 use super::*;
+use crate::InstallOperationKind;
 
 /// Ephemeral binding for a read-only projection and its guarded execution.
 /// It is neither serialized nor included in platform diagnostics.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct InstallReceiptBinding {
     operation_id: [u8; 32],
-    operation_kind: crate::InstallOperationKind,
+    previous_operation_id: Option<[u8; 32]>,
+    operation_kind: InstallOperationKind,
     state: InstallState,
     root: (u64, u64),
     directory: DirectoryIdentity,
@@ -23,26 +25,66 @@ impl fmt::Debug for InstallReceiptBinding {
 }
 
 impl InstallReceiptStore {
+    /// Inspect the same receipt that produced the Installer's status. Normal
+    /// program startup continues to use the stricter no-socket observation.
+    pub fn load_for_product_inspection(
+        &self,
+        status: InstallStatusResult,
+    ) -> Result<InstallReceipt, InstallFilesystemError> {
+        let changed = || error(InstallFilesystemErrorCode::IdentityChanged);
+        let expected = status.receipt_binding().ok_or_else(changed)?;
+
+        // A crash while preparing a retry or reinstall can leave a stale
+        // guard beside its *terminal* predecessor, before the new prepared
+        // receipt exists. Inspect it exactly as for an interrupted install.
+        let recovery = match expected.operation_kind {
+            InstallOperationKind::FirstInstall => expected.state != InstallState::Completed,
+            InstallOperationKind::RemovePrograms => expected.state == InstallState::Completed,
+            _ => false,
+        };
+        let (receipt, observed) = if recovery {
+            self.inspect_bound_receipt()?.ok_or_else(changed)?
+        } else {
+            let _directory = self.observe_directory()?;
+            let (receipt, _, file) = self.load_uncontended()?.ok_or_else(changed)?;
+            self.bind_receipt(receipt, file)?
+        };
+        if observed != expected {
+            return Err(changed());
+        }
+        Ok(receipt)
+    }
+
     pub(super) fn read_bound_receipt(
         &self,
     ) -> Result<Option<(InstallReceipt, InstallReceiptBinding)>, InstallFilesystemError> {
         let Some((receipt, _, file)) = self.load_current_internal()? else {
             return Ok(None);
         };
+        self.bind_receipt(receipt, file).map(Some)
+    }
+
+    fn bind_receipt(
+        &self,
+        receipt: InstallReceipt,
+        file: FileIdentity,
+    ) -> Result<(InstallReceipt, InstallReceiptBinding), InstallFilesystemError> {
+        let operation = |id: &str| {
+            id.as_bytes()
+                .try_into()
+                .map_err(|_| error(InstallFilesystemErrorCode::InvalidReceipt))
+        };
         let root = self.root_identity();
         let binding = InstallReceiptBinding {
-            operation_id: receipt
-                .operation_id()
-                .as_bytes()
-                .try_into()
-                .map_err(|_| error(InstallFilesystemErrorCode::InvalidReceipt))?,
+            operation_id: operation(receipt.operation_id())?,
+            previous_operation_id: receipt.previous_operation_id().map(operation).transpose()?,
             operation_kind: receipt.operation_kind(),
             state: receipt.state(),
             root: (root.device_id(), root.inode()),
             directory: self.state_directory_identity,
             file,
         };
-        Ok(Some((receipt, binding)))
+        Ok((receipt, binding))
     }
 
     /// Open neither prior root nor prior state, including empty directories.

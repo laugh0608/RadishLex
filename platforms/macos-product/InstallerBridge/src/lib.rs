@@ -199,6 +199,15 @@ fn production_perform(
     if action == InstallerAction::Refresh {
         return encode_installer_snapshot(environment.snapshot);
     }
+    // Validate the host assembly before creating a private first-install
+    // root. The actual process and capacity inspection still runs under lock.
+    let mut preflight =
+        match MacOsProductPreflightAdapter::load(&environment.context.product_root()) {
+            Ok(preflight) => preflight,
+            Err(_) => {
+                return unavailable_snapshot(InstallerStableError::ProductIdentityUnavailable)
+            }
+        };
     let mut programs = match environment.load_program_adapter(action) {
         Ok(programs) => programs,
         Err(_) => {
@@ -220,13 +229,6 @@ fn production_perform(
         Ok(store) => store,
         Err(_) => return unavailable_snapshot(InstallerStableError::UnknownDriverResult),
     };
-    let mut preflight =
-        match MacOsProductPreflightAdapter::load(&environment.context.product_root()) {
-            Ok(preflight) => preflight,
-            Err(_) => {
-                return unavailable_snapshot(InstallerStableError::ProductIdentityUnavailable)
-            }
-        };
     if preparation::is_action(action) {
         let result = preparation::dispatch(
             &store,
@@ -552,18 +554,9 @@ fn inspect_product_situation(
     let store = adapter
         .open_install_store()
         .map_err(|_| InstallerStableError::InvalidReceipt)?;
-    let receipt = if status.decision() == InstallStatusDecision::OperationInProgress {
-        store.load_for_recovery_inspection()
-    } else {
-        store.load()
-    }
-    .map_err(|_| InstallerStableError::InvalidReceipt)?
-    .ok_or(InstallerStableError::InvalidReceipt)?;
-    if Some(receipt.operation_kind()) != status.operation_kind()
-        || Some(receipt.state()) != status.receipt_state()
-    {
-        return Err(InstallerStableError::InvalidReceipt);
-    }
+    let receipt = store
+        .load_for_product_inspection(status)
+        .map_err(|_| InstallerStableError::InvalidReceipt)?;
     let expected = receipt.installed_product();
     let Some(installed) = expected else {
         adapter

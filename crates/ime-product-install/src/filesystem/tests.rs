@@ -141,8 +141,137 @@ fn recovery_inspection_preserves_missing_state_and_stale_guard() {
     assert!(!socket.exists());
 }
 
+#[test]
+fn first_install_product_inspection_keeps_stale_socket_and_rejects_replaced_receipts() {
+    for state in [InstallState::AbortedPreserved, InstallState::Completed] {
+        let f = Fixture::new(false);
+        let store = f.store();
+        let guard = store.acquire_guard().unwrap();
+        let mut receipt = first_install_receipt(&store);
+        store.persist(&guard, &receipt).unwrap();
+        if state == InstallState::Completed {
+            complete_first_install(&store, &guard, &mut receipt);
+        } else {
+            receipt
+                .abort_preserved(InstallFailureCode::StagingFailed)
+                .unwrap();
+            store.persist(&guard, &receipt).unwrap();
+        }
+        drop(guard);
+        let status = inspect_install_status(&f.data_root, f.owner_id);
+        let socket = store.guard_path();
+        let listener = UnixListener::bind(&socket).unwrap();
+        fs::set_permissions(&socket, fs::Permissions::from_mode(0o600)).unwrap();
+        let inode = fs::metadata(&socket).unwrap().ino();
+        let active = store.load_for_product_inspection(status);
+        drop(listener);
+        let observed = store.load_for_product_inspection(status);
+        let still_present = fs::symlink_metadata(&socket).unwrap().ino();
+        let startup = inspect_install_startup_gate(
+            &f.data_root,
+            f.owner_id,
+            &running(receipt.target_product().unwrap(), ProgramComponent::Manager),
+        );
+        // Reclaim our synthetic socket through normal guard acquisition only.
+        drop(store.acquire_guard().unwrap());
+        assert_eq!(
+            active.unwrap_err().code(),
+            InstallFilesystemErrorCode::OperationAlreadyActive
+        );
+        assert_eq!(still_present, inode);
+        assert_eq!(
+            startup.decision(),
+            InstallStartupGateDecision::BlockedInstallInProgress
+        );
+        assert_eq!(
+            startup.error_code(),
+            InstallStartupGateErrorCode::ActiveGuard
+        );
+        if state == InstallState::Completed {
+            assert_eq!(
+                observed.unwrap_err().code(),
+                InstallFilesystemErrorCode::OperationAlreadyActive
+            );
+        } else {
+            assert_eq!(observed.unwrap(), receipt);
+        }
+        assert_eq!(store.load_for_product_inspection(status).unwrap(), receipt);
+        let saved = f.container.join("previous");
+        fs::rename(store.receipt_path(), &saved).unwrap();
+        write_private(&store.receipt_path(), &fs::read(&saved).unwrap());
+        assert_eq!(
+            store
+                .load_for_product_inspection(status)
+                .unwrap_err()
+                .code(),
+            InstallFilesystemErrorCode::IdentityChanged
+        );
+    }
+}
+
+#[test]
+fn reinstall_inspection_preserves_stale_guard_and_binds_removal_predecessor() {
+    let f = Fixture::new(false);
+    let store = f.store();
+    let mut removed = InstallReceipt::new(
+        "ffeeddccbbaa99887766554433221100",
+        Some("00112233445566778899aabbccddeeff".to_owned()),
+        InstallOperationKind::RemovePrograms,
+        store.root_identity().clone(),
+        Some(product("0.1.0", 35, 1)),
+        None,
+    )
+    .unwrap();
+    removed.advance(InstallState::Quiesced).unwrap();
+    for slot in [
+        InstallArtifactSlot::SourceManager,
+        InstallArtifactSlot::SourceInputMethod,
+        InstallArtifactSlot::BackupManager,
+        InstallArtifactSlot::BackupInputMethod,
+    ] {
+        removed.record_artifact(evidence(&removed, slot)).unwrap();
+    }
+    for state in [
+        InstallState::SourcePreserved,
+        InstallState::ManagerCommitted,
+        InstallState::ProgramsCommitted,
+        InstallState::FinalVerified,
+        InstallState::Completed,
+    ] {
+        removed.advance(state).unwrap();
+    }
+    write_private(&store.receipt_path(), &removed.encode().unwrap());
+    let socket = store.guard_path();
+    drop(UnixListener::bind(&socket).unwrap());
+    fs::set_permissions(&socket, fs::Permissions::from_mode(0o600)).unwrap();
+    let inode = fs::metadata(&socket).unwrap().ino();
+    let status = inspect_install_status(&f.data_root, f.owner_id);
+    let observed = store.load_for_product_inspection(status);
+    let still_present = fs::symlink_metadata(&socket).unwrap().ino();
+    drop(store.acquire_guard().unwrap());
+    assert_eq!(still_present, inode);
+    assert_eq!(observed.unwrap(), removed);
+    let original = fs::metadata(store.receipt_path()).unwrap();
+    removed.previous_operation_id = Some("1".repeat(32));
+    fs::write(store.receipt_path(), removed.encode().unwrap()).unwrap();
+    let changed = fs::metadata(store.receipt_path()).unwrap();
+    assert_eq!(original.ino(), changed.ino());
+    assert_eq!(original.len(), changed.len());
+    assert_eq!(
+        store
+            .load_for_product_inspection(status)
+            .unwrap_err()
+            .code(),
+        InstallFilesystemErrorCode::IdentityChanged
+    );
+}
+
 fn evidence(receipt: &InstallReceipt, slot: InstallArtifactSlot) -> InstallArtifactEvidence {
-    let target = receipt.target_product().expect("target");
+    let product = if slot.is_target() {
+        receipt.target_product().expect("target")
+    } else {
+        receipt.source_product().expect("source")
+    };
     let inode = match slot {
         InstallArtifactSlot::StagedManager | InstallArtifactSlot::InstalledManager => 200,
         InstallArtifactSlot::StagedInputMethod | InstallArtifactSlot::InstalledInputMethod => 201,
@@ -151,7 +280,7 @@ fn evidence(receipt: &InstallReceipt, slot: InstallArtifactSlot) -> InstallArtif
     };
     InstallArtifactEvidence::new(
         slot,
-        target.program(slot.component()).clone(),
+        product.program(slot.component()).clone(),
         ProgramFilesystemIdentity::new(10, inode, receipt.root_identity().owner_id(), 0o755)
             .expect("filesystem identity"),
     )
