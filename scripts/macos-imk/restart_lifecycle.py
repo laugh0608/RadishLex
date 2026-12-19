@@ -1,6 +1,7 @@
 """Repository-only issuer for IMK acceptance rehearsals. No real home or installer."""
 from __future__ import annotations
 
+import hashlib
 import os
 from contextlib import ExitStack
 from dataclasses import dataclass, replace
@@ -13,6 +14,7 @@ import restart_darwin as darwin
 import restart_files as files
 import verify_origin as origin
 from restart_capture import Capture, Inspection, capture_pair
+from restart_custody import Session, VerifyPending, session
 from restart_identity import Comparison, Observation, Phase, Rejected, Role, compare, require
 from restart_records import Head, Journal, NEXT
 
@@ -30,18 +32,18 @@ Approval = Callable[[UUID, Head | None, Phase], bool]
 Guard = Callable[[tuple[files.Entry, ...]], bool]
 
 
-def _current(journal: Journal, head: Head) -> tuple[Comparison, Observation]:
-    old = journal.load(head)
+def _current(control: Session, old: Observation) -> tuple[Comparison, Observation]:
     request = Capture(old.phase, old.manifest_sha256, old.cdhash, old)
-    first, last = capture_pair(journal.run, request)
+    first, last = capture_pair(control.journal.run, request)
     result = compare(old, first, last)
-    require(journal.load(head) == old, "history_changed")
+    require(control.confirmed() == old, "history_changed")
     return result, last
 
 
 def resume(journal: Journal, head: Head) -> Comparison:
     """Revalidate the external head, evidence chain and both fresh observations."""
-    return _current(journal, head)[0]
+    with session(journal, head) as control:
+        return _current(control, control.confirmed())[0]
 
 
 def _receipt(user: dict[Role, files.Entry], manifest: str) -> fresh.Receipt:
@@ -132,11 +134,12 @@ def _mutate(run: Inspection, previous: Observation, phase: Phase,
 
 
 def _issue(run: Inspection, phase: Phase, previous: Observation | None,
-           manifest: str, cdhash: str, writer: Writer | None) -> Observation:
+           manifest: str, cdhash: str, writer: Writer | None, verify_pending: VerifyPending) -> Observation:
     boot = darwin.boot_session()
     volume = darwin.data_volume()
 
     def quiet() -> None:
+        verify_pending()
         run.check_conditions(volume)
         require(boot == darwin.boot_session() and volume == darwin.data_volume(), "mount_or_boot_changed")
 
@@ -161,6 +164,7 @@ def _issue(run: Inspection, phase: Phase, previous: Observation | None,
             def guard(data: tuple[files.Entry, ...]) -> bool:
                 quiet()
                 run.check_handles((*data, *candidate.values(), *installed.values()))
+                verify_pending()
                 return True
 
             guard(files.data_entries(user))
@@ -191,26 +195,29 @@ def _issue(run: Inspection, phase: Phase, previous: Observation | None,
 
 def begin(journal: Journal, manifest: str, cdhash: str, approve: Approval) -> Head:
     """Issue the first receipt only after proving root absence with independently pinned inputs."""
-    journal.run.rehearsal_root()
-    require(approve(journal.run.batch, None, Phase.ABSENT) is True, "not_approved")
-    try:
-        return journal.append(None, Phase.ABSENT,
-                              lambda: _issue(journal.run, Phase.ABSENT, None, manifest, cdhash, None))
-    except (OSError, fresh.Rejected, origin.Rejected):
-        raise Rejected("baseline_failed") from None
+    with session(journal, None) as control:
+        require(manifest == hashlib.sha256(journal.run.manifest).hexdigest()
+                and cdhash == control.state.cdhash, "custody_binding")
+        require(approve(journal.run.batch, None, Phase.ABSENT) is True, "not_approved")
+        try:
+            return control.transition(Phase.ABSENT, lambda verify: _issue(
+                journal.run, Phase.ABSENT, None, manifest, cdhash, None, verify))
+        except (OSError, fresh.Rejected, origin.Rejected):
+            raise Rejected("baseline_failed") from None
 
 
 def advance(journal: Journal, head: Head, phase: Phase, approve: Approval,
             *, writer: Writer | None = None) -> Head:
     """Serial, explicit transitions. Failed operations leave an intent for manual review."""
-    previous = journal.load(head)
-    require(type(phase) is Phase and phase in NEXT[previous.phase], "invalid_transition")
-    needs_writer = phase in (Phase.SEEDED, Phase.CLOSED, Phase.RETAINED)
-    require(callable(writer) if needs_writer else writer is None, "writer_required")
-    require(approve(journal.run.batch, head, phase) is True, "not_approved")
-    _, current = _current(journal, head)
-    try:
-        return journal.append(head, phase, lambda: _issue(
-            journal.run, phase, current, current.manifest_sha256, current.cdhash, writer))
-    except (OSError, fresh.Rejected, origin.Rejected):
-        raise Rejected("transition_failed") from None
+    with session(journal, head) as control:
+        previous = control.confirmed()
+        require(type(phase) is Phase and phase in NEXT[previous.phase], "invalid_transition")
+        needs_writer = phase in (Phase.SEEDED, Phase.CLOSED, Phase.RETAINED)
+        require(callable(writer) if needs_writer else writer is None, "writer_required")
+        require(approve(journal.run.batch, head, phase) is True, "not_approved")
+        _, current = _current(control, previous)
+        try:
+            return control.transition(phase, lambda verify: _issue(
+                journal.run, phase, current, current.manifest_sha256, current.cdhash, writer, verify))
+        except (OSError, fresh.Rejected, origin.Rejected):
+            raise Rejected("transition_failed") from None

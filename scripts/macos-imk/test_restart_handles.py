@@ -280,7 +280,7 @@ class NativeLifecycleTests(BatchFixture):
         self.assertTrue(self.db.exists() and (self.root / "Rime").is_dir())
         self.assertTrue((self.anchors / "5.intent").exists())
         self.assertFalse((self.records / "5.json").exists())
-        with self.assertRaisesRegex(Rejected, "incomplete_or_stale_history"):
+        with self.assertRaisesRegex(Rejected, "custody_pending"):
             resume(self.journal, self.head)
 
     def test_new_rime_holder_prevents_first_write(self):
@@ -339,7 +339,7 @@ class NativeLifecycleTests(BatchFixture):
             self.step(Phase.ROLLED_BACK)
         self.assertFalse(self.db.exists())
         self.assertTrue(self.root.is_dir())
-        with self.assertRaisesRegex(Rejected, "incomplete_or_stale_history"):
+        with self.assertRaisesRegex(Rejected, "custody_pending"):
             self.step(Phase.ROLLED_BACK)
 
 

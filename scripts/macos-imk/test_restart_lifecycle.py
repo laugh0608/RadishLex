@@ -6,6 +6,7 @@ import os
 import sqlite3
 import subprocess
 import sys
+import tempfile
 import unittest
 from contextlib import closing
 from dataclasses import replace
@@ -19,6 +20,7 @@ import restart_files as files
 import restart_records as records
 import verify_origin as origin
 from restart_capture import handoff_bytes
+from restart_custody import enroll
 from restart_identity import Comparison, Phase, Rejected, Role
 from restart_lifecycle import WriteResult, advance, begin, resume
 from restart_records import Head, Journal
@@ -66,7 +68,10 @@ class BatchFixture(ProgramFixture):
         self.anchors = self.base / "anchors"
         self.records.mkdir(mode=0o700)
         self.anchors.mkdir(mode=0o700)
-        self.journal = Journal(self.records, self.anchors, self.run)
+        self.custody = Path(self.stack.enter_context(tempfile.TemporaryDirectory(
+            prefix="imk-custody-test.", suffix=".noindex", dir=self.base.parent)))
+        self.journal = Journal(self.records, self.anchors, self.run, self.custody)
+        enroll(self.journal, sha(self.run.manifest), "a" * 40)
         self.allow = Mock(return_value=True)
         self.db = self.root / fresh.DB
         self.wal = self.root / (fresh.DB + "-wal")
@@ -219,7 +224,7 @@ class LifecycleTests(BatchFixture):
         with self.assertRaisesRegex(Rejected, "writer_sidecars"):
             self.step(Phase.RETAINED, lambda path: replace(retain(path), wal=None))
         self.assertTrue(self.wal.exists() and self.shm.exists())
-        with self.assertRaisesRegex(Rejected, "incomplete_or_stale_history"):
+        with self.assertRaisesRegex(Rejected, "custody_pending"):
             resume(self.journal, self.head)
 
     def test_retained_pair_cannot_be_declared_closed(self):
@@ -235,7 +240,7 @@ class LifecycleTests(BatchFixture):
             self.step(Phase.ROLLED_BACK)
         self.assertFalse(self.db.exists())
         self.assertTrue(self.root.is_dir())
-        with self.assertRaisesRegex(Rejected, "incomplete_or_stale_history"):
+        with self.assertRaisesRegex(Rejected, "custody_pending"):
             self.step(Phase.ROLLED_BACK)
 
 
@@ -250,7 +255,7 @@ class RecordTests(BatchFixture):
         self.start()
         old = self.head
         self.step(Phase.EMPTY_ROOT)
-        restored = Journal(self.records, self.anchors, self.run)
+        restored = Journal(self.records, self.anchors, self.run, self.custody)
         self.assertIs(resume(restored, self.head), Comparison.SAME_DEVICE)
         self.assertEqual(len(list(self.records.iterdir())), 2)
         self.assertEqual(len(list(self.anchors.iterdir())), 4)
@@ -260,7 +265,7 @@ class RecordTests(BatchFixture):
         for invalid in (old, Head(2, old.digest), Head(True, self.head.digest)):
             with self.assertRaises(Rejected):
                 resume(restored, invalid)
-        with self.assertRaisesRegex(Rejected, "incomplete_or_stale_history"):
+        with self.assertRaisesRegex(Rejected, "custody_head_mismatch"):
             self.start()
 
     def test_canonical_format_and_batch_binding(self):
@@ -335,7 +340,7 @@ class RecordTests(BatchFixture):
         self.assertTrue(self.root.is_dir())
         self.assertTrue((self.records / "2.json").exists())
         self.assertTrue((self.anchors / "2.intent").exists())
-        with self.assertRaisesRegex(Rejected, "incomplete_or_stale_history"):
+        with self.assertRaisesRegex(Rejected, "custody_pending"):
             self.step(Phase.EMPTY_ROOT)
 
     def test_writer_interruption_preserves_old_head_and_new_state(self):
@@ -349,7 +354,7 @@ class RecordTests(BatchFixture):
             self.step(Phase.SEEDED, interrupted)
         self.assertGreater(self.db.stat().st_size, 0)
         self.assertEqual(self.head.number, 3)
-        with self.assertRaisesRegex(Rejected, "incomplete_or_stale_history"):
+        with self.assertRaisesRegex(Rejected, "custody_pending"):
             self.step(Phase.SEEDED, seed)
 
     def test_device_change_requires_a_different_boot_after_reload(self):
@@ -378,7 +383,7 @@ class RecordTests(BatchFixture):
 
         with self.assertRaisesRegex(Rejected, "creation_identity"):
             self.step(Phase.SEEDED, substitute)
-        with self.assertRaisesRegex(Rejected, "incomplete_or_stale_history"):
+        with self.assertRaisesRegex(Rejected, "custody_pending"):
             self.step(Phase.ROLLED_BACK)
         self.assertTrue(self.db.exists() and (self.base / "kept").exists())
 

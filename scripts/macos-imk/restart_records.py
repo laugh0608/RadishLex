@@ -1,4 +1,4 @@
-"""Append-only V2 acceptance evidence. The runner must retain the latest Head separately."""
+"""Local V2 evidence. Only the independent rehearsal controller can confirm the latest Head."""
 from __future__ import annotations
 
 import hashlib
@@ -124,6 +124,7 @@ class Journal:
     records: Path
     anchors: Path
     run: Inspection
+    custody: Path
 
     @contextmanager
     def _open(self) -> Iterator[tuple[int, int]]:
@@ -172,12 +173,33 @@ class Journal:
         return previous
 
     def load(self, head: Head) -> Observation:
+        """Check local consistency only. This does not establish freshness."""
         with self._open() as (records, anchors):
             sample = self._history(records, anchors, head)
             require(sample is not None, "missing_head")
             return sample
 
-    def append(self, head: Head | None, phase: Phase, issue: Callable[[], Observation]) -> Head:
+    def check_empty(self) -> None:
+        with self._open() as (records, anchors):
+            self._history(records, anchors, None)
+
+    def locally_complete(self, head: Head | None, phase: Phase) -> bool:
+        """Classify an interrupted handoff without returning a recoverable local Head."""
+        number = head.number + 1 if head else 1
+        parent = head.digest if head else None
+        with self._open() as (records, anchors):
+            name = f"{number}.pin"
+            if name not in os.listdir(anchors):
+                return False
+            # Only diagnose a fully written chain. Never promote this unconfirmed value.
+            raw = _read(records, f"{number}.json")
+            sample = _decode(raw, self.run, number, parent)
+            require(sample.phase is phase, "pending_phase")
+            candidate = Head(number, hashlib.sha256(raw).hexdigest())
+            require(self._history(records, anchors, candidate) == sample, "history_changed")
+            return True
+
+    def _append(self, head: Head | None, phase: Phase, issue: Callable[[], Observation]) -> Head:
         """No restart entry point for an unfinished transition, including a failed write."""
         with self._open() as (records, anchors):
             old = self._history(records, anchors, head)
