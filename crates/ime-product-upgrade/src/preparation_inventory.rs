@@ -164,17 +164,8 @@ impl PreparationJournalStore {
         if self.load_guarded(guard)?.is_some() {
             return Err(Error::InvalidPhase);
         }
-        let path = self.path(RECEIPT_FILE_NAME);
-        let result = if path_exists(&path)? {
-            let identity = self.evidence(&path, hasher)?;
-            let bytes = self.read_history_bytes(&path)?;
-            let receipt = UpgradeReceipt::decode(&bytes).map_err(|_| Error::EvidenceChanged)?;
-            self.verify_previous_receipt(&receipt, operation)?;
-            if self.evidence(&path, hasher)? != identity
-                || receipt.encode().map_err(|_| Error::EvidenceChanged)? != bytes
-            {
-                return Err(Error::EvidenceChanged);
-            }
+        let result = if path_exists(&self.path(RECEIPT_FILE_NAME))? {
+            let (receipt, _) = self.read_active_predecessor(guard, operation, hasher)?;
             (Some(receipt), None)
         } else {
             let root =
@@ -191,6 +182,35 @@ impl PreparationJournalStore {
         };
         self.verify_guard(guard)?;
         Ok(result)
+    }
+
+    // Recheck the head both at admission and at inventory capture. An outer
+    // checkpoint may have run between the two, even while both guards are held.
+    fn read_active_predecessor(
+        &self,
+        guard: &UpgradeProcessGuard,
+        operation: &str,
+        hasher: &impl PreparationHasher,
+    ) -> Result<(UpgradeReceipt, crate::PreparationFileIdentity)> {
+        let path = self.path(RECEIPT_FILE_NAME);
+        let identity = self.evidence(&path, hasher)?;
+        let bytes = self.read_history_bytes(&path)?;
+        let receipt = UpgradeReceipt::decode(&bytes).map_err(|_| Error::EvidenceChanged)?;
+        self.verify_previous_receipt(&receipt, operation)?;
+        let root =
+            VerifiedDataRoot::verify(&self.store.root.path, self.store.root.expected_owner_id)?;
+        let latest =
+            TerminalReleaseStore::open_existing(root)?.load_latest_lifecycle(guard, hasher)?;
+        if latest
+            .as_ref()
+            .is_some_and(|proof| !proof.matches_active_predecessor(&receipt))
+            || (latest.is_none() && receipt.previous_operation_id().is_some())
+            || self.evidence(&path, hasher)? != identity
+            || receipt.encode().map_err(|_| Error::EvidenceChanged)? != bytes
+        {
+            return Err(Error::EvidenceChanged);
+        }
+        Ok((receipt, identity))
     }
 
     /// Call under the outer guard and fresh product/quiescence authorization,
@@ -277,10 +297,7 @@ impl PreparationJournalStore {
             return Err(Error::EvidenceChanged);
         }
         if path_exists(&self.path(RECEIPT_FILE_NAME))? {
-            let identity = self.evidence(&self.path(RECEIPT_FILE_NAME), hasher)?;
-            let bytes = self.read_history_bytes(&self.path(RECEIPT_FILE_NAME))?;
-            let receipt = UpgradeReceipt::decode(&bytes).map_err(|_| Error::EvidenceChanged)?;
-            self.verify_previous_receipt(&receipt, operation)?;
+            let (receipt, identity) = self.read_active_predecessor(guard, operation, hasher)?;
             if Some(receipt.operation_id()) != previous_data {
                 return Err(Error::EvidenceChanged);
             }

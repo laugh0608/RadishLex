@@ -1,5 +1,5 @@
 //! Exact released predecessors use explicit synthetic qualification only.
-//! The Reserved-only test uses opaque bytes. Later stages exercise SQLite.
+//! Reserved-only tests use opaque bytes. Later stages exercise SQLite.
 //! These tests never execute an old binary or native host.
 use super::*;
 use radishlex_ime_product_upgrade::*;
@@ -237,6 +237,84 @@ fn reserved_cancellation_moves_legacy_files_once_and_advances_the_bound_index() 
         .unwrap();
     assert_eq!(observation.phase(), MaintenancePhase::CancellationReleased);
     assert_eq!(observation.preparation().binding().operation_id, NEXT);
+}
+
+#[test]
+fn cancelled_legacy_receipt_cannot_reappear_as_an_active_predecessor() {
+    let f = Fixture::without_database();
+    let source = f.path.join("userdb.sqlite3");
+    put(&source, b"synthetic source");
+    let active = f.path.join(STATE).join("receipt.json");
+    let root = || VerifiedDataRoot::verify(&f.path, f.owner()).unwrap();
+    // An abort before snapshot has no private file whose inode would otherwise
+    // expose that an archived receipt was copied back to the active slot.
+    let bytes = {
+        let store = UpgradeReceiptStore::open(root()).unwrap();
+        let _guard = store.acquire_guard().unwrap();
+        let schema = UserDb::supported_schema_version();
+        let mut previous = UpgradeReceipt::new(
+            DATA,
+            None,
+            ProductRelease::new("26.7.1", 39).unwrap(),
+            ProductRelease::new("26.7.1", 40).unwrap(),
+            Some(schema),
+            schema,
+            vec![
+                store.data_root_identity().clone(),
+                artifact(UpgradeArtifactSlot::SourceDatabase, &source),
+            ],
+        )
+        .unwrap();
+        previous.advance(UpgradeState::Quiesced).unwrap();
+        previous
+            .abort_preserved(UpgradeFailureCode::SnapshotFailed, false)
+            .unwrap();
+        previous.encode().unwrap()
+    };
+    put(&active, &bytes);
+    let mut stop = Observer {
+        fail: Some(ExecutionPoint::OuterPersisted),
+        ..Observer::default()
+    };
+    assert_eq!(f.run(&mut stop), Err(Error::NativeObservation));
+    let proof = cancel(&f, NEW);
+    assert_eq!(proof.data_receipt().unwrap().encode().unwrap(), bytes);
+    let inspect = || inspect_maintenance(&f.path, f.owner(), &MacOsPreparationHasher);
+    assert_eq!(
+        inspect().unwrap().unwrap().phase(),
+        MaintenancePhase::CancellationReleased
+    );
+    let journal = PreparationJournalStore::open_existing(root()).unwrap();
+    put(&active, &bytes);
+    let before = tree(&f.path);
+    assert_eq!(
+        inspect().unwrap_err(),
+        SourcePreparationError::EvidenceChanged
+    );
+    assert_eq!(
+        journal.inspect_preparation_predecessor(&MacOsPreparationHasher),
+        Err(SourcePreparationError::EvidenceChanged)
+    );
+    {
+        let install = f.install();
+        let _outer = install.acquire_guard().unwrap();
+        let guard = journal.acquire_guard().unwrap();
+        assert_eq!(
+            journal.observe_preparation_predecessor(&guard, NEXT, &MacOsPreparationHasher),
+            Err(SourcePreparationError::EvidenceChanged)
+        );
+        assert_eq!(
+            journal.stage_previous_inventory(
+                &guard,
+                NEXT,
+                OLD,
+                Some(DATA),
+                &MacOsPreparationHasher
+            ),
+            Err(SourcePreparationError::EvidenceChanged)
+        );
+    }
+    assert_eq!(tree(&f.path), before);
 }
 
 #[test]

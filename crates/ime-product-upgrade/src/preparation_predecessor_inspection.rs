@@ -72,7 +72,7 @@ impl PreparationJournalStore {
         if receipt.encode().map_err(|_| Error::EvidenceChanged)? != bytes
             || lifecycle
                 .as_ref()
-                .is_some_and(|proof| proof.data_receipt() != Some(&receipt))
+                .is_some_and(|proof| !proof.matches_active_predecessor(&receipt))
             || (lifecycle.is_none() && receipt.previous_operation_id().is_some())
         {
             return Err(Error::EvidenceChanged);

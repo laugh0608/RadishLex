@@ -365,10 +365,9 @@ fn inspect_existing(
                 .load_for_recovery_inspection()?
                 .ok_or(Error::EvidenceChanged)?;
             if !current.state().is_terminal()
-                || latest
+                || !latest
                     .as_ref()
-                    .and_then(LifecycleReleaseReceipt::data_receipt)
-                    != Some(&current)
+                    .is_some_and(|proof| proof.matches_active_predecessor(&current))
             {
                 return Err(Error::EvidenceChanged);
             }

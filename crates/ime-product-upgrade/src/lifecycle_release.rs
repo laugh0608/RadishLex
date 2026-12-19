@@ -26,6 +26,11 @@ impl LifecycleReleaseReceipt {
             Self::Cancellation(value) => value.data_receipt.as_ref(),
         }
     }
+    // Cancellation can retain an older receipt as historical evidence. It
+    // cannot make those same bytes a valid active v1 predecessor again.
+    pub(in super::super) fn matches_active_predecessor(&self, current: &UpgradeReceipt) -> bool {
+        matches!(self, Self::Terminal(proof) if proof.data_receipt() == current)
+    }
     pub fn installed_release(&self) -> &crate::ProductRelease {
         match self {
             Self::Terminal(value) => &value.binding.installed_release,
