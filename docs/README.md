@@ -37,9 +37,9 @@ RadishLex（萝卜词核）是由 Rust 输入核心、Go 自部署同步后端�
 
 ## 维护规则
 
-- `AGENTS.md` 与 `CLAUDE.md` 只保存跨任务、跨阶段且必须启动即生效的长期约束，并保持逐字一致；详细协作流程进入 Agent 协作专题。
+- `AGENTS.md` 只保存跨任务、跨阶段且必须启动即生效的长期约束，`CLAUDE.md` 固定为 `@AGENTS.md` 指针；详细协作流程进入 Agent 协作专题。
 - 当前阶段、临时停止线和顺位只更新 `docs/status/current.md`；详细流水只追加当周 devlog，设计事实更新对应稳定专题。
 - 同一状态事实不复制到多个稳定入口。入口只给判断和索引，专题解释边界，runbook 描述操作，devlog 保存历史。
 - 新增或大改文档需在开头说明用途、读者与不包含内容。优先更新既有文档，关闭后的临时材料移入 archive。
 - 架构、协议、隐私、平台、目录、里程碑或验证口径变化要同步对应真相源；普通阶段推进不触碰协作文件。
-- 文档改动至少运行 `./scripts/check-docs.sh`、`./scripts/check-text-files.sh` 与 `git diff --check`；文档检查器同时验证两份根协作入口逐字一致，阶段性或高风险交付再运行 `./scripts/check-repo.sh`。
+- 文档改动至少运行 `./scripts/check-docs.sh`、`./scripts/check-text-files.sh` 与 `git diff --check`（文档检查器同时验证 `CLAUDE.md` 指针模板）；阶段性或高风险交付需要完整门禁时，按 `AGENTS.md` 规则取得明确授权后再运行 `./scripts/check-repo.sh`（单次完整验证授权覆盖同一修复闭环内的“首跑 → 修失败 → 复跑”）。

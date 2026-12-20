@@ -90,13 +90,13 @@ class DocumentationCheckerTests(CheckerFixture):
         for relative_path in ("CODE_OF_CONDUCT.md", "CONTRIBUTING.md", "SECURITY.md"):
             self.assertEqual(check_docs.doc_kind(relative_path), "entry")
 
-    def test_collaboration_documents_must_be_identical(self) -> None:
+    def test_collaboration_documents_must_use_claude_pointer(self) -> None:
         self.write("AGENTS.md", "# Shared\n")
-        self.write("CLAUDE.md", "# Shared\n")
+        self.write("CLAUDE.md", check_docs.CLAUDE_POINTER)
 
         self.assertTrue(check_docs.collaboration_docs_match(self.repo_root))
 
-        self.write("CLAUDE.md", "# Drifted\n")
+        self.write("CLAUDE.md", "# Shared\n")
 
         self.assertFalse(check_docs.collaboration_docs_match(self.repo_root))
 

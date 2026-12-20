@@ -9,6 +9,7 @@ from pathlib import Path
 
 
 COLLABORATION_DOCS = {"AGENTS.md", "CLAUDE.md"}
+CLAUDE_POINTER = "# Claude Code Entry\n\nSee @AGENTS.md\n"
 ENTRY_DOCS = {
     "CODE_OF_CONDUCT.md",
     "CONTRIBUTING.md",
@@ -64,7 +65,7 @@ def collaboration_docs_match(repo_root: Path) -> bool:
     return (
         agents_path.is_file()
         and claude_path.is_file()
-        and agents_path.read_bytes() == claude_path.read_bytes()
+        and claude_path.read_bytes() == CLAUDE_POINTER.encode("utf-8")
     )
 
 
@@ -127,7 +128,7 @@ def main() -> int:
     warnings: list[str] = []
 
     if not collaboration_docs_match(repo_root):
-        errors.append("AGENTS.md and CLAUDE.md must be byte-for-byte identical")
+        errors.append("CLAUDE.md must match the @AGENTS.md pointer template")
 
     try:
         check_architecture_map(repo_root)
@@ -142,10 +143,10 @@ def main() -> int:
         kind = doc_kind(relative_path)
 
         if kind == "collaboration":
-            if chars > 16000:
-                errors.append(f"{relative_path}: collaboration doc has {chars} chars, over 16000 hard limit")
-            elif chars > 14000:
-                warnings.append(f"{relative_path}: collaboration doc has {chars} chars, over 14000 target budget")
+            if chars > 8000:
+                errors.append(f"{relative_path}: collaboration doc has {chars} chars, over 8000 hard limit")
+            elif chars > 7000:
+                warnings.append(f"{relative_path}: collaboration doc has {chars} chars, over 7000 target budget")
         elif kind == "entry":
             if lines > 180:
                 errors.append(f"{relative_path}: entry document has {lines} lines, over 180 line hard limit")

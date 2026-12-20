@@ -514,11 +514,14 @@ def check_repository_checker_tests() -> None:
     )
 
 
+CLAUDE_POINTER = "# Claude Code Entry\n\nSee @AGENTS.md\n"
+
+
 def check_collaboration_docs() -> None:
     agents = read_text("AGENTS.md")
     claude = read_text("CLAUDE.md")
-    if agents != claude:
-        raise SystemExit("AGENTS.md and CLAUDE.md must stay synchronized")
+    if claude != CLAUDE_POINTER:
+        raise SystemExit("CLAUDE.md must match the @AGENTS.md pointer template")
 
     required_phrases = [
         "RadishLex Source-Available License",
