@@ -12,7 +12,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from validation_process import run_command
+from validation_process import _cleanup, run_command
 from validation_suites import DEV_RUST_COMMANDS, PHASES, ROOT, SUITES, repository_rust_commands, run_suite, verify_reliability_inventory
 
 
@@ -161,7 +161,7 @@ class ValidationProcessTests(unittest.TestCase):
         launcher.write_text(
             "import sys\nfrom pathlib import Path\n"
             f"sys.path.insert(0, {str(ROOT / 'scripts')!r})\n"
-            "from validation_process import run_command\n"
+            "from validation_process import _cleanup, run_command\n"
             f"run_command([sys.executable, {str(self.parent_script)!r}, {str(self.root)!r}, 'wait'], Path({str(self.root)!r}))\n"
         )
         process = subprocess.Popen([sys.executable, str(launcher)], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
@@ -180,6 +180,57 @@ class ValidationProcessTests(unittest.TestCase):
             if process.poll() is None:
                 process.send_signal(signal.SIGTERM)
                 process.wait(timeout=12)
+
+    def test_cleanup_retries_transient_darwin_eperm_until_group_exits(self):
+        class FakeProcess:
+            pid = 424242
+
+            def wait(self, timeout=None):
+                return 0
+
+        calls = []
+
+        def fake_killpg(pgid, sig):
+            calls.append((pgid, sig))
+            if sig == signal.SIGTERM:
+                return None
+            if sig == 0:
+                if len(calls) <= 3:
+                    raise PermissionError(1, "Operation not permitted")
+                raise ProcessLookupError()
+            raise AssertionError(f"unexpected signal {sig}")
+
+        with (
+            patch("validation_process.sys.platform", "darwin"),
+            patch("validation_process.os.killpg", side_effect=fake_killpg),
+            patch("validation_process.time.sleep"),
+        ):
+            _cleanup(FakeProcess())
+
+        self.assertEqual(calls, [(424242, signal.SIGTERM), (424242, 0), (424242, 0), (424242, 0)])
+
+    def test_cleanup_does_not_swallow_persistent_permission_error(self):
+        class FakeProcess:
+            pid = 424243
+
+            def wait(self, timeout=None):
+                return 0
+
+        monotonic_values = iter([0.0, 0.1, 4.0])
+
+        def fake_killpg(pgid, sig):
+            if sig == signal.SIGTERM:
+                return None
+            raise PermissionError(1, "Operation not permitted")
+
+        with (
+            patch("validation_process.sys.platform", "darwin"),
+            patch("validation_process.os.killpg", side_effect=fake_killpg),
+            patch("validation_process.time.monotonic", side_effect=lambda: next(monotonic_values)),
+            patch("validation_process.time.sleep"),
+        ):
+            with self.assertRaises(PermissionError):
+                _cleanup(FakeProcess())
 
 
 if __name__ == "__main__":

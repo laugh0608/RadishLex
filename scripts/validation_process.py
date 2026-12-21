@@ -9,6 +9,7 @@ import os
 import shlex
 import signal
 import subprocess
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -29,11 +30,20 @@ def _signal_group(process: subprocess.Popen, signum: int) -> bool:
             return False
         process.terminate() if signum == signal.SIGTERM else process.kill()
         return True
-    try:
-        os.killpg(process.pid, signum)
-        return True
-    except ProcessLookupError:
-        return False
+    attempts = 5 if sys.platform == "darwin" else 1
+    for attempt in range(attempts):
+        try:
+            os.killpg(process.pid, signum)
+            return True
+        except ProcessLookupError:
+            return False
+        except PermissionError:
+            # Darwin can transiently report EPERM while the last process in a
+            # private process group is in kernel teardown before returning ESRCH.
+            if attempt + 1 >= attempts:
+                raise
+            time.sleep(0.02)
+    return False
 
 
 def _cleanup(process: subprocess.Popen) -> None:
@@ -44,15 +54,21 @@ def _cleanup(process: subprocess.Popen) -> None:
             process.wait(timeout=3)
         except subprocess.TimeoutExpired:
             pass
+        group_alive = True
         if os.name == "posix":
             deadline = time.monotonic() + 3
             while time.monotonic() < deadline:
                 try:
                     os.killpg(process.pid, 0)
                 except ProcessLookupError:
+                    group_alive = False
                     break
+                except PermissionError:
+                    if sys.platform != "darwin":
+                        raise
                 time.sleep(0.05)
-        _signal_group(process, getattr(signal, "SIGKILL", signal.SIGTERM))
+        if group_alive:
+            _signal_group(process, getattr(signal, "SIGKILL", signal.SIGTERM))
     process.wait()
 
 
