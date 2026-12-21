@@ -100,6 +100,38 @@ class DocumentationCheckerTests(CheckerFixture):
 
         self.assertFalse(check_docs.collaboration_docs_match(self.repo_root))
 
+    def test_doc_frontmatter_validates_controlled_values_and_standards_presence(self) -> None:
+        self.assertEqual(
+            check_docs.check_doc_frontmatter(self.repo_root),
+            [f"missing required document: {check_docs.STANDARDS_DOC}"],
+        )
+
+        self.write("docs/STANDARDS.md", "---\nmaintenance: normative\n---\n# Standards\n")
+        self.write("README.md", "---\nmaintenance: invalid\n---\n")
+        self.write("docs/plain.md", "# Plain\n")
+        self.write("docs/unclosed.md", "---\nmaintenance: invalid\n")
+        self.write(
+            "docs/valid.md",
+            "---\nmaintenance: living\nstatus: partial\nstatusNote: waiting\nauthority: reference\n---\n",
+        )
+        self.assertEqual(check_docs.check_doc_frontmatter(self.repo_root), [])
+
+        self.write(
+            "docs/invalid.md",
+            "---\nmaintenance: draft\nstatus: blocked\nauthority: custom\n---\n",
+        )
+        self.write("docs/orphan-note.md", '---\nstatusNote: ""\n---\n')
+        self.write("docs/bad-status.md", "---\nstatus: wip\n---\n")
+
+        errors = check_docs.check_doc_frontmatter(self.repo_root)
+        self.assertEqual(len(errors), 6, errors)
+        self.assertTrue(any("invalid frontmatter maintenance" in error for error in errors))
+        self.assertTrue(any("invalid frontmatter status" in error for error in errors))
+        self.assertTrue(any("status=blocked" in error for error in errors))
+        self.assertTrue(any("invalid frontmatter authority" in error for error in errors))
+        self.assertTrue(any("requires status" in error for error in errors))
+        self.assertTrue(any("must be non-empty" in error for error in errors))
+
 
 class TextCheckerTests(CheckerFixture):
     def test_repository_files_include_tracked_and_untracked_but_not_ignored_files(self) -> None:

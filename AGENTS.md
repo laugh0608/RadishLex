@@ -18,6 +18,7 @@
 | 当前阶段、停止线、下一步 | [当前状态](docs/status/current.md)；不足时再读[路线图](docs/roadmap.md) |
 | 项目定位、架构与目录 | [项目说明](README.md)、[技术方案](docs/technical-plan.md)、[仓库结构](docs/repository-layout.md) |
 | Agent 协作、授权与验证分层 | [Agent 协作与执行规则](docs/agent-collaboration.md)、[仓库门禁手册](docs/runbooks/repository-validation.md)、[文档入口](docs/README.md) |
+| 文档编写标准、元数据与 A/B/C 同步 | [docs/STANDARDS.md](docs/STANDARDS.md) |
 | Engine、runtime、ranker、userdb | [Engine 边界](docs/engine-boundary.md)、[Rime adapter](docs/engine-rime-adapter.md) |
 | 隐私、同步、加密与设备 | [隐私与同步](docs/privacy-sync.md)、[加密边界](docs/crypto-boundary.md) |
 | FFI、Manager 与平台壳 | [FFI 边界](docs/ffi-boundary.md)、对应平台 Boundary |

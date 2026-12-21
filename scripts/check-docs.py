@@ -21,6 +21,9 @@ ENTRY_DOCS = {
 REFERENCE_PREFIXES = ("docs/reference/", "docs/archive/")
 DEVLOG_PREFIX = "docs/devlogs/"
 ARCHITECTURE_MAP = "docs/architecture/architecture-map.html"
+STANDARDS_DOC = "docs/STANDARDS.md"
+VALID_FRONTMATTER_MAINTENANCE = {"frozen", "living", "normative"}
+VALID_FRONTMATTER_STATUS = {"open", "partial", "done", "blocked", "closed"}
 
 
 def line_count(content: str) -> int:
@@ -122,6 +125,83 @@ def check_architecture_map(repo_root: Path) -> None:
             current = nodes[current]["parent"]
 
 
+def parse_doc_frontmatter(content: str) -> dict[str, str] | None:
+    if content.startswith("---\n"):
+        rest = content[4:]
+    elif content.startswith("---\r\n"):
+        rest = content[5:]
+    else:
+        return None
+
+    fields: dict[str, str] = {}
+    closed = False
+    for raw_line in rest.splitlines():
+        if raw_line == "---":
+            closed = True
+            break
+        stripped = raw_line.strip()
+        if not stripped or stripped.startswith("#") or raw_line[0] in (" ", "\t"):
+            continue
+        if ":" not in raw_line:
+            continue
+        key, raw_value = raw_line.split(":", 1)
+        key = key.strip()
+        if not key:
+            continue
+        value = raw_value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
+            value = value[1:-1].strip()
+        fields[key] = value
+    return fields if closed else None
+
+
+def check_doc_frontmatter(repo_root: Path) -> list[str]:
+    errors: list[str] = []
+    if not (repo_root / STANDARDS_DOC).is_file():
+        errors.append(f"missing required document: {STANDARDS_DOC}")
+
+    docs_root = repo_root / "docs"
+    if not docs_root.is_dir():
+        return errors
+
+    for full_path in sorted(docs_root.rglob("*.md")):
+        if not full_path.is_file():
+            continue
+        relative_path = full_path.relative_to(repo_root).as_posix()
+        content = full_path.read_text(encoding="utf-8")
+        fields = parse_doc_frontmatter(content)
+        if fields is None:
+            continue
+
+        if "maintenance" in fields and fields["maintenance"] not in VALID_FRONTMATTER_MAINTENANCE:
+            errors.append(
+                f"invalid frontmatter maintenance in {relative_path}: {fields['maintenance']!r}"
+            )
+
+        status = fields.get("status")
+        if status is not None and status not in VALID_FRONTMATTER_STATUS:
+            errors.append(f"invalid frontmatter status in {relative_path}: {status!r}")
+
+        needs_note = status in {"partial", "blocked"}
+        if needs_note and not fields.get("statusNote"):
+            errors.append(
+                f"frontmatter status={status} in {relative_path} requires non-empty statusNote"
+            )
+
+        if "statusNote" in fields:
+            if "status" not in fields:
+                errors.append(f"frontmatter statusNote in {relative_path} requires status")
+            if not fields["statusNote"] and not needs_note:
+                errors.append(f"frontmatter statusNote in {relative_path} must be non-empty")
+
+        if "authority" in fields and fields["authority"] != "reference":
+            errors.append(
+                f"invalid frontmatter authority in {relative_path}: {fields['authority']!r}"
+            )
+
+    return errors
+
+
 def main() -> int:
     repo_root = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else Path(__file__).resolve().parents[1]
     errors: list[str] = []
@@ -134,6 +214,8 @@ def main() -> int:
         check_architecture_map(repo_root)
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
         errors.append(f"{ARCHITECTURE_MAP}: {exc}")
+
+    errors.extend(check_doc_frontmatter(repo_root))
 
     for full_path in iter_markdown_files(repo_root):
         relative_path = full_path.relative_to(repo_root).as_posix()
