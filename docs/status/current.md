@@ -41,7 +41,7 @@ Windows / Linux 原生兼容验收等目标设备就绪。使用容器或模拟�
 1. 优先设计[历史载体跨版本复验](../remediation/macos-restart-identity.md#历史载体跨版本复验的设计任务)。仓库升到 B 后仍能用独立记录核对原 A，拒绝换包或缺件。随后核对修复与移除的装配绑定、社区包实际进程。跨设备号、旧程序资格和取消最终释放仍关闭。
 2. build 41 [盘点因登记冲突中止](../remediation/macos-restart-identity.md#第十二批原账号盘点与接管边界)，冻结且禁作升级源。分步授权排除冲突、封存并验证空基线后另行首装。
 3. 核实受管程序来源、新合成库与等价起点后，先在 TextEdit [实测 `lanlvzhou` 分段与取消](../runbooks/macos-inputmethodkit-development.md#rev-03-与-rev-04-实机复验)。旧批两次学习不跨批累计。
-4. 实测两次连续升级、其余选词、隐私切换及普通与争锁上屏延迟。各组及回滚另授权。晋级前同一候选补常规质量与适用 macOS 恢复专项，每轮独立授权。
+4. 实测两次连续升级、其余选词、隐私切换及普通与争锁上屏延迟。各组及回滚另授权。晋级前同一候选补常规质量与适用 macOS 恢复专项，单次完整验证授权覆盖同一修复闭环内的首跑→修复→复跑（目标变化另行授权）。
 5. 过期选择被拒、有效提交不重复、隐私切换不学习且无持续卡顿时，记录收益与误伤，转 REV-09 的 Manager 导入、预览与错误提示。仅凭压力样本不启动排序器重写。
 
 ## 冻结基线与固定边界
@@ -63,11 +63,7 @@ Windows / Linux 原生兼容验收等目标设备就绪。使用容器或模拟�
 ## 停止线
 
 - build 41 设备号变化，旧凭据缺历史卷身份。冻结候选、安装副本、合成库、附属文件及凭据，禁止回填、继续输入或清理。
-- `target/imk-verify.LSMIT0/src/` 已清理，保留父目录记录及撤出证据。
-- 保留 `target/` 下 `imk-identity.bxm2u_nx/`、`imk-visibility.coc0snq_/`、`imk-retire.z90eso9w/`。清理授权已用完。
-- [R 记录](../devlogs/2026-W46.md#2026-11-13-source-seed-所有者审阅与-r-锚点)固定 S `c038602`。原连续 L6 和 `upgrade_quiesced` 专机均已退役，旧终态及 S0/S1/S2 磁盘已清理，包对和取证记录保留。
-- macOS `aad9cf8ac2dae71b2b659e96a91ea706` 外层 `rolled_back`，数据 `aborted_preserved`。12-13 归档前主库摘要及设备号已变，WAL/SHM 已不在原路径。归档 7 项后原路径空，TIS 归零，进程停止，privacy false。39/40 构建和恢复安装器已退役。归档禁用作测试或升级源，不回填、清理或重试。新系统动作另行授权。
-- 已退役 UTM VM 与五批历史实机、clone、诊断及 resume 冻结证据账本（含全部墓碑 UUID、manifest 摘要与禁止复跑/恢复/复用边界）见[已退役 UTM 冻结证据账本](../archive/retired-utm-ledger.md)。
+- 已退役 UTM VM、macOS 39/40 归档、IMK `target/` 留存临时目录及历史实机冻结证据账本（含全部目录哈希、R 锚点、墓碑 UUID、manifest 摘要与禁止复跑/恢复/复用/清理边界）见[已退役 UTM 与历史冻结证据账本](../archive/retired-utm-ledger.md)。
 - 未获后续单步授权不得在真实 guest 再运行产品 `dpkg`、写 `/usr`/`/var` 或用户 XDG、修改 Fcitx profile/autostart/systemd、启停 Manager/Fcitx/桌面会话，或执行 upgrade/repair/remove/rollback/reinstall。
 - 本机已停用 Windows / Linux UTM。
 - 不发布 macOS build 38–41 或 Linux package，不推送、创建 tag/Release、修改远端设置，不并行推进 Android、Windows 或 iOS。
@@ -110,7 +106,7 @@ Windows / Linux 原生兼容验收等目标设备就绪。使用容器或模拟�
 
 旧 T `fa3b2c5` 的[验证记录](../devlogs/2026-W46.md#2026-11-14-t40-3-日终回顾与批次结果)仅覆盖 `40-3`。
 
-本机日常入口为 `./scripts/check-repo.sh --component dev`，按改动选择定向测试。发布准备期再按[仓库验证手册](../runbooks/repository-validation.md)与 [L6 验收矩阵](../runbooks/linux-l6-package-matrix.md)复核 Linux 包、启动和恢复专项。
+本机日常验证仍按 `AGENTS.md` 分层界定：格式化、文档/静态检查与受影响模块的定向单测可直接执行；跨语言门禁 `./scripts/check-repo.sh --component dev` 与全仓门禁 `./scripts/check-repo.sh` 须先取得当次授权（经 `./scripts/run-low-impact.sh` 启动）。发布准备期再按[仓库验证手册](../runbooks/repository-validation.md)与 [L6 验收矩阵](../runbooks/linux-l6-package-matrix.md)复核 Linux 包、启动和恢复专项。
 
 ## 阅读索引
 

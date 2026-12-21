@@ -22,3 +22,10 @@
 - registration shell v1-v3 control 根与 manifest `3e21aa02…e3c34` / `3c9c7ee8…3f604` / `ae3fb81b…4a511` 冻结；不得覆盖、复用或解释为已创建。
 - clone v1/v2 根与 `Evidence-v5` 冻结。曾位于默认 Documents 的 partial 已退役，不得重建或冒充 S2。
 - P04 载体已退役，不恢复或复跑旧现场。不自动清理当前 operation、receipt、失败材料或 staging。
+
+## macOS IMK 临时目录与历史退役留存证据
+
+- `target/imk-verify.LSMIT0/src/` 已清理，保留父目录记录及撤出证据。
+- 保留 `target/` 下 `imk-identity.bxm2u_nx/`、`imk-visibility.coc0snq_/`、`imk-retire.z90eso9w/`；清理授权已用完，不擅自删除或复用。
+- [R 记录](../devlogs/2026-W46.md#2026-11-13-source-seed-所有者审阅与-r-锚点)固定 S `c038602`。原连续 L6 和 `upgrade_quiesced` 专机均已退役，旧终态及 S0/S1/S2 磁盘已清理，包对和取证记录保留。
+- macOS `aad9cf8ac2dae71b2b659e96a91ea706` 外层 `rolled_back`，数据 `aborted_preserved`。12-13 归档前主库摘要及设备号已变，WAL/SHM 已不在原路径。归档 7 项后原路径空，TIS 归零，进程停止，privacy false。39/40 构建和恢复安装器已退役。归档禁用作测试或升级源，不回填、清理或重试；新系统动作另行授权。
