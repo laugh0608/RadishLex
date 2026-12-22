@@ -29,6 +29,7 @@ RadishLex（萝卜词核）是由 Rust 输入核心、Go 自部署同步后端�
 - `docs/runbooks/`：可重复操作步骤、环境前提、验证方式和停止条件。
 - `docs/devlogs/`：按 Asia/Shanghai 周记录推进事实、命令、提交与历史流水。
 - `docs/remediation/`：由当前状态显式激活的临时整改专题。
+- `docs/reference/`：外部调研与参考材料，如 [WowType 输入体验对标](reference/wowtype-input-experience.md)。
 - `docs/archive/`：已关闭并退出默认阅读链的历史材料。
 - `docs/agent-collaboration.md`：稳定但无需每次启动全量读取的协作与执行细则。
 - `docs/*.md`：稳定的架构、协议、平台、隐私、Guide、Boundary 或 Reference。

@@ -1,3 +1,7 @@
+---
+maintenance: living
+---
+
 # RadishLex 当前状态
 
 规划见[专题地图](../topics.md)。
@@ -32,7 +36,7 @@ Windows / Linux 原生兼容验收等目标设备就绪。使用容器或模拟�
 
 - [2026-09 产品审阅](../remediation/product-review-2026-09.md)继续开放。REV-01 独占学习/隐私修复与 REV-02 SQLite 升级已有源码和限定产物证据，Linux `40-4` 已实测受保护输入、双端重开与冷启动持久化；输入质量、工具链及其余未覆盖项不由历史通过自动关闭。
 - macOS 39/40 已[整体归档](../runbooks/macos-rev01-rev02-acceptance.md#2026-12-13-当前账户整体归档)。[WAL 准备与恢复](../remediation/macos-wal-upgrade-recovery-2026-09.md)及 action `10–13` 仅有合成证据。当前 Rime 锁不能配给冻结 Linux 旧 pair，新候选按 source-first 合同验收。
-- 按原审阅跟踪输入质量、Manager 易用性和早期反馈。出现新热点再优化性能。
+- 按原审阅跟踪输入质量、Manager 易用性和早期反馈。[日常输入与管理体验计划](../remediation/product-review-2026-09.md#日常输入与管理体验的后续计划)随 REV-04 和 REV-09 接续，不增加前置任务。出现新热点再优化性能。
 
 [历史摘要](../devlogs/2026-W46.md#整理前综合审阅跟踪)不恢复当时授权或顺位。
 
@@ -118,4 +122,4 @@ Windows / Linux 原生兼容验收等目标设备就绪。使用容器或模拟�
 - [Linux L6 Debian package matrix runbook](../runbooks/linux-l6-package-matrix.md)
 - [Linux L6 收敛与本地资产生命周期](../runbooks/linux-l6-asset-lifecycle.md)
 - [Linux P05C 独立实机验收方案](../runbooks/linux-p05c-acceptance.md)
-- [本周周志](../devlogs/2026-W51.md)
+- [本周周志](../devlogs/2026-W52.md)

@@ -165,7 +165,7 @@ noscript { display: block; margin-block: 12px }
 </footer>
 <script type="application/json" id="map-data">
 {
-  "reviewed": "2026-12-19",
+  "reviewed": "2026-12-22",
   "focus": "mac-product",
   "states": {
     "推进中": "正在推进该阶段或审阅。",
@@ -189,6 +189,10 @@ noscript { display: block; margin-block: 12px }
     "rev": {"title": "产品审阅 REV-01–10", "href": "../remediation/product-review-2026-09.md"},
     "rev03": {"title": "REV-03 锁等待方案与验证", "href": "../remediation/product-review-2026-09.md#2026-12-08-ime-热连接等待方案与验证"},
     "rev04": {"title": "REV-04 首屏追加与分页对照", "href": "../remediation/product-review-2026-09.md#2026-12-13-首屏追加与分页对照"},
+    "input-eval-plan": {"title": "REV-04 日常输入对照计划", "href": "../remediation/product-review-2026-09.md#rev-04-日常输入对照"},
+    "manager-ux-plan": {"title": "REV-09 词库操作与偏好计划", "href": "../remediation/product-review-2026-09.md#rev-09-词库操作与偏好"},
+    "wowtype-input": {"title": "WowType 对标 · 输入收益与误伤", "href": "../reference/wowtype-input-experience.md#怎样量出收益和误伤"},
+    "wowtype-manager": {"title": "WowType 对标 · 词库管理与输入偏好", "href": "../reference/wowtype-input-experience.md#词库管理与输入偏好"},
     "mac-recall-smoke": {"title": "REV-03 / REV-04 实机复验", "href": "../runbooks/macos-inputmethodkit-development.md#rev-03-与-rev-04-实机复验"},
     "mac-archive": {"title": "39/40 当前账户整体归档", "href": "../runbooks/macos-rev01-rev02-acceptance.md#2026-12-13-当前账户整体归档"},
     "mac-41": {"title": "build 41 开发签名与安装预检", "href": "../devlogs/2026-W50.md#2026-12-13-build-41-开发签名与安装预检"},
@@ -428,6 +432,8 @@ noscript { display: block; margin-block: 12px }
     {"id":"regular","parent":"ci","title":"常规门禁 · 精确 T 复验","status":"阶段已验","stage":"40-4 · T 1773cae · macOS 宿主","summary":"精确 T 复用已核验的 macOS 产品与 Installer payload，五个常规组件通过，Linux L6 注册壳合成用例 13/13 通过。","upstream":["ci","mac-executor"],"sources":["w49","current"]},
     {"id":"reliability","parent":"ci","title":"可靠性专项","status":"阶段已验","stage":"40-4 与 PR #15、#16","summary":"精确 T 1773cae、PR #15 的 d59205dc 和 PR #16 的 ac0f1f68 各自在 macOS 宿主通过 22/22 项。新候选按自身源码与归属重新取证。","upstream":["ci","upgrade-core","mac-executor"],"sources":["w51-pr16","w48","w50-pr15","validation"]},
     {"id":"review","parent":"quality","title":"输入质量与产品审阅","status":"推进中","stage":"REV-01–10","summary":"跟踪隐私、升级、输入延迟与新词召回、删除策略、工具链覆盖及 Manager 易用性。各项按自己的证据关闭。","upstream":["explain","migration","protected","mac-recall"],"sources":["rev","rev03","rev04","mac-41-summary","current"]},
+    {"id":"daily-input-eval","parent":"review","title":"日常输入与候选可达性","status":"规划","stage":"REV-04 · 后续对照","summary":"参考 WowType 的逐键评测，在原有样本之外对照正拼、错拼、混拼与长句分段。分别观察首选、翻页、撤回、提交和学习，区分缺词与排序误伤。新样本尚未实测。","upstream":["rime-data","explain","selection","learn-timing"],"sources":["input-eval-plan","wowtype-input","rev04","mac-recall-smoke","current"]},
+    {"id":"manager-usability","parent":"review","title":"词库操作与输入偏好","status":"规划","stage":"REV-09 · 后续设计","summary":"先完善 Manager 导入预览、跳过原因和失败恢复，再参考 WowType 评估单词添加与快捷键冲突提示。保存结果和平台召回分别验证，尚未开放新入口。","upstream":["dictionary","settings","ffi-manager"],"sources":["manager-ux-plan","wowtype-manager","manager","dict","current"]},
     {"id":"governance","parent":"quality","title":"协作、ADR 与证据归档","status":"已实现","stage":"跨阶段 · 仓库治理","summary":"协作约束定义授权和验证；ADR 固定长期决定，current 定义当前顺位，runbook 与周志分别保留操作合同和历史记录。","upstream":[],"sources":["collab","topics","branch"],"path":"docs"},
     {"id":"delivery","parent":"radishlex","title":"里程碑与后续发布","status":"推进中","stage":"M0–M5 / 后续平台","summary":"当前优先完善 macOS 安装升级、输入与管理功能。发布准备期先完成 Linux M5，再依次推进 Android、Windows、iOS。五端达到各自退出标准后统一评审公开发布。","upstream":[],"sources":["roadmap","current"]},
     {"id":"m0","parent":"delivery","title":"M0 · 方向与工程基础","status":"阶段已验","stage":"M0 已退出","summary":"已确定本地优先、许可与隐私边界，搭建 Rust workspace、Go 服务和 Flutter 管理端原型。","upstream":["core","governance"],"sources":["roadmap","current"]},

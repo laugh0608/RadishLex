@@ -1,3 +1,7 @@
+---
+maintenance: living
+---
+
 # 能力专题与产品交付地图
 
 本文面向维护者、实现者与审阅者，连接整体产品规划、跨阶段能力、既有子专题和任务 / 验收来源。它不修改 Boundary、ABI、安装事务、冻结证据、平台顺位或操作授权，也不保存另一份进度表。
@@ -40,6 +44,7 @@
 | 安装、升级与产品载体 | [macOS 产品包](macos-product-package-boundary.md)、[程序安装事务](macos-installation-transaction.md)、[数据升级](macos-data-upgrade-coordinator.md)、[Installer](macos-installer-app-boundary.md)、[升级 FFI](ffi-product-upgrade-reference.md) | M4；原程序 / 数据 receipt、[产品装配](runbooks/macos-product-assembly.md)与[用户域验收](runbooks/macos-installer-user-domain-acceptance.md)，旧 39/40 冻结现场从 current 进入 |
 | 安装、升级与产品载体 | [Linux 安装维护](linux-installation-maintenance-boundary.md) | M5-P05A/B/C；[L6 matrix](runbooks/linux-l6-package-matrix.md)、[资产生命周期](runbooks/linux-l6-asset-lifecycle.md)、[独立 P05C](runbooks/linux-p05c-acceptance.md)与原 L1–L5 自动门禁 |
 | 质量、供应链与发布 | [验证分层](technical-plan.md#验证分层)、[里程碑证据规则](roadmap.md#里程碑证据规则)、[发布载体](runbooks/macos-release-carrier.md) | [门禁手册](runbooks/repository-validation.md)、来源 / 许可清单与各批周志；完整门禁仍按逐轮授权执行 |
+| 质量、供应链与发布 | [日常输入与管理体验](remediation/product-review-2026-09.md#日常输入与管理体验的后续计划) | 由 REV-04 和 REV-09 承接，输入引擎、个人化与 Manager 协同。[WowType 对标研究](reference/wowtype-input-experience.md)仅供参考 |
 
 ## 当前激活的整改与交付子专题
 
