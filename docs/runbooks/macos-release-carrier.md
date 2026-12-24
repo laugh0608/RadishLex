@@ -194,7 +194,7 @@ Installer 只管理以下当前用户对象，不写 `/Applications` 或系统�
 - repair 要求原产品与目标完整身份相同，重新核验并替换程序，保留 Application Support。修复、移除或接续前须另核[原 Installer 与操作绑定](../remediation/macos-restart-identity.md#恢复前逐项判断)。仅凭同版本或可用按钮不能确认装配相同。
 - upgrade 须由目标 Installer 显式携带与当前回执的[完整产品身份](../macos-installation-transaction.md#macos-manifest-bound-adapter)一致的前驱。用原目标 Installer 恢复中断的升级，不能换用前驱 Installer。
 - **保存取消请求与材料后，本次升级无法继续，本版也不能完成取消。** 看到“取消请求已归档，结果待核实”时保留现场，暂勿启动旧版本。普通升级验收不要选择保存取消请求。
-- “移除程序”默认只移除 Manager 和 InputMethod，保留 userdb、settings、Rime 数据、receipt、staging、backup 与历史 operation。用户应先在系统设置中手动移除输入源；删除个人数据不是该动作的一部分。
+- [移除程序](macos-installer-user-domain-acceptance.md#f-程序移除与回退)前由用户手动移除输入源并关闭双端。首次确认停在 `prepared`，再次确认后重做静止预检。中断时逐端核对原位与备份。完成后保留 userdb、settings、Rime、回执、备份和历史事务材料。
 - 保留数据重装只接受移除前的原装配。须核对移除回执、两份原程序备份和两个空目标。同版本重打包、跨版本和降级均阻断。需要更新时先用原装配重装，再按正常路径升级。
 - Installer 被关闭或异常退出后，应重新打开同一冻结 artifact，按显示的“继续”或“重试”从已持久化状态恢复。若已有根缺安装回执，即使目录为空也停止普通首装并保留现场。不要手工删除 receipt、`.radishlex-install-*`、staging、backup 或 Application Support 来绕过门禁。
 

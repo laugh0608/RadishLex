@@ -38,6 +38,19 @@ maintenance: living
 
 路由检查只比较方法、固定路径段和参数位置。实际参数名、查询串、请求体、响应语义、权限和运行行为仍按协议与原测试审阅。历史 CI 耗时仅见[关闭专题](../remediation/ci-critical-path-optimization.md)。
 
+## 文件体量与资产检查
+
+[提交钩子](../../.githooks/pre-commit)依次对暂存区运行 `bash .radish-assets/check.sh --staged` 和 `bash .radish-size/check.sh --staged`。[推送钩子](../../.githooks/pre-push)把待推送引用交给两项检查的 `--pre-push` 入口。普通 push 不触发 PR 工作流，本地钩子仍生效。
+
+已有完整历史时，可单独检查一段已提交的变更。将 `BASE` 和 `HEAD_SHA` 设为目标分支和候选提交的完整 SHA。
+
+```sh
+bash .radish-assets/check.sh --range "$BASE" "$HEAD_SHA"
+bash .radish-size/check.sh --range "$BASE" "$HEAD_SHA"
+```
+
+两项检查各用自己的策略基线。[体量检查](../../.radish-size/check.sh)从候选可达历史排除目标分支基点和[采纳基线](../../.radish-size/policy.tsv)各自可达的提交，逐提交核对适用文件的 Git 内容。中间提交也须通过。超限提示若标为 `Notice`，表示既有超限维度没有增长。参见[文档限额](../STANDARDS.md#git-文件体量限制)与[资产规则](../adr/0001-branch-and-pr-governance.md#二进制资产门禁)。
+
 ## 入口和唯一归属
 
 `./scripts/check-repo.sh --plan` 只展示计划，不执行检查。`--component` 选择职责明确的组件，不是 quick 或完整验收替身；旧 `--skip-*` 参数不再提供。
@@ -48,10 +61,12 @@ maintenance: living
 | --- | --- |
 | `hygiene` | 文本、文档、治理、相对链接、检查器单测及工作流合同；PR 另检查完整 base/head diff 空白 |
 | `rust` | 全仓 fmt、workspace all-targets Clippy、默认目标与 doc-test 各一次；另列 userdb observer、Linux L6 和 macOS qualification-harness 的显式配置 |
-| `contracts` | macOS 原生构建/双向映射/展示、跨平台 Linux C++/打包/L6 Python、启动顺序及同步部署合成合同 |
+| `contracts` | macOS 原生构建、双向映射、展示和[发布载体合同](../../scripts/check-macos-release-carrier.sh)，跨平台 Linux C++、打包、L6 Python、启动顺序和同步部署合成合同 |
 | `go` | sync-server gofmt 检查、vet 与 race test 各一次；Rust HTTP 集成保留为独立跨语言边界测试 |
 | `manager` | Dart format、Flutter analyze/test；使用 `--no-pub`，入口不解析或安装依赖 |
 | `reliability` | 两个包的 `reliability-matrix` Clippy，随后仅运行 `reliability_matrix_` 父测试 |
+
+载体合同覆盖历史外部文件和内部装配比对、镜像核验、DMG 构建脚本副本及卸载异常处理。上述镜像用例使用模拟工具。真实签名、挂载、卸载和取回按[载体验收手册](macos-release-carrier.md#历史载体内部复验)另行核实。
 
 统一 Rust 清单在 `scripts/validation_suites.py`。workspace 已覆盖 Linux package/startup、FFI header 和 L6 controller 默认 Rust 测试；contracts 不再嵌套调用这些完整 Rust 专项。L6 Python 合同只由其合同入口执行一次。默认配置和显式 feature 配置分别证明各自语义，不视为可相互替代。
 
@@ -68,7 +83,7 @@ IMK 合同专项还运行[文件占用检查](../remediation/macos-restart-ident
 
 [凭据保管演练](../remediation/macos-restart-identity.md#保管验证与限制)的 `CustodyTests` 和 `InterruptionTests` 随 IMK 合同专项执行。`ProcessTests` 单独验证短时子进程竞争、确认前后退出和跨进程只读判定。全部使用仓库临时目录，不接入 Keychain 或外部服务。
 
-[交接隔离验证](../remediation/macos-restart-identity.md#交接隔离验证)的 `PlatformBoundaryTests` 和 `PreservationTests` 随 IMK 合同专项执行。覆盖安装副本或 Rime 缺失、数据根整体保留、新旧凭据隔离及主库版本漂移。合成目录用 Darwin 排他改名验证失效链接、第二项目标冲突和前后清单。保管用例另以独立内存值对照本地记录与控制方同时回退的结果。[另一台设备的人工回读](macos-inputmethodkit-development.md#先用虚构批次演练)独立进行，记录所有者回读范围和执行者判定。系统登记与真实 Rime 另行验证。
+[交接隔离验证](../remediation/macos-restart-identity.md#交接隔离验证)的 `PlatformBoundaryTests` 和 `PreservationTests` 随 IMK 合同专项执行。覆盖安装副本或 Rime 缺失、数据根整体保留、新旧凭据隔离及主库版本漂移。合成目录用 Darwin 排他改名验证失效链接、第二项目标冲突和前后清单。保管用例另以独立内存值对照本地记录与控制方同时回退的结果。[独立设备回读](macos-inputmethodkit-development.md#build-41-旧演练的适用范围)只属旧方案的虚构记录演练，41 退役和 42 首装均无需重做。系统登记与真实 Rime 另行验证。
 
 两个专项都不安装输入法。真实输入源、运行来源、应用上屏与学习回读按[实机手册](macos-inputmethodkit-development.md#rev-03-与-rev-04-实机复验)单独验收。
 
@@ -139,7 +154,7 @@ IMK 合同专项还运行[文件占用检查](../remediation/macos-restart-ident
 
 ## CI 触发与聚合
 
-`Dev Checks` 只监听目标为 `dev` 的 PR，一个 Ubuntu 作业调用 `--component dev --pr-diff BASE HEAD`，汇报 `Dev Quality`。PR 参数用来检查 merge-base 差异的空白错误，日常组件按固定清单执行。`PR Checks` 只监听目标为 `master` 的 PR，汇报 `Candidate Quality`。普通分支 push 不触发这两个工作流。
+目标为 `dev` 和 `master` 的 PR 都先按事件给出的 base/head SHA 执行[资产与体量检查](#文件体量与资产检查)。[Dev Checks](../../.github/workflows/dev-check.yml) 在单个 Ubuntu 作业中继续运行 `--component dev --pr-diff BASE HEAD`，汇报 `Dev Quality`。其中空白检查使用 merge-base diff，日常组件按固定清单执行。[PR Checks](../../.github/workflows/pr-check.yml) 在 `Validation Impact` 作业中完成两项检查后判定专项范围。
 
 `master` 的 `validation_impact.py` 使用整个 PR 的 merge-base diff 判断是否需要本机 macOS 恢复专项。它同时检查重命名的源和目标路径，沿 workspace 的普通、开发、构建、target 和继承 path 依赖传播影响。安装、升级、userdb、FFI、工具链与未知路径按原规则从严判定。PR 的检查摘要记录该判定。
 
@@ -149,7 +164,7 @@ IMK 合同专项还运行[文件占用检查](../remediation/macos-restart-ident
 
 涉及 macOS 原生行为时，在本机为相同候选准备装配材料，按实际范围执行 `./scripts/check-repo.sh --component contracts` 和 `./scripts/check-repo.sh --component rust`。PR 摘要标记需要恢复专项时，以及发布晋级前，在本机运行 `./scripts/check-repo.sh --component reliability`，登记提交、宿主和结果。完整验证仍需本轮明确授权。 [协作规则](../agent-collaboration.md)
 
-`Candidate Quality` 要求 Linux 检查和安装包组装全部成功。缺失、失败、取消和跳过均拒绝。本机 macOS 验证在 PR 或发布记录中单独核验。真实平台发布资格按各自 runbook 验收。
+聚合检查 `Candidate Quality` 要求 `Validation Impact` 和共享 `quality` 工作流均成功，且 `reliability` 输出为 `true` 或 `false`。共享工作流要求仓库卫生、Rust 与合同、Go、Manager、macOS 安装载荷五项全部成功。缺失、失败、取消或跳过均拒绝。专项适用时仍须核对同一候选的本机结果，PR 摘要只报告是否适用。
 
 ## 调度、构建与进程收尾
 

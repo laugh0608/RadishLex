@@ -150,12 +150,12 @@ Installer 自身只从当前 executable 反推 `Contents/Resources/InstallPayloa
 
 ## B. 开发 bootstrap 负向验收
 
-本阶段允许启动冻结的 Installer，不允许执行安装 mutation：
+本节只适用于单独授权的开发 Installer 负向测试。需要验证时，在[构建交接](#同一候选的门禁和装配顺序)前另批核实基线与启动范围。禁止执行安装写入。退出并复查后才能交接，受管验收期间不得再引入开发 Installer。
 
 1. 确认普通开发 Installer 为 `Signature=adhoc`、`TeamIdentifier=not set`，且资源中不存在 `ReleaseIdentity.json`。
 2. 启动 Installer；稳定诊断必须为 `product_identity_unavailable`，唯一可用 action 是 `refresh`。
 3. 刷新后结果必须不变。退出 Installer。
-4. 重新执行 A 中的固定路径、TIS 和进程检查；双 bundle、外层 state、userdb/settings/Rime 不得因启动或刷新而出现或改变。
+4. 按 A 节的观察方法对照本次测试前后的固定路径、TIS 与进程。查询后再次确认双端静止，双程序、外层状态、userdb、设置和 Rime 不得因启动或刷新而出现或改变。
 
 若出现 `driver_unavailable`，说明当前用户域/发布身份 bootstrap 尚未进入预期路径；若出现 ready 或 mutation action，说明缺少 sealed identity 的开发构建被错误接受，必须阻断发布。
 
@@ -171,7 +171,7 @@ Installer 自身只从当前 executable 反推 `Contents/Resources/InstallPayloa
 - 真实 preflight 通过公开 API 证明 Manager/InputMethod 不运行、固定 data handle 未打开；
 - 当前输入源由开发者手动切换，Installer 只读确认，不调用 TIS mutation API。
 
-本机按低影响入口逐步执行。以下命令仅用于无前驱首装。升级按[前驱要求](#同机安装和升级判据)向第一条命令传入最终签名的来源装配。
+以下两条命令对应[构建顺序第 4 步](#同一候选的门禁和装配顺序)，只在构建阶段分别授权执行一次。交接后验收使用同批载体，不重新构建。已有输出或未完暂存时停止并保留现场。示例用于无前驱首装，升级按[前驱要求](#同机安装和升级判据)向第一条命令传入最终签名的来源装配。
 
 ```bash
 ./scripts/run-low-impact.sh ./scripts/build-macos-release-installer.sh
@@ -221,14 +221,20 @@ Installer 自身只从当前 executable 反推 `Contents/Resources/InstallPayloa
 
 ## F. 程序移除与回退
 
+本节仅适用于已有受管回执的产品。开发签名的 41 按[同机退役清单](macos-build41-retirement.md#先划定对象)另行处理。
+
 1. 开发者手动切换到中立输入源，并在系统设置中手动移除 RadishLex 输入源。
-2. 关闭双端后，按[维护入口](macos-release-carrier.md#普通修复与移除的原安装器)提供原 Installer 的独立文件树摘要，确认“只移除程序并保留数据”。
-3. completed remove 后两个 bundle 必须不存在；Application Support、userdb、settings、Rime、backup 和历史 receipt 保留。
+2. 关闭双端，按[维护入口](macos-release-carrier.md#普通修复与移除的原安装器)提供原 Installer 的独立文件树摘要，核实装配、双程序和当前回执。
+   - 首次确认“移除两个程序”后，应停在 `remove_programs/prepared`，两份程序仍在原位。复核同一操作和双端静止，再确认“已完成手动操作，继续”。Installer 重新执行预检，进入 `quiesced` 后才可开始备份。
+   - 若中断，重开原 Installer，依照[各阶段位置](../macos-installation-transaction.md#普通维护的写入与接续)逐端比对原位、备份及证据。核实同一操作号、回执与实际阶段，按界面允许的动作重新确认。已改名但尚未记证时由安装器复核并补证。错位、缺件或无法确认时保留现场，禁止手动搬回或另开移除。
+3. 仅在 `remove_programs/completed` 后确认移除完成。两个 bundle 必须不存在，Application Support、userdb、settings、Rime、两份备份和历史回执均保留。
 4. 若验收基线原先已有受 receipt 证明的 bundle，只能通过对应 source backup/receipt 恢复；不得从构建目录任意复制冒充回滚。
 5. 如需保留数据重装，另行授权后使用原装配的 Installer。确认移除回执、两份 `source-backup.app`、两个空目标和空暂存位置。产品版本、构建号、清单、双程序树或签名身份不一致时停止，缺原装配或备份时保留全部材料。同版本重打包、跨版本和降级均不能借重装绕过升级。原装配重装成功后，按对应的本机或跨正式发布升级条件更新。输入源操作仍单独授权。
 6. 数据删除不属于本 runbook。需要恢复空基线时，另行取得固定白名单与 receipt 绑定的删除授权。
 
-## 当前实机证据（2026-07-26）
+<a id="当前实机证据2026-07-26"></a>
+
+## 历史实机证据（2026-07-26）
 
 - 普通开发构建已证明缺少 sealed identity 时稳定投影 `product_identity_unavailable`，且没有改变 TIS、双 bundle、Application Support 数据或进程基线。
 - `26.7.1 (35)` community DMG 已上传到 GitHub draft Release，并由 Chrome 形成独立下载副本；下载文件与本地冻结 artifact、发布页 evidence 的大小和 SHA-256 `1137b14f284275723a5d019447c70cd926638937944b73e749cce81c8975b4ec` 逐字节一致，且保留真实下载 quarantine。
@@ -252,4 +258,4 @@ build 37 已完成本 runbook D 与 F.3 的历史真实用户域证据，但因 
 - repair 为 `repair/completed`；source/target 均为 build 38，Application Support、Rime、userdb inode 始终为 `18234715`、`18250146`、`18237317`，双 bundle 身份与无 quarantine 再次通过。
 - 用户手动移除输入源后，默认 remove 达到 `remove_programs/completed`。终态双 bundle 不存在，TIS `matches/enabled/selected=0/0/0`，双端进程停止；Application Support、Rime、userdb、sidecar 与 receipt 保留。
 
-build 38 已完成本 runbook C、D 与 F.3 的真实用户域证据。当前是默认保留数据的 completed remove 现场，不是空数据基线；数据删除、本轮 operation 清理和历史材料处置仍需另行取得固定白名单与 receipt 绑定授权。
+build 38 的用户域实测覆盖当时的 C、D 与 F.3。该批结束时已移除程序并保留数据，随后经历[9 月整理](macos-rev01-rev02-acceptance.md#本机保留式整理2026-09-08)及后续安装。不得沿用当时的路径、回执或授权推断当前现场。现状见[首轮元数据盘点](macos-build41-retirement.md#第一批只做元数据盘点)。

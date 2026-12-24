@@ -18,6 +18,9 @@ RadishLex/
   Cargo.lock
   .cargo/
     config.toml
+  .githooks/
+  .radish-assets/
+  .radish-size/
   .github/
     workflows/
   crates/
@@ -123,6 +126,7 @@ RadishLex/
     runbooks/
     devlogs/
   scripts/
+    macos-imk/
     linux-product/
     macos-product/
     rime-product/
@@ -145,6 +149,7 @@ RadishLex/
 | `docs/` | 正式文档、临时整改、ADR、runbook 和周志 | 按文档职责分离当前状态与稳定边界 |
 | `scripts/` | 仓库检查、构建和 smoke 入口 | 根目录只保留稳定高频入口 |
 | `tests/` | 跨模块共享 fixture | 不存真实用户或敏感数据 |
+| `.githooks/`、`.radish-assets/`、`.radish-size/` | 提交与推送钩子、资产及单文件体量策略 | 本地与 PR 复用[检查脚本](runbooks/repository-validation.md#文件体量与资产检查) |
 | `.github/` | PR、Release 和仓库治理 workflow | 门禁应覆盖真实交付链 |
 
 ## 能力状态路由

@@ -89,4 +89,8 @@ git rev-list --left-right --count origin/master...dev
 
 本仓采用 [Radish 系列资产规则 v1](https://github.com/RadishIntelligence/.github/tree/main/asset-policy/v1)。单个二进制超过 5 MiB 时须登记例外，新增二进制合计超过 10 MiB 时提示复核。本仓的输出路径和例外以 [policy.tsv](../../.radish-assets/policy.tsv) 为准。
 
-新克隆在仓库根目录运行 `git config --local core.hooksPath .githooks` 启用本地钩子。PR 检查会核对新增提交中的资产。可用 `bash .radish-assets/check.sh --staged` 检查暂存区。
+新克隆在仓库根目录运行 `git config --local core.hooksPath .githooks` 启用本地钩子。资产和文件体量分别检查，任一失败都会阻断对应的本地操作或 PR 检查。
+
+## 文件体量门禁
+
+[体量策略](../../.radish-size/policy.tsv)约束单文件行数、字节数、最长行和非空行平均字节数。提交前检查暂存区，推送及两类 PR 逐提交检查适用范围。合并前应核对完整范围，后续缩小文件无法消除前一提交的违规。详见[本地预检与 CI](../runbooks/repository-validation.md#文件体量与资产检查)。

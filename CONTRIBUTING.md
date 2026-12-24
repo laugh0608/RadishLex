@@ -68,6 +68,8 @@ test(ffi): cover invalid UTF-8 ownership path
 git diff --check
 ```
 
+提交前按[本地钩子说明](docs/adr/0001-branch-and-pr-governance.md#二进制资产门禁)启用仓库钩子。推送和 PR 会复查范围内的提交，具体命令见[文件体量与资产检查](docs/runbooks/repository-validation.md#文件体量与资产检查)。
+
 常规质量门禁入口（完整执行须按协作规则取得本轮授权）：
 
 ```bash
