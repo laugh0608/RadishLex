@@ -45,7 +45,7 @@ def _field(value: bytes) -> bytes:
     return len(value).to_bytes(8, "big") + value
 
 
-def _snapshot(root: Path, identities: FileIdentities | None = None) -> Tree:
+def bundle_snapshot(root: Path, identities: FileIdentities | None = None) -> Tree:
     """Use the native InstallAdapter radishlex-bundle-tree-v1 encoding.
 
     Compare directories and modes separately, including empty directories.
@@ -93,7 +93,7 @@ def _snapshot(root: Path, identities: FileIdentities | None = None) -> Tree:
 
 
 def tree_sha256(path: Path) -> str:
-    return _snapshot(path)[0]
+    return bundle_snapshot(path)[0]
 
 
 def _pair(product: Path) -> tuple[signing.SignedBundleIdentity, signing.SignedBundleIdentity]:
@@ -135,11 +135,11 @@ def _originals(original: Path, sources: Path,
     _separate(original, sources)
     identities = {p: history._identity(p.lstat()) for p in (original, sources)}
     frozen = original / INSTALLER
-    trees = {frozen: _snapshot(frozen, identities)}
+    trees = {frozen: bundle_snapshot(frozen, identities)}
     _require(trees[frozen][0] == installer_sha256, "independent Installer digest mismatch")
     payload = original / "InstallPayload"
-    trees[payload] = _snapshot(payload, identities)
-    trees[original / "Product"] = _snapshot(original / "Product", identities)
+    trees[payload] = bundle_snapshot(payload, identities)
+    trees[original / "Product"] = bundle_snapshot(original / "Product", identities)
     listed = payload / "UpgradeSources"
     _directory(listed)
     expected = {p.name for p in listed.iterdir()}
@@ -147,7 +147,7 @@ def _originals(original: Path, sources: Path,
              and expected == {p.name for p in sources.iterdir()},
              "predecessor set differs from independent originals")
     for name in expected:
-        trees[sources / name] = _snapshot(sources / name, identities)
+        trees[sources / name] = bundle_snapshot(sources / name, identities)
     return trees, identities
 
 
@@ -179,7 +179,7 @@ def _verify_contents(mounted: Path, original: Path, sources: Path, release: Rele
     app = mounted / INSTALLER
     frozen = original / INSTALLER
     before = trees[frozen]
-    _require(_snapshot(app) == before,
+    _require(bundle_snapshot(app) == before,
              "Installer tree differs from independent original")
     contents = app / "Contents"
     info = plistlib.loads((contents / "Info.plist").read_bytes())
@@ -197,7 +197,7 @@ def _verify_contents(mounted: Path, original: Path, sources: Path, release: Rele
 
     resources = contents / "Resources"
     payload = resources / "InstallPayload"
-    _require(_snapshot(payload) == trees[original / "InstallPayload"], "payload changed")
+    _require(bundle_snapshot(payload) == trees[original / "InstallPayload"], "payload changed")
     _require((resources / "InstallLayout.json").read_bytes() ==
              (payload / "InstallLayout.json").read_bytes(), "Installer layout differs from payload")
     predecessors = _payload(payload, release)
@@ -207,7 +207,7 @@ def _verify_contents(mounted: Path, original: Path, sources: Path, release: Rele
     products.extend((payload / "UpgradeSources" / name, sources / name) for name in predecessors)
     managers, methods = [], []
     for embedded, retained in products:
-        _require(_snapshot(embedded) == trees[retained], "signed product tree mismatch")
+        _require(bundle_snapshot(embedded) == trees[retained], "signed product tree mismatch")
         raw = (embedded / "ProductManifest.json").read_bytes()
         manifest = json.loads(raw)
         _require(raw == community_release.encoded(manifest), "noncanonical product manifest")
@@ -223,7 +223,7 @@ def _verify_contents(mounted: Path, original: Path, sources: Path, release: Rele
     required = signing.encoded_identity(signing.build_identity(installer, managers, methods))
     _require(identity == required and hashlib.sha256(identity).hexdigest() ==
              release.release_identity_sha256, "embedded release identity mismatch")
-    _require(_snapshot(app) == before
+    _require(bundle_snapshot(app) == before
              and [p.name for p in mounted.iterdir()] == [INSTALLER],
              "Installer changed during verification")
 
@@ -253,25 +253,28 @@ def _mounted_device(carrier: Path, mount: Path) -> str:
     _require(len(volumes) == 1 and volumes[0]["mount-point"] == str(mount)
              and os.path.ismount(mount) and bool(os.statvfs(mount).f_flag & os.ST_RDONLY),
              "unexpected mount identity or write access")
-    return volumes[0]["dev-entry"]
+    device = volumes[0]["dev-entry"]
+    _require(isinstance(device, str) and bool(device), "missing attachment device")
+    return device
 
 
 @contextmanager
-def _readonly_mount(carrier: Path, original: Path, sources: Path) -> Iterator[Path]:
+def readonly_mount(carrier: Path, *protected_roots: Path) -> Iterator[Path]:
+    """Only release a verified attachment made here, never a pre-existing volume."""
     _require(not _devices(carrier), "image already attached")
     mount = Path(tempfile.mkdtemp(prefix="radishlex-verify-")).resolve()
     created = mount.lstat()
     may_remove = True
     # Never recursively clean an uncertain mount or detach a pre-existing volume.
     try:
-        _separate(mount, original)
-        _separate(mount, sources)
+        for root in protected_roots:
+            _separate(mount, root)
         may_remove = False
         attachment = _hdiutil("attach", "-readonly", "-nobrowse", "-noautoopen", "-plist",
                               "-mountpoint", str(mount), str(carrier))
         device = _mounted_device(carrier, mount)
-        _require([e["dev-entry"] for e in attachment["system-entities"] if "mount-point" in e
-                  and e["mount-point"] == str(mount)] == [device], "attachment mismatch")
+        _require([(e["mount-point"], e["dev-entry"]) for e in attachment["system-entities"]
+                  if "mount-point" in e] == [(str(mount), device)], "attachment mismatch")
         try:
             yield mount
         finally:
@@ -294,7 +297,7 @@ def verify_image(*, original: Path, sources: Path, installer_sha256: str, **exte
     with history._open_input(carrier, "community DMG"):
         release = history.verify(**external)
         with _check_originals(original, sources, installer_sha256) as trees:
-            with _readonly_mount(carrier, original, sources) as mount:
+            with readonly_mount(carrier, original, sources) as mount:
                 _verify_contents(mount, original, sources, release, trees)
         _require(history.verify(**external) == release, "external release changed")
 

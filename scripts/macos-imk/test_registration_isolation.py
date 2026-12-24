@@ -69,6 +69,53 @@ def changed(sample: isolation.Sample, original: str, **changes) -> isolation.Sam
     ))
 
 
+class FreshRegistrationTests(unittest.TestCase):
+    def setUp(self):
+        self.first = isolation.Sample(1, 501, True, snapshot((), ()), ())
+        self.second = replace(self.first, sequence=2)
+
+    def test_empty_registration_does_not_relax_existing_account_rules(self):
+        pair = (self.first, self.second)
+        isolation.check_fresh_registration(pair, expected_uid=501)
+        with self.assertRaisesRegex(isolation.Rejected, "empty_baseline"):
+            isolation.baseline(pair, ())
+
+    def test_product_or_unlisted_inventory_in_either_sample_stops(self):
+        for change in (
+            {"registry": snapshot((OLD,), ())}, {"registry": snapshot((), MANAGERS)},
+            {"bundles": (bundle(7, HIDDEN),)},
+            {"registry": alternate(snapshot((), ()), "manager", preferred=location(DEFAULT))},
+        ):
+            for pair in ((replace(self.first, **change), self.second),
+                         (self.first, replace(self.second, **change))):
+                with self.subTest(change=change), self.assertRaises(isolation.Rejected):
+                    isolation.check_fresh_registration(pair, expected_uid=501)
+
+    def test_missing_control_account_or_order_cannot_qualify_as_empty(self):
+        for pair in ((), (self.first,), (self.first, self.first),
+                     (self.first, replace(self.second, control_ok=False)),
+                     (self.first, replace(self.second, uid=502))):
+            with self.assertRaises(isolation.Rejected):
+                isolation.check_fresh_registration(pair, expected_uid=501)
+        for uid in (502, 501.0, True):
+            with self.assertRaises(isolation.Rejected):
+                isolation.check_fresh_registration((self.first, self.second), expected_uid=uid)
+
+    def test_contract_query_is_independent_and_must_be_stable(self):
+        contract = snapshot((), (), (DEMO,))
+        first = replace(self.first, registry=contract)
+        isolation.check_fresh_registration((first, replace(self.second, registry=contract)),
+                                          expected_uid=501)
+        with self.assertRaises(isolation.Rejected):
+            isolation.check_fresh_registration((first, self.second), expected_uid=501)
+        values = json.loads(self.first.registry)
+        del values["contract"]
+        with self.assertRaisesRegex(isolation.Rejected, "query_coverage"):
+            isolation.check_fresh_registration(
+                (replace(first, registry=json.dumps(values).encode()), self.second), expected_uid=501
+            )
+
+
 class QueryTests(unittest.TestCase):
     def test_historical_pair_stays_distinct_from_three_queries(self):
         data = json.loads(snapshot())

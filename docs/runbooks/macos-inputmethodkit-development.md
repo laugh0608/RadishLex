@@ -278,9 +278,13 @@ InputMethodKit 候选条属于输入法进程的独立浮层。只截取宿主�
 
 **跨重启复核。** 若历史设备号与现状不一致，保留原始凭据和现场，在打开学习库或恢复输入前停止。不得替换设备号、重算旧摘要或只凭程序签名、inode 一致继续。[只读采集器](../remediation/macos-restart-identity.md#第二批只读采集)仅通过隔离验证，无实机入口。它需要独立固定的 V2 交接摘要，不能接管旧数据根凭据、回滚或生产事务。
 
-先核对[现场停止线](../status/current.md#停止线)。[启动入口](../../platforms/macos-imk/Sources/main.m)与[输入会话](../../platforms/macos-imk/Sources/RadishLexRuntime.m)均从当前用户域解析 `Application Support/RadishLex`。仅更换 bundle 路径或构建目录仍会触及同一数据根。
+[启动入口](../../platforms/macos-imk/Sources/main.m)和[输入会话](../../platforms/macos-imk/Sources/RadishLexRuntime.m)共用当前用户域的 `Application Support/RadishLex`，换包或构建目录无法隔离。
 
-build 41 安装前，旧程序与数据已[整体归档](macos-rev01-rev02-acceptance.md#2026-12-13-当前账户整体归档)。当时空出的固定路径现由冻结现场占用。[原账号重新准入评审](../remediation/macos-restart-identity.md#第八批原账号重新准入评审)结论为暂停。下文的复制、输入及普通清理均不适用于冻结现场。普通清理会递归移除安装副本和 Rime，禁止用于腾空路径。
+[旧程序与数据归档](macos-rev01-rev02-acceptance.md#2026-12-13-当前账户整体归档)后，build 41 占用固定路径。[原账号暂停准入](../remediation/macos-restart-identity.md#第八批原账号重新准入评审)，禁止复制、输入或普通清理，后者会递归移除安装副本和 Rime。
+
+#### 新验收环境的登记基线
+
+引入载体前按[空登记与现场核对](macos-installer-user-domain-acceptance.md#新环境登记样本与现场核对)取证，引入后复查。原账号仍用冻结清单。
 
 #### 受管版本输入准入
 

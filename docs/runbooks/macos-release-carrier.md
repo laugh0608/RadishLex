@@ -23,12 +23,12 @@ maintenance: living
 
 ## 构建
 
-先完成产品装配门禁，再构建社区 Installer 与 DMG：
+本机候选先按[隔离和交接要求](macos-installer-user-domain-acceptance.md#候选-a-的环境与交接)准备开发装配和同一提交的门禁。下列命令按阶段分别授权，已经完成的产品装配不得覆盖重建。第三条包含实际挂载与卸载。
 
 ```bash
-./scripts/build-macos-product.sh
-./scripts/build-macos-release-installer.sh
-./scripts/build-macos-release-dmg.sh
+./scripts/run-low-impact.sh ./scripts/build-macos-product.sh
+./scripts/run-low-impact.sh ./scripts/build-macos-release-installer.sh
+./scripts/run-low-impact.sh ./scripts/build-macos-release-dmg.sh
 ```
 
 输出目录由版本元数据确定。以下 `<version>` 和 `<build>` 须替换为本次实际版本，只有执行 DMG 构建后才存在对应 DMG/evidence：
@@ -60,6 +60,26 @@ python3 scripts/macos-product/community_release.py verify \
 ```
 
 发布页必须明确写明“未使用 Apple Developer ID、未公证，需要用户手动批准”，并直接列出 DMG SHA-256。不能使用“已签名”“Apple 已验证”“通过 Gatekeeper”或等价表述。
+
+### 候选原件保管和取回
+
+只在首次确认装配时登记，批次与完整源码提交由维护者独立确认。以下相对路径以 `target/macos-release/<version>-<build>/` 为根。保管副本放在构建输出之外，不提交到 Git。
+
+| 分组 | 首次留存 | 取回时核对 |
+| --- | --- | --- |
+| 外部三件 | 原 DMG、原 `CommunityReleaseEvidence.json`、从最终签名的 `RadishLex Installer.app/Contents/Resources/ReleaseIdentity.json` 逐字节另存的身份文件 | 按下节原文件名及[独立记录](#历史载体离线复验)比对。构建脚本没有自动导出第三件，禁止重新编码 |
+| 装配原件 | 完整原 Installer、同批 `InstallPayload/` 和最终签名 `Product/`。保留布局、清单、许可、权限、内部链接和签名。归档后保管未展开副本 | 只在登记隔离的复验环境取回，核对内外两套对象。首装 A 使用独立空前驱目录。后续构建 B 从 A 取最终签名 Product，不能用开发副本 |
+| 独立台账 | 批次、提交、版本与构建号、记录原始字节摘要、Installer 树摘要、载荷清单和各 Product 清单摘要。另存输入法完整文件清单及摘要、本机架构和 CDHash | 独立读回并核对摘要和批次，供[原装配维护](#普通修复与移除的原安装器)与[社区进程核验](macos-inputmethodkit-development.md#社区装配的实际进程核验)使用。扩展信息不得写入固定八字段记录 |
+
+按先外部、后内部的顺序复验。授权执行一次真实取回并核对与原件一致后，才可记录保管成功。合成回读只能验证比对逻辑。缺件、取回中断或来源不明时保留证据，禁止从待验物反算原记录。
+
+### DMG 构建失败处理
+
+[构建脚本](../../scripts/build-macos-release-dmg.sh)发现既有载体、证据、重定向目录或 `.release-dmg.*` 时停止。创建并校验临时镜像后，[镜像检查](../../scripts/macos-product/release_image.py)在暂存树外只读挂载。核对唯一卷、设备、安装器文件树与权限、严格签名及发布身份。只有能再次确认本次挂载时才尝试卸载一次，卸载后还要核对镜像和挂载点均已脱离。
+
+- 挂载中断、来源变化、卸载失败或结果不明确时停止。保留暂存、镜像和未确认的挂载点，不重试卸载、不强制卸载、不递归清理。先另行授权只读盘点。
+- 确认卸载后才移出 DMG，随后生成并复验证据。证据写入中断时可能已有最终文件，不能据此判定完成。失败保留现有文件及暂存，禁止覆盖重跑。成功后仅清理本次构建的源副本和空暂存目录。
+- 本次构建内的原件比对不证明独立保管。另按[内部复验](#历史载体内部复验)核对历史原件、逐版前驱及完整装配。
 
 ### 历史载体离线复验
 

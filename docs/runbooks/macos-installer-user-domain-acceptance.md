@@ -24,6 +24,49 @@ maintenance: living
 
 重启、中断、取消和回滚分别授权与取证。按[恢复判据](../remediation/macos-restart-identity.md#恢复前逐项判断)保留原目标 Installer、前驱及同一操作的现场。普通升级不得选择动作 13。保存请求与材料后停止，不能继续本次升级、启动旧版或宣告取消完成。[旧程序资格和最终释放](../remediation/macos-preparation-cancellation-compatibility.md#旧程序资格与验证出口)仍需独立证明。
 
+### 候选 A 的环境与交接
+
+先按[当前状态](../status/current.md#接下来的事项)选定独立环境。下表是分步核对单。每项都要记录批次、完整源码提交、版本与构建号、环境代号、核对时间、实际结果和停止原因。缺证据按待验处理。不要把路径、账号、原始查询、签名正文或用户数据写入仓库。
+
+| 环境 | 允许交接的材料 | 必须排除的混用 |
+| --- | --- | --- |
+| 构建与仓库验证 | 含完整历史的干净检出、锁定工具与缓存。在此装配、签名和检查构建产物 | 不在 build 41 原账号运行。私有目录不能保证登记隔离。普通构建会替换固定输出，禁止共享 Manager build、IMK native、Installer 和历史 target |
+| 原件保管与取回 | 按[保管清单](macos-release-carrier.md#候选原件保管和取回)保留未挂载镜像、未展开归档及分开保管的摘要。在隔离环境用独立副本复验 | 不以构建目录或待验安装副本为唯一依据。任何未知挂载、缺件或摘要漂移都停止 |
+| 干净的受管验收环境 | 先确认控制台账号、独立数据根和登记基线。仅引入同批已核验载体、必要的核验工具和独立对照材料 | 不把构建目录、开发 Installer、展开的签名 Product 或其他批次带入现场。不得通过切换 shell HOME 模拟另一账号 |
+| 原账号 | 仅保留[历史冲突与冻结结论](../remediation/macos-restart-identity.md#第十二批原账号盘点与接管边界) | 不查询或接管旧库，不移走旧程序换取空基线。新环境的结果不能解除原账号冻结 |
+
+独立验收环境须实际证明与构建环境隔离。不同目录或账号本身不能证明无冲突。本机 A → B → C 全程使用同一受管环境。普通维护的破坏性中断用例另用同批候选的独立现场，不用其结果拼接连续升级。
+
+### 新环境登记样本与现场核对
+
+仅在[独立验收环境](#候选-a-的环境与交接)引入候选前使用。沿用[双查询方法](macos-inputmethodkit-development.md#单路径登记与回退判断)与阳性对照，先核对进程，再核对登记。正式输入法、Manager 各自的有序 URL 列表须为空，单项查询须未解析。合同包单列，不能计为产品。未知路径、查询失败和没有结果必须区分。不要打开归档或候选包去验证登记。
+
+[离线检查](../../scripts/macos-imk/registration_isolation.py)的 `check_fresh_registration` 要求独立指定预期 UID、至少两次连续编号的同账号样本、阳性对照成功、三组查询完整稳定、随样本提交的程序清单为空。未列出的副本也须从独立盘点排除。原账号的 `baseline` 仍要求已知登记及冻结清单，不能用新入口绕过。见[合成测试](../../scripts/macos-imk/test_registration_isolation.py)。
+
+该函数不采集系统状态，不证明登记全量、Installer 来源、TIS、双端静止或数据根缺失。现场另按[只读基线](#a-只读基线与产物冻结)确认。引入载体后重新核对登记和进程，不能再沿用引入前的空样本。异常时停止，不注销、不补登、不改权限。
+
+### 同一候选的门禁和装配顺序
+
+下列命令用于核对后续授权范围，每行独立执行。任何一步失败先保留现场。完整门禁、产品构建、签名、挂载及实机操作均须按[授权规则](repository-validation.md#正式分层与授权)另行确认。
+
+1. 在构建环境核实完整 Git 历史、干净提交及[工具链和缓存](macos-product-assembly.md#环境前提)。逐项排除旧输出或链接，特别是 `apps/radishlex-manager/build/macos` 和 `target/` 下的 `macos-imk`、`macos-product`、`macos-install-payload`、`macos-release`。发现冲突即换用新检出，保留原目录。检查前后对照源码，不能沿用含其他修改的结果。
+2. 先核对源码、版本镜像与 Rime 锁，再准备开发装配和空前驱载荷。常规门禁中的 [Installer 检查](../../platforms/macos-product/InstallerApp/check.sh)会重建开发 Installer 并执行非法参数检查。该程序不含发布身份，不能用来首装。
+
+   ```bash
+   ./scripts/run-low-impact.sh ./scripts/build-macos-product.sh
+   ./scripts/run-low-impact.sh ./scripts/build-macos-install-payload.sh
+   ```
+
+3. 用完整提交范围核对[门禁影响](../../scripts/validation_impact.py)。涉及维护执行器的候选需要常规质量和可靠性专项。完整 Installer 专项见 A 节。IMK 合同和原生专项分别按[适用范围](repository-validation.md#入口和唯一归属)记录。原生检查会构建正式标识的包，使用独立输出，不能覆盖候选。按同一源码提交逐项记录实际结果，`--plan` 只展示计划。
+
+   ```bash
+   ./scripts/run-low-impact.sh ./scripts/check-repo.sh
+   ./scripts/run-low-impact.sh ./scripts/check-repo.sh --component reliability
+   ```
+
+4. 在构建环境核对原装配未变后，按[社区构建入口](macos-release-carrier.md#构建)单独生成 Installer 和 DMG。A 不传 `--upgrade-source-product-root`。核实最终 `InstallPayload/UpgradeSources/` 及内嵌同名目录均为空，两个载荷清单的 `upgrade_sources` 均为 `[]`。DMG 构建本身就会挂载。完成原件留存、独立取回及内外复验后再交接。
+5. 引入载体前在验收环境执行 A 节的现场核对。引入后再次核实登记、静止和程序归属，尤其检查 Installer 内嵌程序有无造成冲突。需要人工放行时单独处理。确认准入后另行授权 D.1–4，停在双程序启动之前。
+
 ## 验收分层
 
 社区发布验收必须绑定同一冻结产物，并按以下层次推进：
@@ -69,16 +112,18 @@ Installer 自身只从当前 executable 反推 `Contents/Resources/InstallPayloa
 
 ## A. 只读基线与产物冻结
 
+**构建环境**完成下列三项后再交接，验收账号不运行构建脚本。
+
 1. 确认 `dev` 工作区干净，记录 HEAD。
-2. 完整 Installer 专项须取得当次授权，经 `./scripts/run-low-impact.sh ./scripts/check-macos-installer.sh` 运行。先排除输出覆盖冻结材料的风险，确认 App 内同时存在：
-   - `InstallLayout.json`；
-   - 完整 `InstallPayload/InstallPayloadManifest.json`；
-   - 完整 `InstallPayload/Product/`。
-3. 记录 DMG/evidence、Installer、Manager、InputMethod 的 hash、版本和签名状态；发布验收要求三端均为 strict ad-hoc，双产品 requirement 命中 sealed 有界集合，`TeamIdentifier=not set`。
-4. 运行 `./scripts/cleanup-macos-imk.sh --status`，只读记录 TIS matches/enabled/selected、已安装 bundle、runtime data、userdb family 和 InputMethod 进程。
-5. 按精确进程名只读确认 Manager 与 InputMethod 均停止。沙盒无法读取进程表时必须在获准的真实用户会话复验，不能把 `unavailable` 当作 `stopped`。
-6. 对四个固定对象及其父目录执行 `lstat`/`stat`。不要在基线阶段创建目录、chmod、删除对象或打开数据库。
-7. 全新首装另核实 `~/Applications`、`~/Library/Input Methods` 的 `.radishlex-install-` 保留前缀有无占用。只报告匹配情况，不记录无关目录项或查看其他程序内容。检查范围和实际安装分别授权。
+2. 完整 Installer 专项须取得当次授权，经 `./scripts/run-low-impact.sh ./scripts/check-macos-installer.sh` 运行。先排除输出覆盖冻结材料的风险。核对开发 Installer 内的 `InstallLayout.json`、`InstallPayload/InstallPayloadManifest.json` 和完整 `InstallPayload/Product/`。
+3. 记录最终 DMG、evidence、原 Installer、Manager、InputMethod 的摘要、版本和签名状态。社区装配三端均为 strict ad-hoc，双产品 requirement 命中 sealed 有界集合。缺发布身份的开发 Installer 仅供 B 节使用。
+
+**验收环境**另行授权后由现场人员核对。每次出现不符合预期的结果立即停止，不能用较晚一次成功覆盖先前异常。
+
+4. 先按精确进程名核实 Manager 和 InputMethod 均停止，确认控制台账号与[登记基线](macos-inputmethodkit-development.md#新验收环境的登记基线)。无法读取进程表时停止，不能把 `unavailable` 当作 `stopped`。
+5. 再单独核准 `./scripts/cleanup-macos-imk.sh --status`，记录 TIS、安装副本、运行数据、userdb family 和输入法进程的脱敏状态。全新环境预期 matches/enabled/selected 均为 0。查询可能触发异步启动，查询后及实际操作前都须重新核实双端静止。
+6. 对四个固定对象及父目录执行只读身份核对。全新首装要求两个目标与数据根均缺失，不能预建状态目录、chmod、删除对象或打开数据库。
+7. 另核实 `~/Applications` 和 `~/Library/Input Methods` 的 `.radishlex-install-` 保留前缀无占用。只报告匹配情况，不记录无关目录项或查看其他程序内容。检查范围和实际安装分别授权。
 
 ## B. 开发 bootstrap 负向验收
 
@@ -99,7 +144,7 @@ Installer 自身只从当前 executable 反推 `Contents/Resources/InstallPayloa
 - `ReleaseIdentity.json` format v2 为 Installer sealed resource，双 component target/历史 source requirement 集合与冻结产物逐字节一致；bridge 先验证 Installer 自身 strict ad-hoc 结构，再读取该资源；
 - bridge 复验嵌入 payload manifest、完整 bundle tree 和 exact code identity 后才产生 ready snapshot；
 - `CommunityReleaseEvidence.json` 精确绑定版本、DMG 文件名、大小、DMG SHA-256 与 release identity SHA-256；
-- 独立下载副本的 SHA-256 与发布说明及 evidence 完全一致，用户已通过“隐私与安全性 → 仍要打开”明确放行；
+- 公开发布验收核对独立下载副本的 SHA-256 与发布说明及 evidence，记录用户人工放行。本机开发链按[环境与交接](#候选-a-的环境与交接)核对同批本地载体及人工放行情况，不代替下载验收。
 - 真实 preflight 通过公开 API 证明 Manager/InputMethod 不运行、固定 data handle 未打开；
 - 当前输入源由开发者手动切换，Installer 只读确认，不调用 TIS mutation API。
 

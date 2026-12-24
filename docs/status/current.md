@@ -8,7 +8,7 @@ maintenance: living
 
 ## 当前判断
 
-主线是 [macOS 本机连续升级](../roadmap.md#macos-本机连续升级)。载体内外复验、普通维护和社区签名来源已有仓库实现与定向证据。下一步需验证同一候选的真实装配和受管环境。受管首装并核实来源后恢复 REV-03 / REV-04，再完善 Manager。Linux M5 留到发布准备期。
+主线是 [macOS 本机连续升级](../roadmap.md#macos-本机连续升级)。候选 A 的版本源为 `26.7.1 (42)`，仅完成仓库准备。登记、原件交接和挂载失败处理已做合成验证。待确认独立构建环境和干净验收环境，再按同一提交验证门禁与真实装配。受管首装并核实来源后恢复 REV-03 / REV-04，再完善 Manager。Linux M5 留到发布准备期。
 
 M0–M3、M4 的 build 38 单版本验收、M5-P01–P04 和 P05A 已按当时范围退出。常态分支 `dev`，主线 `master`。
 
@@ -38,10 +38,10 @@ M0–M3、M4 的 build 38 单版本验收、M5-P01–P04 和 P05A 已按当时�
 
 ## 接下来的事项
 
-1. 先明确新候选 A 的登记隔离、原件保管和验收环境，核对同一候选的门禁范围。经分步授权后验证[真实载体内外一致性](../runbooks/macos-release-carrier.md#历史载体内部复验)，在隔离环境验证[普通维护与接续](../macos-installation-transaction.md#普通维护的写入与接续)。跨设备号、旧程序资格和取消最终释放仍关闭。
-2. build 41 [盘点因登记冲突中止](../remediation/macos-restart-identity.md#第十二批原账号盘点与接管边界)，冻结且禁作升级源。分步授权排除冲突、封存并验证空基线后另行首装。
+1. 按[候选 A 的环境与交接](../runbooks/macos-installer-user-domain-acceptance.md#候选-a-的环境与交接)确认隔离的构建环境、独立保管方式和干净的受管环境。先固定包含 build 42 的干净源码提交。真实产品、完整门禁、签名和挂载均未执行。build 41 [登记冲突](../remediation/macos-restart-identity.md#第十二批原账号盘点与接管边界)未解除，原账号不得首装或用作构建现场。
+2. 分步授权后按[同一候选的门禁顺序](../runbooks/macos-installer-user-domain-acceptance.md#同一候选的门禁和装配顺序)验证无前驱装配、[原件取回与内外复验](../runbooks/macos-release-carrier.md#候选原件保管和取回)。另在隔离现场验证[普通维护与接续](../macos-installation-transaction.md#普通维护的写入与接续)。受管环境核实[空基线](../runbooks/macos-inputmethodkit-development.md#新验收环境的登记基线)后另行首装，停在双程序启动前。跨设备号、旧程序资格和取消最终释放仍关闭。
 3. 按[社区签名模式](../runbooks/macos-inputmethodkit-development.md#社区装配的实际进程核验)核实受管程序来源、新合成库与等价起点后，先在 TextEdit [实测 `lanlvzhou` 分段与取消](../runbooks/macos-inputmethodkit-development.md#受管版本输入准入)。旧批两次学习不跨批累计。
-4. 按[本机 A → B → C](../runbooks/macos-installer-user-domain-acceptance.md#本机开发连续升级)实测两次连续升级、其余选词、隐私切换及普通与争锁上屏延迟。各组及回滚另授权。晋级前同一候选补常规质量与适用 macOS 恢复专项，单次完整验证授权覆盖同一修复闭环内的首跑→修复→复跑（目标变化另行授权）。
+4. 按[本机 A → B → C](../runbooks/macos-installer-user-domain-acceptance.md#本机开发连续升级)实测两次连续升级、其余选词、隐私切换及普通与争锁上屏延迟。各组及回滚另授权。晋级前按同一提交复核常规质量与适用 macOS 恢复专项。完整验证授权覆盖同一修复闭环的首跑、修复与复跑，目标变化另行授权。
 5. 过期选择被拒、有效提交不重复、隐私切换不学习且无持续卡顿时，记录收益与误伤，转 REV-09 的 Manager 导入、预览与错误提示。仅凭压力样本不启动排序器重写。
 
 ## 冻结基线与固定边界
@@ -63,7 +63,7 @@ macOS 39/40 已[整体归档](../runbooks/macos-rev01-rev02-acceptance.md#2026-1
 
 macOS 输入与 Manager 达标，新 Debian 13 ARM64 环境和候选包对就绪后，按 [M5 基线审计](../remediation/linux-m5-delivery-baseline-audit.md#40-4-退出评审材料)恢复验收。先复核 [source-first 合同](../remediation/linux-m5-source-first-contract.md)和[载体初态](../remediation/linux-m5-delivery-baseline-audit.md#下一轮最小实测范围)。
 
-1. `40-3 → 40-4` 的精确 T `1773cae` 已覆盖八个自动中断合同，独立 P05C 已实测。按[九项表](../remediation/linux-m5-delivery-baseline-audit.md#六步维护与三个代表恢复边界)补连续 L6、冷启动与修复版本三个代表恢复边界的适用证据。旧包对、单次升级及仓库 `41-1` 元数据不能补缺。
+1. `40-3 → 40-4` 的精确 T `1773cae` 已覆盖八个自动中断合同，独立 P05C 已实测。按[九项表](../remediation/linux-m5-delivery-baseline-audit.md#六步维护与三个代表恢复边界)补连续 L6、冷启动与修复版本三个代表恢复边界的适用证据。旧包对、单次升级及仓库 `42-1` 元数据不能补缺。
 2. [退出评审](../remediation/linux-m5-delivery-baseline-audit.md#p05c-与退出判定)核对独立 P05C 适用性和首次跨窗 13→16 触发未定、分步单选 16→17 的差异，排除严重缺陷后按[原出口](../roadmap.md#m5-收口范围)转入 Android。
 
 其余五个真实中断、VM 管理框架及没有新热点的 CI / 性能优化均后置。不扩大 Linux 发行范围，不附加 macOS 遗留清零或公开发布条件。

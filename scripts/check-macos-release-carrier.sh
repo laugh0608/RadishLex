@@ -17,6 +17,10 @@ PYTHONDONTWRITEBYTECODE=1 python3 \
   "${repo_root}/scripts/macos-product/test_historical_community_release.py"
 PYTHONDONTWRITEBYTECODE=1 python3 \
   "${repo_root}/scripts/macos-product/test_historical_installer.py"
+PYTHONDONTWRITEBYTECODE=1 python3 \
+  "${repo_root}/scripts/macos-product/test_release_image.py"
+PYTHONDONTWRITEBYTECODE=1 python3 \
+  "${repo_root}/scripts/macos-product/test_release_dmg_build.py"
 bash -n "${repo_root}/scripts/build-macos-release-dmg.sh"
 bash -n "${repo_root}/scripts/notarize-macos-release-dmg.sh"
 

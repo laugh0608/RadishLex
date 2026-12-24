@@ -37,6 +37,7 @@ def synthetic_signature(bundle: Path, expected_bundle_id: str) -> signing.Signed
 
 class HistoricalInstallerFixture(unittest.TestCase):
     predecessors = PREDECESSORS
+    current_release = False
 
     def setUp(self) -> None:
         fixture = test_install_layout.InstallLayoutTest()
@@ -49,7 +50,9 @@ class HistoricalInstallerFixture(unittest.TestCase):
         self.installer = self.original / INSTALLER
         self.copy = self.mounted / INSTALLER
         self.layout = fixture.layout
-        metadata = replace(fixture.metadata, product_version="26.6.3", build_number="29")
+        metadata = fixture.metadata
+        if not self.current_release:
+            metadata = replace(metadata, product_version="26.6.3", build_number="29")
         self.original.mkdir()
         self.sources.mkdir()
         self.product = fixture.make_historical_product(
@@ -436,7 +439,7 @@ class InitialInstallerTests(HistoricalInstallerFixture):
         params = dict(original=self.original, sources=self.sources, installer_sha256=self.digest,
                       record=record, record_sha256=hashlib.sha256(record.read_bytes()).hexdigest(),
                       evidence=evidence, carrier=carrier, identity=identity)
-        with patch.object(history, "_readonly_mount", return_value=nullcontext(self.mounted)) as mount:
+        with patch.object(history, "readonly_mount", return_value=nullcontext(self.mounted)) as mount:
             history.verify_image(**params)
             mount.assert_called_once_with(carrier, self.original, self.sources)
             identity.write_bytes(b"other release")

@@ -216,6 +216,21 @@ def compare_samples(samples: tuple[Sample, ...], registry: Registry, roots: dict
         require(inventory(sample.bundles, sample.uid) == roots, "inventory_drift")
 
 
+def check_fresh_registration(samples: tuple[Sample, ...], *, expected_uid: int) -> None:
+    """Compare observations before introducing an Installer into a new account.
+
+    This checks only supplied registration and inventory samples. It does not
+    establish TIS, process, target-directory or data-root absence.
+    """
+    require(type(expected_uid) is int and expected_uid > 0, "account")
+    check_samples(samples, expected_uid, 0)
+    registry = parse_registry(samples[0].registry)
+    require(registry.contract is not None, "query_coverage")
+    require(not registry.input_method.entries and not registry.manager.entries,
+            "product_registration")
+    compare_samples(samples, registry, {})
+
+
 def baseline(
     samples: tuple[Sample, ...], frozen: tuple[Bundle, ...]
 ) -> tuple[Registry, dict[str, Bundle]]:

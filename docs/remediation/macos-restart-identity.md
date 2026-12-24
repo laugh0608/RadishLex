@@ -236,7 +236,7 @@ build 41 旧证据没有历史卷身份和可独立验证的 WAL 摘要，采集
 
 2026-12-19 只读盘点在 Launch Services 登记不唯一时停止。默认项指向仓库内候选，同时返回用户安装副本与归档路径。登记只说明当次查询结果，不能确定实际运行来源。后续最小风险观察先查进程，随后才查输入源。当时未见目标进程，输入源匹配、启用、选中数分别为 2、2、0。[查询输入源可能异步启动程序](../runbooks/macos-installer-user-domain-acceptance.md)，不能据此认定查询后仍静止。未完成文件身份、句柄、事务与目标条件的联合核对，未形成正式清单。
 
-现有证据无法证明开发签名的 build 41 具备受管产品所需的双程序回执与完整历史装配。后续按[本机连续升级](../roadmap.md#macos-本机连续升级)推进。原件继续冻结，不补历史凭据，不将 41 包装成升级源。待[分步授权](../runbooks/macos-inputmethodkit-development.md#实机动作分开授权)重新核对登记、静止、事务和封存条件后，才可讨论实际移交及受管首装。
+开发签名的 build 41 缺少双程序回执与完整装配证明，继续冻结，不补凭据、不作升级源。原账号须[分步授权](../runbooks/macos-inputmethodkit-development.md#实机动作分开授权)复核登记、静止、事务与封存条件后才可讨论移交和首装。[独立环境首装](../runbooks/macos-installer-user-domain-acceptance.md#候选-a-的环境与交接)不解除冻结。
 
 ## 兼容与后续
 
@@ -342,7 +342,7 @@ Apple [TN3127](https://developer.apple.com/documentation/technotes/tn3127-inside
 
 [构建脚本](../../scripts/build-macos-release-installer.sh)复制后重新签署双程序并生成清单。[发布身份](../../scripts/macos-product/release_identity.py)按组件分别汇总目标和历史版本的签名要求，集合成员关系不能证明哪两个组件属于同一版本。[安装布局](../../scripts/macos-product/install_layout.py)核验历史目录及清单，[生产适配器](../../platforms/macos-product/InstallAdapter/src/manifest.rs)按完整产品身份查找前驱。
 
-[DMG 构建](../../scripts/build-macos-release-dmg.sh)检查挂载后的签名与内嵌身份，卸载后先移入 DMG，再从构建目录的发布身份生成 evidence。它未把挂载副本的完整 Installer、身份和 payload 与原件逐项比对。中断可留下只有 DMG 的目录，脚本再次运行会拒绝已有输出。[现有 verify](../../scripts/macos-product/community_release.py)按仓库当前版本推导文件名，升级到 B 后会拒绝原 A。它核对两份指定文件的摘要，不能证明给定身份来自该 DMG。
+[DMG 构建](../../scripts/build-macos-release-dmg.sh)通过[镜像检查](../../scripts/macos-product/release_image.py)核对 Installer 树、模式、签名及内嵌身份，确认卸载后才移入 DMG 并生成 evidence。异常保留现场，身份不明禁止卸载或重跑。模拟不证明真实卸载。[verify](../../scripts/macos-product/community_release.py)按当前版本推导文件名，升级到 B 后拒绝原 A。
 
 留存设计要求在安装前按同一批次核对载体内外的完整对象，独立保留版本、构建号、源码提交、原 DMG 大小与摘要、evidence 摘要、Installer 文件树及签名、发布身份、payload 清单、目标和各前驱清单摘要。复验历史版本须从独立确认记录取得预期值，不能改当前版本号或从待验物生成预期。先验证原件可以完整取回，再确认该批可用。缺项、冲突、复验中断或新旧混装时保留并停止。`target/` 只是构建输出。长期副本应以未挂载、未展开的形式保管，避免增加同标识程序的[登记冲突](#第十二批原账号盘点与接管边界)。[离线脚本](../runbooks/macos-release-carrier.md#历史载体离线复验)仅覆盖外部三件材料，内部材料使用[独立挂载复验](../runbooks/macos-release-carrier.md#历史载体内部复验)，实际留存与取回仍须另验。该流程不提供最新安装代次证明。
 

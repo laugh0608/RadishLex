@@ -56,7 +56,7 @@ maintenance: living
 
 | 归属 | 工作入口 | 交付与核验 |
 | --- | --- | --- |
-| 安装、升级与产品载体 | [载体、运行来源与恢复](remediation/macos-restart-identity.md#签名载体留存运行来源与恢复准入) | [连续升级依赖表](roadmap.md#macos-本机连续升级)串起历史原件复验、修复与移除、实际进程、首装和[连续两轮升级](runbooks/macos-installer-user-domain-acceptance.md#本机开发连续升级) |
+| 安装、升级与产品载体 | [载体、运行来源与恢复](remediation/macos-restart-identity.md#签名载体留存运行来源与恢复准入) | [连续升级依赖表](roadmap.md#macos-本机连续升级)串起历史原件复验、修复与移除、实际进程、[候选交接与首装](runbooks/macos-installer-user-domain-acceptance.md#候选-a-的环境与交接)和[连续两轮升级](runbooks/macos-installer-user-domain-acceptance.md#本机开发连续升级) |
 | 安装、升级与产品载体 | [WAL 与升级恢复](remediation/macos-wal-upgrade-recovery-2026-09.md) | 新事务按准备、接续、取消保存和独立释放分别核对。旧 39/40 的实际中止只作原批次证据 |
 | 质量、供应链与发布 | [产品审阅 REV-01–10](remediation/product-review-2026-09.md) | 负责评测与证据汇总。输入与管理场景归上表各能力，平台实测从[受管版本准入](runbooks/macos-inputmethodkit-development.md#受管版本输入准入)进入 |
 

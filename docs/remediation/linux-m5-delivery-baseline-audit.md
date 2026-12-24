@@ -15,7 +15,7 @@ statusNote: 40-4 的独立 P05C 已有记录，连续 L6 和三个代表恢复�
 | `38-1 → 38-2` | 两个 install 中断的共同恢复合同 | 不证明后续版本出具或撤销启动记录 |
 | `40-2 → 40-3` | 连续六步、冷启动与 `upgrade_quiesced` 恢复 | `40-3` 普通用户启动遇 `PermissionDenied`，旧 root 探测不覆盖桌面进程 |
 | `40-3 → 40-4` | T 的八项自动合同、实物包对、独立 P05C 单次升级、Wayland/X11 与冷启动 | 同一环境的连续 L6、修复版本的三个代表恢复边界及残余问题判定 |
-| 仓库 [product.json](../../packaging/linux/product.json) | `26.7.1+41-1` 仅为本次整理时的仓库元数据 | 不属于上述实测包对，按 [source-first](linux-m5-source-first-contract.md) 单独准入 |
+| 仓库 [product.json](../../packaging/linux/product.json) | `26.7.1+42-1` 仅为仓库元数据 | 不属于上述实测包对，按 [source-first](linux-m5-source-first-contract.md) 单独准入 |
 
 ## 审计结论
 
