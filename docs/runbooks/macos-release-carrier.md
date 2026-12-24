@@ -8,7 +8,7 @@ maintenance: living
 
 ## 发布口径
 
-- 产品版本由仓库根 `version.json` 唯一确定，标准 tag 格式为 `v<product_version>-release`。候选与开放范围以 [current](../status/current.md#停止线) 为准。build 39 当时只有本地 Installer，未制作 DMG。39/40 及独立恢复安装器均已[退役](macos-rev01-rev02-acceptance.md#2026-12-13-当前账户整体归档)，41 保持冻结，均不得作为本机升级输入。
+- 产品版本由仓库根 `version.json` 唯一确定，标准 tag 格式为 `v<product_version>-release`。候选与开放范围以 [current](../status/current.md#停止线) 为准。build 39 当时只有本地 Installer，未制作 DMG。39/40 及独立恢复安装器均已[退役](macos-rev01-rev02-acceptance.md#2026-12-13-当前账户整体归档)，41 按[退役计划](macos-build41-retirement.md)处理，均不得作为本机升级输入。
 - `ProductManifest.json` format v3 固定 `distribution_identity=community-adhoc-v1`。
 - Installer、Manager 与 InputMethod 使用严格 ad-hoc code signature。该签名用于检测包内意外变化和绑定事务 identity，不提供 Apple 认可的发布者认证。
 - DMG 不签名、不提交公证、不含 ticket。`notarize-macos-release-dmg.sh` 在当前模式必须稳定失败关闭。
@@ -23,7 +23,7 @@ maintenance: living
 
 ## 构建
 
-同机首装先确认[开发版退役](macos-build41-retirement.md#第三批封存与退出)，再按[分时构建与交接](macos-installer-user-domain-acceptance.md#候选-a-的环境与交接)准备开发装配和同一提交的门禁。下列命令按阶段分别授权，已经完成的产品装配不得覆盖重建。第三条包含实际挂载与卸载。
+同机首装先确认[开发版退役](macos-build41-retirement.md#分项处置与退役出口)，再按[分时构建与交接](macos-installer-user-domain-acceptance.md#候选-a-的环境与交接)准备开发装配和同一提交的门禁。下列命令按阶段分别授权，已经完成的产品装配不得覆盖重建。第三条包含实际挂载与卸载。
 
 ```bash
 ./scripts/run-low-impact.sh ./scripts/build-macos-product.sh
@@ -64,6 +64,8 @@ python3 scripts/macos-product/community_release.py verify \
 ### 候选原件保管和取回
 
 只在首次确认装配时登记，批次与完整源码提交由维护者独立确认。以下相对路径以 `target/macos-release/<version>-<build>/` 为根。保管副本放在构建输出之外，不提交到 Git。
+
+开发阶段[按用途保留](macos-build41-retirement.md#按用途保留)。通常保留当前版和上一受管版的以下原件，按各自 `UpgradeSources` 补足独立前驱。仍需支持的发行、修复、保留数据重装、回滚或未决操作按各自依赖延长。此规则不裁剪产品事务历史。
 
 | 分组 | 首次留存 | 取回时核对 |
 | --- | --- | --- |

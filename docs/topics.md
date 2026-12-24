@@ -41,7 +41,7 @@ maintenance: living
 | 加密同步与服务连接 | [密码边界](crypto-boundary.md)、[密钥与设备生命周期](sync-key-management.md)、[恢复流程](production-recovery-flow.md)、[私钥 backend 策略](platform-private-key-backend-strategy.md) | 原 ADR / 算法 profile、平台 key runbook 和 backend 资格；compiled、runtime、非导出、hardware-backed、产品资格与用户总 gate 分列 |
 | 加密同步与服务连接 | [payload](sync-payload.md)、[同步编排](sync-orchestration.md)、[服务 API / 存储](sync-server-api-storage.md)、[客户端连接](client-server-connection-plan.md) | M3 与后续同步开放；原矩阵、[本地 HTTPS](runbooks/sync-server-local-smoke.md)、[生产部署](runbooks/sync-server-production-deployment.md)，端点 / 同步域隔离不能由本地探针替代 |
 | 加密同步与服务连接 | [Manager 同步入口](manager-sync-entry-boundary.md)、[恢复与设备授权](manager-recovery-device-auth-flow.md)、[同步产品状态](manager-sync-product-status.md)、[readiness 场景](manager-readiness-scenarios.md) | 原资格链和场景；局部 readiness 不能覆盖 current 的真实用户同步关闭状态 |
-| 安装、升级与产品载体 | [macOS 产品包](macos-product-package-boundary.md)、[程序安装事务](macos-installation-transaction.md)、[数据升级](macos-data-upgrade-coordinator.md)、[Installer](macos-installer-app-boundary.md)、[升级 FFI](ffi-product-upgrade-reference.md) | M4；原程序 / 数据 receipt、[产品装配](runbooks/macos-product-assembly.md)与[用户域验收](runbooks/macos-installer-user-domain-acceptance.md)，旧 39/40 冻结现场从 current 进入 |
+| 安装、升级与产品载体 | [macOS 产品包](macos-product-package-boundary.md)、[程序安装事务](macos-installation-transaction.md)、[数据升级](macos-data-upgrade-coordinator.md)、[Installer](macos-installer-app-boundary.md)、[升级 FFI](ffi-product-upgrade-reference.md) | M4；原程序 / 数据 receipt、[产品装配](runbooks/macos-product-assembly.md)与[用户域验收](runbooks/macos-installer-user-domain-acceptance.md)，旧开发版按[用途](runbooks/macos-build41-retirement.md#按用途保留)决定保留范围 |
 | 安装、升级与产品载体 | [Linux 安装维护](linux-installation-maintenance-boundary.md) | M5-P05A/B/C；[L6 matrix](runbooks/linux-l6-package-matrix.md)、[资产生命周期](runbooks/linux-l6-asset-lifecycle.md)、[独立 P05C](runbooks/linux-p05c-acceptance.md)与原 L1–L5 自动门禁 |
 | 质量、供应链与发布 | [验证分层](technical-plan.md#验证分层)、[里程碑证据规则](roadmap.md#里程碑证据规则)、[发布载体](runbooks/macos-release-carrier.md) | [门禁手册](runbooks/repository-validation.md)、来源 / 许可清单与各批周志；完整门禁遵循[授权范围](agent-collaboration.md#授权范围) |
 | 本地输入与引擎 | [日常输入与候选可达性](remediation/product-review-2026-09.md#rev-04-日常输入对照) | REV-03 / REV-04 与个人化、平台壳协作。真实上屏延迟与锁等待分列，逐例比较首选、可达性、分段、取消和误伤 |
@@ -56,7 +56,7 @@ maintenance: living
 
 | 归属 | 工作入口 | 交付与核验 |
 | --- | --- | --- |
-| 安装、升级与产品载体 | [载体、运行来源与恢复](remediation/macos-restart-identity.md#签名载体留存运行来源与恢复准入) | [连续升级依赖表](roadmap.md#macos-本机连续升级)串起[同机退役与输出复核](runbooks/macos-build41-retirement.md)、原件复验、修复与移除、实际进程、[受管首装和原位升级](runbooks/macos-installer-user-domain-acceptance.md#同机安装和升级判据) |
+| 安装、升级与产品载体 | [载体、运行来源与恢复](remediation/macos-restart-identity.md#签名载体留存运行来源与恢复准入) | [连续升级依赖表](roadmap.md#macos-本机连续升级)串起[旧资产处置与同机退役](runbooks/macos-build41-retirement.md)、原件复验、修复与移除、实际进程、[受管首装和原位升级](runbooks/macos-installer-user-domain-acceptance.md#同机安装和升级判据) |
 | 安装、升级与产品载体 | [WAL 与升级恢复](remediation/macos-wal-upgrade-recovery-2026-09.md) | 新事务按准备、接续、取消保存和独立释放分别核对。旧 39/40 的实际中止只作原批次证据 |
 | 质量、供应链与发布 | [产品审阅 REV-01–10](remediation/product-review-2026-09.md) | 负责评测与证据汇总。输入与管理场景归上表各能力，平台实测从[受管版本准入](runbooks/macos-inputmethodkit-development.md#受管版本输入准入)进入 |
 

@@ -4,7 +4,7 @@ maintenance: frozen
 
 # macOS WAL 升级阻塞与恢复方案
 
-> **历史记录，禁止据此执行。** 供安装与验收维护者追溯原始判断、编号和证据。下文的“当前”、操作建议、路径与授权仅指各批次当时的情况。39/40 与独立恢复安装器均已[退役](../runbooks/macos-rev01-rev02-acceptance.md#2026-12-13-当前账户整体归档)，相关归档和 build 41 不得复用、恢复、重跑或清理。现行约束见[停止线](../status/current.md#停止线)。 新事务及待验范围见[WAL 恢复入口](../remediation/macos-wal-upgrade-recovery-2026-09.md)。
+> **历史记录，禁止据此执行。** 供安装与验收维护者追溯原始判断、编号和证据。下文的“当前”、操作建议、路径与授权仅指各批次当时的情况。39/40 与独立恢复安装器均已[退役](../runbooks/macos-rev01-rev02-acceptance.md#2026-12-13-当前账户整体归档)，39–41 不得复用、恢复或重跑。保留范围见[现行清单](../runbooks/macos-build41-retirement.md#先划定对象)。新事务及待验范围见[WAL 恢复入口](../remediation/macos-wal-upgrade-recovery-2026-09.md)。
 
 本文面向 Installer、数据升级与平台适配维护者，记录 2026-09-09 冻结现场之后的仓库诊断、已批准恢复入口实现、隔离验证及后续 WAL 方案。本文不授权真实恢复，也不提供绕过产品事务的手动 SQL、文件搬移或 receipt 修改命令。当前停止线见 [current](../status/current.md)，真实现场证据见[联合验收入口](../runbooks/macos-rev01-rev02-acceptance.md#build-3940-实机升级暂停2026-09-09)。
 

@@ -4,7 +4,7 @@ maintenance: frozen
 
 # source 39 独立双程序资格执行方案
 
-> **历史记录，禁止据此执行。** 供安装与验收维护者追溯原始判断、编号和证据。下文的“当前”、操作建议、路径与授权仅指各批次当时的情况。39/40 与独立恢复安装器均已[退役](../runbooks/macos-rev01-rev02-acceptance.md#2026-12-13-当前账户整体归档)，相关归档和 build 41 不得复用、恢复、重跑或清理。现行约束见[停止线](../status/current.md#停止线)。 新版本按[实际前驱资格矩阵](../remediation/macos-preparation-cancellation-compatibility.md#实际前驱资格矩阵)复核。
+> **历史记录，禁止据此执行。** 供安装与验收维护者追溯原始判断、编号和证据。下文的“当前”、操作建议、路径与授权仅指各批次当时的情况。39/40 与独立恢复安装器均已[退役](../runbooks/macos-rev01-rev02-acceptance.md#2026-12-13-当前账户整体归档)，39–41 不得复用、恢复或重跑。保留范围见[现行清单](../runbooks/macos-build41-retirement.md#先划定对象)。新版本按[实际前驱资格矩阵](../remediation/macos-preparation-cancellation-compatibility.md#实际前驱资格矩阵)复核。
 
 本文用于审查准备取消的旧程序资格前置条件、证据与逐步授权，不是当前机器上的启动或释放指令。读者为项目所有者、Installer 与 macOS 验证维护者。状态：**2026-11-01 路线复审后已决定保持当前账户/会话；A1/Q1 原负向结果冻结，Q2 暂停，尚无完整运行资格。**
 

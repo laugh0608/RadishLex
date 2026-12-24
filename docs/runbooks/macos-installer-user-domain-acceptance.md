@@ -10,9 +10,9 @@ maintenance: living
 
 本节定义[三个不同开发成果](../roadmap.md#macos-本机连续升级)在同一受管环境的验收范围。使用本地冻结的社区 ad-hoc 装配，无需已有公开版本或发布页独立下载记录。不能把本机结果计为跨正式发布升级证据。缺少 sealed 身份的普通开发 Installer 只适用 B 节负向测试。
 
-**原账号尚未准入。** 按[同机退役手册](macos-build41-retirement.md)退出开发签名的 41，再按[现场停止线](../status/current.md#停止线)分别确认构建与首装资格。39/40、41 和独立恢复工具均不得充当 A、B、C。本机链始终使用当前 Mac 与同一账号，禁止换现场拼接结果。
+**原账号尚未准入。** 按[同机退役手册](macos-build41-retirement.md)处理 41 和影响正式登记的旧副本，再按[现场停止线](../status/current.md#停止线)分别确认构建与首装资格。39/40、41 和独立恢复工具均不得充当 A、B、C。本机链始终使用当前 Mac 与同一账号，禁止换现场拼接结果。
 
-每版按[原件留存要求](../remediation/macos-restart-identity.md#每版要能找回哪份原件)独立固定源码提交、构建号、原 DMG、证据摘要、Installer、发布身份、内嵌 payload 和最终签名 Product。复核完整性、严格签名和内外一致性。仓库升版后先按[历史载体离线复验](macos-release-carrier.md#历史载体离线复验)比对外部文件，再经授权执行[内部复验](macos-release-carrier.md#历史载体内部复验)。外部匹配不能证明镜像内部、原 Installer 或实际进程的来源。缺件、换壳、改号重打、混批或无法确认来源时保留并停止。
+本轮每版按[原件留存要求](../remediation/macos-restart-identity.md#每版要能找回哪份原件)独立固定源码提交、构建号、原 DMG、证据摘要、Installer、发布身份、内嵌 payload 和最终签名 Product。留存范围按[后续用途](macos-build41-retirement.md#按用途保留)复核。核实完整性、严格签名和内外一致性。仓库升版后先按[历史载体离线复验](macos-release-carrier.md#历史载体离线复验)比对外部文件，再经授权执行[内部复验](macos-release-carrier.md#历史载体内部复验)。外部匹配不能证明镜像内部、原 Installer 或实际进程的来源。缺件、换壳、改号重打、混批或无法确认来源时保留并停止。
 
 | 受管阶段 | 本次输入与前提 | 必须单独留存的结果 |
 | --- | --- | --- |
@@ -36,7 +36,7 @@ maintenance: living
 | 程序已安装，源主库缺失或留有孤立附属文件 | [数据准备](../../crates/ime-product-upgrade/src/preparation_files.rs)区分有记录的主库缺失与无法证明从未建库，两者均停止。不能从刚完成 D.4 的空数据状态直接跳到下一轮，也不补建空库绕过检查 |
 | 同版维护、移除后重装 | [修复与移除](macos-release-carrier.md#普通修复与移除的原安装器)须核实原 Installer 摘要和实际槽位。移除默认保留数据，重装还需精确原装配和双备份。不得借此跨版更新或消除未完事务 |
 
-**B 和 C 的装配。** 每版保留匹配的纯源码与核验缓存。新版本取得前一版最终签名的 `Product/`，按独立台账复验后，将 `--upgrade-source-product-root` 明确传给目标 [release Installer 构建脚本](../../scripts/build-macos-release-installer.sh)。只在开发 payload 传参不会自动带入发行包，[DMG 脚本](../../scripts/build-macos-release-dmg.sh)不接收该参数。核对目标内外载荷各含本轮唯一前驱及对应验证程序。禁止从安装目录拼装、用本轮重打包替换前驱或用旧版 Installer 发起新版升级。
+**B 和 C 的装配。** 装配与复验期间保留匹配的纯源码与核验缓存。新版本取得前一版最终签名的 `Product/`，按独立台账复验后，将 `--upgrade-source-product-root` 明确传给目标 [release Installer 构建脚本](../../scripts/build-macos-release-installer.sh)。只在开发 payload 传参不会自动带入发行包，[DMG 脚本](../../scripts/build-macos-release-dmg.sh)不接收该参数。核对目标内外载荷各含本轮唯一前驱及对应验证程序。禁止从安装目录拼装、用本轮重打包替换前驱或用旧版 Installer 发起新版升级。
 
 **正常升级。** 先保留来源数据和可比较的合成起点。中立输入源不能证明 IMK 已退出。另核双端进程、文件占用、空间和两层事务，核对当前装配与前驱回执，再按界面当次授权。动作号仅用于解释[界面合同](../macos-installer-app-boundary.md#新准备-executor-任务入口)，不得直接调用底层写入口。
 
@@ -51,7 +51,7 @@ maintenance: living
 
 | 阶段 | 允许交接的材料 | 必须排除的混用 |
 | --- | --- | --- |
-| 退役 | 确认两项封存、同标识副本去向、登记与固定路径复核结果 | 未完成时不构建产品、不跑完整门禁、不首装 |
+| 退役 | 核实[退出判据](macos-build41-retirement.md#分项处置与退役出口)，确认旧程序、数据去向和保留项，核对登记与固定路径。无关归档可留待以后 | 未完成时不构建产品、不跑完整门禁、不首装 |
 | 构建与仓库验证 | 含完整历史的干净检出、锁定工具与独立输出，本轮装配与签名记录 | 私有目录无法保证登记隔离，禁止覆盖 Manager build、IMK native、Installer 或历史 target |
 | 原件保管与取回 | 按[保管清单](macos-release-carrier.md#候选原件保管和取回)保留未挂载镜像、未展开归档及独立摘要。构建阶段用另取副本复验后核对卸载与输出去向 | 不以构建目录或待验安装副本为唯一依据。未知挂载、缺件或摘要漂移都停止 |
 | 受管验收 | 重新确认控制台账号和空基线后，只引入同批已核验载体、对照材料及匹配版本的核验工具 | 验收阶段不构建产品，不使用开发 Installer、已展开的 Product 或其他批次，不更改 HOME |
