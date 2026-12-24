@@ -239,6 +239,15 @@ int main(void) {
             initWithDriverSnapshot:Snapshot(
                 @"ready", @"begin_repair", @"remove_programs", @"none",
                 @"none", @"repair", 0, @"none")];
+        for (NSString *kind in @[@"repair", @"remove_programs"]) {
+            RLXInstallerPresentation *unverified = [[RLXInstallerPresentation alloc]
+                initWithDriverSnapshot:Snapshot(
+                    @"blocked", @"refresh", @"none", @"product_identity_unavailable",
+                    @"none", kind, 0, @"none")];
+            Require(unverified.failedClosed && [unverified.statusDetail containsString:@"独立留存"] &&
+                    ![unverified isActionEnabled:@"remove_programs"] &&
+                    ![unverified isActionEnabled:@"begin_repair"], @"maintenance requires the original Installer");
+        }
         NSString *removalConfirmation =
             [removal confirmationTextForAction:@"remove_programs"];
         Require([removalConfirmation containsString:@"Application Support"],

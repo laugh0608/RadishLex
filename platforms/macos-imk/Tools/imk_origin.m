@@ -39,7 +39,17 @@ static BOOL developmentSigner(NSDictionary *info) {
     return status == errSecSuccess && [commonName hasPrefix:@"Apple Development: "];
 }
 
-BOOL RLXValidateBundle(NSString *bundle, SecRequirementRef requirement) {
+static BOOL communitySigner(NSDictionary *info) {
+    NSNumber *flags = info[(__bridge NSString *)kSecCodeInfoFlags];
+    NSArray *chain = info[(__bridge NSString *)kSecCodeInfoCertificates];
+    return [flags isKindOfClass:NSNumber.class] &&
+           flags.unsignedLongLongValue == kSecCodeSignatureAdhoc &&
+           [info[(__bridge NSString *)kSecCodeInfoIdentifier] isEqual:@"org.radishlex.inputmethod.macos"] &&
+           !info[(__bridge NSString *)kSecCodeInfoTeamIdentifier] &&
+           (!chain || ([chain isKindOfClass:NSArray.class] && chain.count == 0));
+}
+
+static BOOL validateBundle(NSString *bundle, SecRequirementRef requirement, BOOL community) {
     if (!requirement) return NO;
     NSURL *url = [NSURL fileURLWithPath:bundle isDirectory:YES];
     SecStaticCodeRef code = NULL;
@@ -55,7 +65,16 @@ BOOL RLXValidateBundle(NSString *bundle, SecRequirementRef requirement) {
     CFRelease(code);
     NSDictionary *info = CFBridgingRelease(raw);
     NSString *executable = [bundle stringByAppendingPathComponent:@"Contents/MacOS/RadishLex"];
-    return valid && mainExecutableMatches(info, executable) && developmentSigner(info);
+    return valid && mainExecutableMatches(info, executable) &&
+           (community ? communitySigner(info) : developmentSigner(info));
+}
+
+BOOL RLXValidateBundle(NSString *bundle, SecRequirementRef requirement) {
+    return validateBundle(bundle, requirement, NO);
+}
+
+BOOL RLXValidateCommunityBundle(NSString *bundle, SecRequirementRef requirement) {
+    return validateBundle(bundle, requirement, YES);
 }
 
 static BOOL observe(pid_t pid, NSString *executable, RLXProcessInstance *sample) {
@@ -79,8 +98,8 @@ static BOOL observe(pid_t pid, NSString *executable, RLXProcessInstance *sample)
     return YES;
 }
 
-RLXOriginResult RLXValidateProcess(pid_t pid, NSString *executable,
-                                   SecRequirementRef requirement, RLXProcessInstance *instance) {
+static RLXOriginResult validateProcess(pid_t pid, NSString *executable, SecRequirementRef requirement,
+                                       RLXProcessInstance *instance, BOOL community) {
     RLXProcessInstance initial;
     if (!requirement || !instance || !observe(pid, executable, &initial)) return RLXOriginProcess;
     NSDictionary *selector = @{(__bridge NSString *)kSecGuestAttributePid: @(pid)};
@@ -93,12 +112,23 @@ RLXOriginResult RLXValidateProcess(pid_t pid, NSString *executable,
     CFDictionaryRef raw = NULL;
     BOOL valid = SecCodeCheckValidity(guest, kSecCSDefaultFlags, requirement) == errSecSuccess &&
                  SecCodeCopyStaticCode(guest, kSecCSDefaultFlags, &origin) == errSecSuccess &&
-                 origin && SecCodeCopySigningInformation(origin, kSecCSDefaultFlags, &raw) == errSecSuccess &&
+                 origin && SecCodeCopySigningInformation(origin, community ? kSecCSSigningInformation : kSecCSDefaultFlags, &raw) == errSecSuccess &&
                  SecCodeCheckValidity(guest, kSecCSDefaultFlags, requirement) == errSecSuccess;
     if (origin) CFRelease(origin);
     CFRelease(guest);
     NSDictionary *info = CFBridgingRelease(raw);
-    if (!valid || !mainExecutableMatches(info, executable)) return RLXOriginSignature;
+    if (!valid || !mainExecutableMatches(info, executable) ||
+        (community && !communitySigner(info))) return RLXOriginSignature;
     if (!observe(pid, executable, instance) || !RLXSameProcess(initial, *instance)) return RLXOriginChanged;
     return RLXOriginOK;
+}
+
+RLXOriginResult RLXValidateProcess(pid_t pid, NSString *executable,
+                                   SecRequirementRef requirement, RLXProcessInstance *instance) {
+    return validateProcess(pid, executable, requirement, instance, NO);
+}
+
+RLXOriginResult RLXValidateCommunityProcess(pid_t pid, NSString *executable,
+                                           SecRequirementRef requirement, RLXProcessInstance *instance) {
+    return validateProcess(pid, executable, requirement, instance, YES);
 }

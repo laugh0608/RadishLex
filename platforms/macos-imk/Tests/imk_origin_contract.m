@@ -72,6 +72,10 @@ static RLXProcessInstance checkChild(NSURL *url, NSURL *other, SecRequirementRef
     CHECK(RLXValidateProcess(pid, url.path, reject, &changed) == RLXOriginSignature);
     CHECK(RLXValidateProcess(pid, url.path, pass, &changed) == RLXOriginOK);
     CHECK(RLXSameProcess(instance, changed));
+    CHECK(RLXValidateCommunityProcess(pid, url.path, pass, &changed) == RLXOriginOK);
+    CHECK(RLXSameProcess(instance, changed));
+    CHECK(RLXValidateCommunityProcess(pid, url.path, reject, &changed) == RLXOriginSignature);
+    CHECK(RLXValidateCommunityProcess(pid, other.path, pass, &changed) == RLXOriginProcess);
     changed.microseconds ^= 1;
     CHECK(!RLXSameProcess(instance, changed));
     changed = instance;

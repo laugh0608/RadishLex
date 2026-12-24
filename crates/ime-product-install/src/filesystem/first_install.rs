@@ -2,6 +2,9 @@
 //! private directories and issues a one-use publication handle.
 use super::*;
 use crate::InstallOperationKind;
+use std::collections::hash_map::RandomState;
+use std::hash::BuildHasher;
+use std::sync::OnceLock;
 
 /// Ephemeral binding for a read-only projection and its guarded execution.
 /// It is neither serialized nor included in platform diagnostics.
@@ -14,6 +17,7 @@ pub struct InstallReceiptBinding {
     root: (u64, u64),
     directory: DirectoryIdentity,
     file: FileIdentity,
+    observed_bytes: u64,
 }
 
 impl fmt::Debug for InstallReceiptBinding {
@@ -46,8 +50,8 @@ impl InstallReceiptStore {
             self.inspect_bound_receipt()?.ok_or_else(changed)?
         } else {
             let _directory = self.observe_directory()?;
-            let (receipt, _, file) = self.load_uncontended()?.ok_or_else(changed)?;
-            self.bind_receipt(receipt, file)?
+            let (receipt, bytes, file) = self.load_uncontended()?.ok_or_else(changed)?;
+            self.bind_receipt(receipt, file, &bytes)?
         };
         if observed != expected {
             return Err(changed());
@@ -58,17 +62,22 @@ impl InstallReceiptStore {
     pub(super) fn read_bound_receipt(
         &self,
     ) -> Result<Option<(InstallReceipt, InstallReceiptBinding)>, InstallFilesystemError> {
-        let Some((receipt, _, file)) = self.load_current_internal()? else {
+        let Some((receipt, bytes, file)) = self.load_current_internal()? else {
             return Ok(None);
         };
-        self.bind_receipt(receipt, file).map(Some)
+        self.bind_receipt(receipt, file, &bytes).map(Some)
     }
 
     fn bind_receipt(
         &self,
         receipt: InstallReceipt,
         file: FileIdentity,
+        bytes: &[u8],
     ) -> Result<(InstallReceipt, InstallReceiptBinding), InstallFilesystemError> {
+        // Process-local change detector for in-place, same-length edits. Never
+        // persisted or used as evidence of authenticity. Under the guard the
+        // executor additionally compares the complete canonical receipt.
+        static PROJECTION: OnceLock<RandomState> = OnceLock::new();
         let operation = |id: &str| {
             id.as_bytes()
                 .try_into()
@@ -83,6 +92,7 @@ impl InstallReceiptStore {
             root: (root.device_id(), root.inode()),
             directory: self.state_directory_identity,
             file,
+            observed_bytes: PROJECTION.get_or_init(RandomState::new).hash_one(bytes),
         };
         Ok((receipt, binding))
     }

@@ -177,6 +177,11 @@ static NSString *const RLXUnknownDriverResult = @"unknown_driver_result";
 }
 
 - (NSString *)statusTitle {
+    if (self.failedClosed && [self.errorCode isEqualToString:@"product_identity_unavailable"] &&
+        ([self.operationCode isEqualToString:@"repair"] ||
+         [self.operationCode isEqualToString:@"remove_programs"])) {
+        return @"修复与移除暂不可用";
+    }
     if ([self.primaryActionCode isEqualToString:@"continue_prepared_upgrade"]) { return @"等待继续升级的确认"; }
     if ([self.primaryActionCode isEqualToString:@"begin_source_preparation"]) { return @"等待准备升级词库的确认"; }
     if ([self.primaryActionCode isEqualToString:@"resume_source_preparation"]) { return @"等待继续词库准备的确认"; }
@@ -205,6 +210,11 @@ static NSString *const RLXUnknownDriverResult = @"unknown_driver_result";
 }
 
 - (NSString *)statusDetail {
+    if (self.failedClosed && [self.errorCode isEqualToString:@"product_identity_unavailable"] &&
+        ([self.operationCode isEqualToString:@"repair"] ||
+         [self.operationCode isEqualToString:@"remove_programs"])) {
+        return @"修复或移除须使用原安装器。请保留现场，核对原装配，并按维护手册提供独立留存的安装器摘要后重新启动。";
+    }
     if ([self.primaryActionCode isEqualToString:@"continue_prepared_upgrade"]) {
         return @"词库准备已完成交接，升级尚未完成。继续前请切换到其他输入源并关闭管理器；安装器会核验当前进度与程序身份，完成升级或继续已记录的恢复。";
     }

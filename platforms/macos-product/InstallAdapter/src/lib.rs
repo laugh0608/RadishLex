@@ -27,7 +27,10 @@ mod copy;
 mod first_install;
 #[cfg(test)]
 use first_install::prepare_user_layout;
+mod maintenance;
+mod maintenance_installer;
 mod manifest;
+pub use maintenance_installer::verify_maintenance_installer;
 mod recovery_evidence;
 
 pub use recovery_evidence::{PreSwitchRecoveryEvidence, RecoveryEvidenceError};
@@ -210,6 +213,7 @@ enum InstallOrigin {
 
 pub struct MacOsProductInstallAdapter {
     payload: VerifiedInstallPayload,
+    maintenance_installer: Option<String>,
     layout: VerifiedUserLayout,
     origin: InstallOrigin,
     signature_verifier: Box<dyn MacOsCodeSignatureVerifier>,
@@ -383,7 +387,7 @@ impl MacOsProductInstallAdapter {
             return Err(error(MacOsInstallAdapterErrorCode::InvalidOperation));
         }
         let target = self.layout.program_target(component)?;
-        if receipt.operation_kind() == InstallOperationKind::FirstInstall
+        if receipt.operation_kind() != InstallOperationKind::Upgrade
             && receipt.state() != InstallState::Quiesced
         {
             ProgramSwitchStore::open_existing(target, receipt.operation_id())
@@ -567,6 +571,7 @@ impl MacOsProductInstallAdapter {
             payload,
             layout,
             origin: InstallOrigin::Existing,
+            maintenance_installer: None,
             signature_verifier,
             copier,
             target_product,

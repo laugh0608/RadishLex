@@ -12,7 +12,7 @@ maintenance: living
 
 **准入尚未完成。** 先核对[现场停止线](../status/current.md#停止线)及[历史载体跨版本复验](../remediation/macos-restart-identity.md#历史载体跨版本复验的设计任务)，再核对修复与移除的原装配绑定、社区包实际进程与回滚范围。原账号登记冲突和空基线未经单独解决及复核，不能首装。已退役的 39/40、独立恢复工具与冻结的 41 均不得充当 A、B、C。
 
-每版按[原件留存要求](../remediation/macos-restart-identity.md#每版要能找回哪份原件)独立固定源码提交、构建号、原 DMG、证据摘要、Installer、发布身份、内嵌 payload 和最终签名 Product。复核完整性、严格签名和内外一致性。仓库升版后仍须从独立记录验证原件。缺件、换壳、改号重打、混批或无法确认来源时保留并停止。
+每版按[原件留存要求](../remediation/macos-restart-identity.md#每版要能找回哪份原件)独立固定源码提交、构建号、原 DMG、证据摘要、Installer、发布身份、内嵌 payload 和最终签名 Product。复核完整性、严格签名和内外一致性。仓库升版后先按[历史载体离线复验](macos-release-carrier.md#历史载体离线复验)比对外部文件，再经授权执行[内部复验](macos-release-carrier.md#历史载体内部复验)。外部匹配不能证明镜像内部、原 Installer 或实际进程的来源。缺件、换壳、改号重打、混批或无法确认来源时保留并停止。
 
 | 受管阶段 | 本次输入与前提 | 必须单独留存的结果 |
 | --- | --- | --- |
@@ -122,8 +122,12 @@ Installer 自身只从当前 executable 反推 `Contents/Resources/InstallPayloa
 4. 在打开双端前，只读确认两个固定 bundle 均无 `com.apple.quarantine`，完整 tree/code identity 与 receipt target 不变；用户不应再单独放行 Manager/InputMethod。
 5. 从固定用户域路径启动 Manager，按[实际进程要求](../remediation/macos-restart-identity.md#正常启动与实际进程)复核，排除 App Translocation。确认安装和数据两层门禁均允许，Flutter 主窗口可用。门禁拒绝时不得进入业务初始化。
 6. 开发者在系统设置中手动添加并选择 RadishLex；AI 不点击、不模拟按键、不调用 TIS 注册或选择 API。
-7. 输入前确认社区包的实际进程、精确输入源和前台应用。现有开发签名工具不覆盖社区包，核验缺失或不一致时停止。另获授权后，由开发者用公开合成文本完成最小输入 smoke。输入后复核同一实例，再切回中立输入源。
+7. 输入前确认社区包的实际进程、精确输入源和前台应用。使用[社区签名模式](macos-inputmethodkit-development.md#社区装配的实际进程核验)，核验缺失或不一致时停止。另获授权后，由开发者用公开合成文本完成最小输入 smoke。输入后复核同一实例，再切回中立输入源。
 8. 关闭 Manager/InputMethod 后复验双端 startup gate；日志只保留稳定 decision/error/state。
+
+### 同装配修复与中断复查
+
+经另行授权，按[维护入口](macos-release-carrier.md#普通修复与移除的原安装器)从原装配启动。记录双组件与回执基线。修复须停在 `prepared` 等待再次确认。重开后重新核实装配、双端静止及操作号。完成后重新核实双程序与终态证据，确认保留数据。按[各阶段位置](../macos-installation-transaction.md#普通维护的写入与接续)复核另获授权的中断，错位时停止并保存材料。
 
 ## E. 升级、故障恢复与回滚
 
@@ -150,7 +154,7 @@ Installer 自身只从当前 executable 反推 `Contents/Resources/InstallPayloa
 ## F. 程序移除与回退
 
 1. 开发者手动切换到中立输入源，并在系统设置中手动移除 RadishLex 输入源。
-2. 关闭双端后，在 Installer 中确认“只移除程序并保留数据”。
+2. 关闭双端后，按[维护入口](macos-release-carrier.md#普通修复与移除的原安装器)提供原 Installer 的独立文件树摘要，确认“只移除程序并保留数据”。
 3. completed remove 后两个 bundle 必须不存在；Application Support、userdb、settings、Rime、backup 和历史 receipt 保留。
 4. 若验收基线原先已有受 receipt 证明的 bundle，只能通过对应 source backup/receipt 恢复；不得从构建目录任意复制冒充回滚。
 5. 如需保留数据重装，另行授权后使用原装配的 Installer。确认移除回执、两份 `source-backup.app`、两个空目标和空暂存位置。产品版本、构建号、清单、双程序树或签名身份不一致时停止，缺原装配或备份时保留全部材料。同版本重打包、跨版本和降级均不能借重装绕过升级。原装配重装成功后，按对应的本机或跨正式发布升级条件更新。输入源操作仍单独授权。

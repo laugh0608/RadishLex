@@ -149,7 +149,7 @@ LaunchServices 的[列表查询](https://developer.apple.com/documentation/appki
 
 ### 核对实际启动的输入法
 
-本节工具只核对 Apple Development 签名，见[证书检查](../../platforms/macos-imk/Tools/imk_origin.m)。社区 ad-hoc 包须按[受管版本输入准入](#受管版本输入准入)核实，不能在验证失败后切换签名模式重试。
+本节默认核对 Apple Development 签名，见[原生核验](../../platforms/macos-imk/Tools/imk_origin.m)。社区包显式使用[社区签名模式](#社区装配的实际进程核验)。两种模式均禁止失败后换模式重试。
 
 [三份程序的来源复核](../devlogs/2026-W50.md#2026-12-13-输入法启动来源复核)验证了区分方法。现有 `--status` 的 `running_verified` 只检查同名进程的命令行与固定路径是否相符。[安装启动检查](../../crates/ime-product-install/src/filesystem.rs)在首次启动、无安装状态或无 receipt 时允许继续，只有适用的终态 receipt 才核对运行身份。两者均不能独立证明运行的是指定签名包。
 
@@ -159,9 +159,7 @@ LaunchServices 的[列表查询](https://developer.apple.com/documentation/appki
 2. **实际进程。** 在合成输入前确认目标账号只有一个匹配进程。用 `proc_pidinfo` 和 `proc_pidpath` 核对 PID、用户、启动时间及实际执行路径，必须是 `~/Library/Input Methods/RadishLexInputMethod.app/Contents/MacOS/RadishLex`。用 `SecCodeCopyGuestWithAttributes` 取得运行代码，按冻结的 identifier 和 [CDHash 要求](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements)做[动态签名验证](https://developer.apple.com/documentation/security/seccodecheckvalidity%28_%3A_%3A_%3A%29)，交叉核对[签名主程序 URL](https://developer.apple.com/documentation/security/kseccodeinfomainexecutable)。相同签名可以出现在不同目录，动态验证也不覆盖全部资源。
 3. **输入来源。** 保持 TextEdit 在前台，核对 TIS 的 Bundle ID 和精确拼音 source ID。每组输入前后复核进程实例、路径、文件身份和签名，结合 `--monitor` 记录判断是否切源。无进程、多进程、无法读取、执行文件变化、进程重启或切源时停止该组，不能计入正式通过。只记录脱敏结果，不记录输入正文。
 
-使用 [verify-macos-imk-origin.sh](../../scripts/verify-macos-imk-origin.sh) 执行上述核对。它用本机 SDK 在仓库 `target/` 临时编译只读工具，不启动输入法，不修改登记或输入源，不读取用户库。仅支持当前产品版本和构建号的 Apple Development 原生包。
-
-受管 Installer 的社区 ad-hoc 包不满足该工具的 Apple 签名要求。按[运行来源评审](../remediation/macos-restart-identity.md#正常启动与实际进程)另行确认社区包的核验方案。未能验证实际进程前停止实机输入，不跳过证书检查或借用开发包的结果。
+使用 [verify-macos-imk-origin.sh](../../scripts/verify-macos-imk-origin.sh) 执行上述核对。它用本机 SDK 在仓库 `target/` 临时编译只读工具，不启动输入法，不修改登记或输入源，不读取用户库。要求与当前产品版本和构建号一致。以下命令为开发签名用法。
 
 先从[冻结记录](../devlogs/2026-W50.md#2026-12-13-输入法来源只读验收工具)取得候选路径、清单路径、清单摘要和本机架构的 CDHash。路径从仓库根起写，均须位于 `target/` 下。完整 `.sha256` 清单使用 UTF-8 与 LF，每行依次写文件 SHA-256、两个空格和相对 `Contents/` 的路径，末行也换行。摘要和 CDHash 分别用 64 位与 40 位小写十六进制。缺项、额外文件或目录、链接、属主或权限不符均停止。
 
@@ -183,6 +181,30 @@ origin=(./scripts/verify-macos-imk-origin.sh --manifest "$manifest" \
 开发者聚焦空白 TextEdit 并手动选中“萝卜词核拼音”后，先单独读回 `--monitor` 的最新通知，核实精确的 source ID、Bundle ID 和 `is_radishlex_pinyin=1`。确认[切源记录](../devlogs/2026-W50.md#2026-12-13-build-41-四词建库与输入源添加)已单独返回，再运行 `--before`。只有取得会话摘要并确认期间未切源，才提示开发者输入。组末在 TextEdit 仍处于前台时运行 `--after`，核对完毕再提示返回。调用被拦截、通知中断或来源不符时停止该组，区分命令未启动和核验失败。
 
 切源通知到达时，TextEdit 未必已处于前台。经本组授权，可在 `--before` 前限时等候，只返回 TextEdit 是否在前台，不记录其他应用或文稿。仍须核对最新切源通知并执行正式来源核验。等候超时或正式核验失败就停止本组。切回系统输入源后再核对 `--status`，若产品仍为 `selected=1`，先停止后续操作。
+
+### 社区装配的实际进程核验
+
+仅用于获准的受管验收。先按[载体内部复验](macos-release-carrier.md#历史载体内部复验)确认装配，使用与仓库版本及构建号一致的候选。由独立留存的最终签名 Product 提供 `ProductManifest.json` 原始字节 SHA-256、输入法完整文件清单及摘要、精确主程序和本机架构的 CDHash。清单格式和候选路径约束沿用上节。禁止从待验安装目录生成预期身份。
+
+```bash
+community=(./scripts/verify-macos-imk-origin.sh --signature-mode community-adhoc-v1 \
+  --manifest "$manifest" --manifest-sha256 "$manifest_sha256" --cdhash "$cdhash")
+"${community[@]}" --candidate "$candidate"
+```
+
+静态结果只核验输入法候选，禁止提供安装回执参数。实机两次调用按上节前台、人工切源和通知要求分开授权。下列命令分别在输入前、同一组输入结束后执行。中间步骤须人工确认，不能连跑。
+
+```bash
+"${community[@]}" --product-manifest-sha256 "$product_manifest_sha256" --before
+```
+
+```bash
+"${community[@]}" --product-manifest-sha256 "$product_manifest_sha256" --after "$session"
+```
+
+[驱动](../../scripts/macos-imk/verify_origin.py)通过低影响脚本离线构建[受管装配检查工具](../../platforms/macos-product/InstallAdapter/examples/community_origin.rs)，只接受本次 Cargo 构建明确报告的唯一原生程序路径。从控制台账号取得主目录与 UID。检查外层安装状态、已完成的首装、升级或同装配修复、双程序目录与安装证据、严格社区签名、完整程序树和独立清单摘要。移除、回滚、无回执或安装中均不准入。数据升级门禁仍须单独通过。
+
+每次采样重复读取受管装配和实际进程。会话摘要另含签名模式、产品清单、回执与文件身份，不能跨安装代次或签名模式使用。原生工具核对无开发者证书链的 ad-hoc 身份、固定标识、CDHash、动态代码、精确主程序、唯一进程、TIS 与前台 TextEdit。采样失败立即停，保留脱敏分类。工具不检查 Manager 的运行进程，也不读取用户业务数据。
 
 ## 人工 smoke
 
@@ -262,10 +284,10 @@ build 41 安装前，旧程序与数据已[整体归档](macos-rev01-rev02-accep
 
 #### 受管版本输入准入
 
-**实际进程核验仍待补齐，当前不得恢复输入。** 先读[停止线](../status/current.md#停止线)。build 41 的程序、安装副本、库和凭据保持冻结，不能接管、清理或作为升级源。39/40 的归档不得提取复用。后续每步需重新授权。
+**社区签名核验已实现，真实受管环境尚未验收，当前不得恢复输入。** 先读[停止线](../status/current.md#停止线)。build 41 的程序、安装副本、库和凭据保持冻结，不能接管、清理或作为升级源。39/40 的归档不得提取复用。后续每步需重新授权。
 
 1. 从[本机开发连续升级](macos-installer-user-domain-acceptance.md#本机开发连续升级)核实当前操作、固定双程序及完整装配。全新首装由 Installer 独占创建数据根，首装完成后按回执核对归属，再单独建立新的合成库。升级后延续受管库。根或回执缺失、身份漂移、仍有阻断启动的事务时，保留现场并停止。
-2. 确认程序安装和数据升级两层启动门禁放行。按[社区包实际进程要求](../remediation/macos-restart-identity.md#正常启动与实际进程)，用独立留存的签名清单、架构和 CDHash 核对实际运行的程序、用户、固定路径、启动时间及动态签名。输入前后复核同一实例、准确 TIS 输入源和 TextEdit 前台。核验能力或证据缺失即停。
+2. 确认程序安装和数据升级两层启动门禁放行。按[社区包实际进程要求](#社区装配的实际进程核验)，用独立留存的签名清单、架构和 CDHash 核对实际运行的程序、用户、固定路径、启动时间及动态签名。输入前后复核同一实例、准确 TIS 输入源和 TextEdit 前台。核验能力或证据缺失即停。
 3. 先确认合成库来源、聚合基线、候选位置与本组用例的等价性。按[当前顺位](../status/current.md#接下来的事项)先独立观察 `lanlvzhou` 分段与取消，其他用例分组授权。旧批次学习次数不得累计到本批。退出或异常时保留程序和数据，按[恢复条件](../remediation/macos-restart-identity.md#恢复前逐项判断)独立处理。
 
 #### 开发签名包输入准入

@@ -127,6 +127,7 @@ pub enum InstallerDataPolicy {
 enum IntentBinding {
     None,
     FirstInstall(InstallReceiptBinding),
+    Maintenance(InstallReceiptBinding),
     Recovery(RecoveryIntentBinding),
 }
 
@@ -190,6 +191,13 @@ pub struct InstallerViewSnapshot {
 }
 
 impl InstallerViewSnapshot {
+    pub const fn maintenance_binding(self) -> Option<InstallReceiptBinding> {
+        match self.binding {
+            IntentBinding::Maintenance(binding) => Some(binding),
+            _ => None,
+        }
+    }
+
     /// Eligibility comes from the composition layer's freshly inspected, bound
     /// receipts, never from an AppKit parameter.
     pub fn with_pre_switch_recovery(
@@ -542,6 +550,15 @@ pub fn inspect_installer_view(
         view.binding = status
             .receipt_binding()
             .map_or(IntentBinding::None, IntentBinding::FirstInstall);
+    } else if view.offers(InstallerAction::RemovePrograms)
+        || matches!(
+            view.operation_kind,
+            Some(InstallOperationKind::Repair | InstallOperationKind::RemovePrograms)
+        )
+    {
+        view.binding = status
+            .receipt_binding()
+            .map_or(IntentBinding::None, IntentBinding::Maintenance);
     }
     view
 }
@@ -684,6 +701,13 @@ pub struct AuthorizedInstallerIntent {
 }
 
 impl AuthorizedInstallerIntent {
+    pub const fn maintenance_binding(self) -> Option<InstallReceiptBinding> {
+        match self.binding {
+            IntentBinding::Maintenance(binding) => Some(binding),
+            _ => None,
+        }
+    }
+
     pub const fn first_install_binding(self) -> Option<InstallReceiptBinding> {
         match self.binding {
             IntentBinding::FirstInstall(binding) => Some(binding),
@@ -798,8 +822,14 @@ pub fn authorize_installer_action(
         ),
         requires_platform_preflight: true,
         binding: if action == InstallerAction::AbortPreSwitchUpgrade
-            || operation_kind == Some(InstallOperationKind::FirstInstall)
-        {
+            || matches!(
+                operation_kind,
+                Some(
+                    InstallOperationKind::FirstInstall
+                        | InstallOperationKind::Repair
+                        | InstallOperationKind::RemovePrograms
+                )
+            ) {
             snapshot.binding
         } else {
             IntentBinding::None

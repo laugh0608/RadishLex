@@ -1,7 +1,7 @@
 ---
 maintenance: living
 status: partial
-statusNote: 已有隔离验证，历史载体跨版本复验和社区包实际运行来源待补。
+statusNote: 内外复验、普通维护接续和社区签名来源已有定向证据。真实载体与受管进程待验。
 ---
 
 # macOS 跨重启文件身份与验收凭据
@@ -330,7 +330,7 @@ Apple [TN3127](https://developer.apple.com/documentation/technotes/tn3127-inside
 
 ## 签名载体留存、运行来源与恢复准入
 
-2026-12-19 从 `fd17566e` 评审生产路径。以下 A、B、C 指未来三个不同构建号的受管版本。原账号尚无可用的 A。build 41、已归档的 39/40 及独立恢复工具均不得代入。此次只调整 Manager 启动顺序，其余缺口保留为实施前置条件。
+2026-12-19 从 `fd17566e` 评审生产路径。以下 A、B、C 指未来三个不同构建号的受管版本。原账号尚无可用的 A。build 41、已归档的 39/40 及独立恢复工具均不得代入。12 月 19 日仅调整 Manager 启动顺序。12 月 24 日完成历史载体内外复验工具、普通维护绑定与中断接续、社区签名来源工具。实机准入仍关闭。
 
 ### 每版要能找回哪份原件
 
@@ -344,17 +344,39 @@ Apple [TN3127](https://developer.apple.com/documentation/technotes/tn3127-inside
 
 [DMG 构建](../../scripts/build-macos-release-dmg.sh)检查挂载后的签名与内嵌身份，卸载后先移入 DMG，再从构建目录的发布身份生成 evidence。它未把挂载副本的完整 Installer、身份和 payload 与原件逐项比对。中断可留下只有 DMG 的目录，脚本再次运行会拒绝已有输出。[现有 verify](../../scripts/macos-product/community_release.py)按仓库当前版本推导文件名，升级到 B 后会拒绝原 A。它核对两份指定文件的摘要，不能证明给定身份来自该 DMG。
 
-留存设计要求在安装前按同一批次核对载体内外的完整对象，独立保留版本、构建号、源码提交、原 DMG 大小与摘要、evidence 摘要、Installer 文件树及签名、发布身份、payload 清单、目标和各前驱清单摘要。复验历史版本须从独立确认记录取得预期值，不能改当前版本号或从待验物生成预期。先验证原件可以完整取回，再确认该批可用。缺项、冲突、复验中断或新旧混装时保留并停止。`target/` 只是构建输出。长期副本应以未挂载、未展开的形式保管，避免增加同标识程序的[登记冲突](#第十二批原账号盘点与接管边界)。该流程尚未自动化，也不提供最新安装代次证明。
+留存设计要求在安装前按同一批次核对载体内外的完整对象，独立保留版本、构建号、源码提交、原 DMG 大小与摘要、evidence 摘要、Installer 文件树及签名、发布身份、payload 清单、目标和各前驱清单摘要。复验历史版本须从独立确认记录取得预期值，不能改当前版本号或从待验物生成预期。先验证原件可以完整取回，再确认该批可用。缺项、冲突、复验中断或新旧混装时保留并停止。`target/` 只是构建输出。长期副本应以未挂载、未展开的形式保管，避免增加同标识程序的[登记冲突](#第十二批原账号盘点与接管边界)。[离线脚本](../runbooks/macos-release-carrier.md#历史载体离线复验)仅覆盖外部三件材料，内部材料使用[独立挂载复验](../runbooks/macos-release-carrier.md#历史载体内部复验)，实际留存与取回仍须另验。该流程不提供最新安装代次证明。
 
 ### 历史载体跨版本复验的设计任务
 
-下一批先写复验设计。以仓库从 A 升到 B、仍需确认原 A 为例，沿用[社区载体手册](../runbooks/macos-release-carrier.md#发布前复验)及现有脚本，保持当前版本的发布检查。设计须回答三件事。
+#### 2026-12-24 复验设计与证据来源
 
-1. **从哪里取得预期值。** 独立确认记录须指明 A 的发行批次、版本、构建号及原证据摘要。区分发布时留存的依据与本次从材料计算的结果。不能用 B 的元数据、待验文件自带的声明或 build 41 的交接记录作信任起点。
-2. **分别能证明什么。** 先核对未挂载 DMG 和证据文件，再说明如何另行核对载体内的 Installer、发布身份、payload、最终签名 Product 与精确前驱。单独列出哪些检查不需要挂载，哪些需要另行授权。摘要匹配不能单独授予安装、重装、升级或实际进程资格。
-3. **哪些结果能继续。** 用虚构 A、B 列出正反例。原 A 在 B 下应可复验，当前 B 的检查仍须拒绝拿 A 冒充 B。同版换壳、混用两版材料、证据随载体一起替换、仅有 DMG、发布中断或内外不符均须保留并停止。明确失败后的只读重查与人工判定边界。
+仓库已升至 B 时，用独立入口核对 A 的外部原件。[当前版本发布检查](../runbooks/macos-release-carrier.md#发布前复验)始终按本次仓库元数据判定 B。两者分开调用，禁止在当前检查失败后自动切换模式。全程不改版本、不补造 evidence、不写回原件或事务状态。
 
-交付物为证据来源表、核对顺序、失败处理及合成用例预期。签名策略、回执格式和真实载体操作均不随设计开放。
+| 输入 | 从哪里取得 | 可以确认的范围 |
+| --- | --- | --- |
+| 预期记录摘要 | 由维护者从独立保管的台账中按本次目标 A 选定，使用原始记录字节的 SHA-256 | 固定本次比对基准。不得由待验目录、待验记录或 build 41 交接材料临时计算并自证 |
+| 批次复核记录 | 最初确认装配时另存的本地只读材料，绑定批次号、完整源码提交、版本、构建号、DMG 大小与摘要、发布身份摘要和原 evidence 摘要 | 批次和提交由保管者见证。v1 evidence 没有这两个字段，不能由 DMG 反推源码、当前安装代次或保管者身份 |
+| 未挂载原件 | 固定名称的 DMG、`CommunityReleaseEvidence.json` 和独立留存的 `ReleaseIdentity.json` 原始字节 | 仅比对外部三件材料。文件摘要相符不证明给定 identity 位于该 DMG 内，不验证签名、公证或实际进程 |
+| 完整装配及前驱 | 上节要求保留的原 Installer、签名与文件树、内嵌 identity 和 payload、最终签名 Product、许可、清单及每个前驱 | 另行授权后核对内部一致性。外部三件核对不能替代本行，缺少任何适用原件时仍不可安装 |
+
+#### 核对顺序与失败处理
+
+1. 先确认目标批次及独立记录摘要。只读校验记录和原 evidence 的原始字节，再按 A 的版本与构建号限定唯一文件名。核对固定产品、community 身份、未公证标记与 v1 规范编码。按独立记录重建 v1 对照字节，再比对 DMG 实际大小、DMG 与发布身份的实际摘要。
+2. 不打开镜像内容。以同一组打开的普通文件核对，拒绝链接、缺件、重名替换和读取期间的身份变化。全部成功只记录本次外部比对结果。核对结束后原件若移动或改变，使用前重新核对。
+3. 进入内部检查须另行授权只读挂载与卸载，确认本次镜像和挂载来源、唯一 Installer、完整文件树及严格签名。与独立原件逐项比对内嵌发布身份、安装布局、payload 清单、目标与全部前驱的最终签名产品和双组件组合。按[装配验证](../../scripts/macos-product/install_layout.py)核对每个精确版本，不能从两组签名要求各取一个拼成前驱。结束后核实卸载和原件未变。
+4. 任一步失败或中断均保留现场并停止。只读重查先区分拿错批次、缺件、发布中断与文件变化，记录失败阶段，由维护者确认独立原件能否重新取回。不得覆盖失败材料、改名重签、从候选生成预期值或沿用上次成功结论。整套可信记录与摘要同时被替换超出本地工具的判定能力。
+
+#### 合成验收表
+
+[外部测试](../../scripts/macos-product/test_historical_community_release.py)以合成字节覆盖前四组。[内部测试](../../scripts/macos-product/test_historical_installer.py)用临时目录、模拟挂载和签名观察覆盖最后一组，另核对无前驱首装、同版换壳、前驱错配、产品清单重复字段、对象替换和卸载条件。尚未用真实镜像验证。
+
+| 用例 | 预期 |
+| --- | --- |
+| 仓库 B，独立 A 记录与原 A 三件齐全 | 历史入口仅报告外部匹配。现行发布入口拒绝 A，继续接受匹配的 B |
+| 同版换壳、替换 identity、混用 A/B，或重算替换后的 evidence | 受独立原记录约束，拒绝 |
+| 同换载体、identity、evidence 和批次记录，保留独立原摘要 | 在记录摘要处拒绝 |
+| 仅有 DMG、发布中断、重复或额外字段、非规范 evidence、链接、读取中替换 | 拒绝且不写入、不补件 |
+| 外部匹配但内部身份、签名、组件组合或前驱有差异 | 外部入口无法判断，必须停在独立内部核验。真实镜像和实际安装验收另列 |
 
 ### 正常启动与实际进程
 
@@ -364,7 +386,9 @@ Apple [TN3127](https://developer.apple.com/documentation/technotes/tn3127-inside
 
 修正方案保留主窗口唤醒时的私有权限掩码和父类回调。正常启动先检查安装、再检查数据，只在全部允许后从 [FlutterAppDelegate 既有连接](https://api.flutter.dev/macos-embedder/interface_flutter_app_delegate.html)取得唯一指定的主窗口，初始化一次 Flutter、插件和通道，最后转发父类启动通知。拒绝、未知结果、主窗口缺失、类型错误或重复启动均阻断。两种专用 smoke 仍各自处理后退出，不创建 Flutter。[本批定向验证](../devlogs/2026-W51.md#2026-12-19-macos-载体复验与-manager-启动)覆盖主界面连接、两层门禁的拒绝与通过路径及两种 smoke 的分流。实际窗口和插件生命周期待验。
 
-[输入法来源核验](../runbooks/macos-inputmethodkit-development.md#核对实际启动的输入法)的[原生要求](../../platforms/macos-imk/Tools/imk_origin_main.m)和[证书检查](../../platforms/macos-imk/Tools/imk_origin.m)限定 Apple Development。社区装配须另行评审显式签名模式，保留原有模式并禁止失败后换模式重试。从冻结装配取得独立文件清单、精确主程序及本机架构 CDHash，结合双目标、当前回执、唯一进程的用户、路径、启动时间和[动态代码验证](https://developer.apple.com/documentation/security/seccodecheckvalidity%28_%3A_%3A_%3A%29)复核。输入前后还须核对同一进程、TIS 与 TextEdit 前台。任一不明即停。未补齐前不得据启动成功恢复实机输入。
+[输入法来源核验](../runbooks/macos-inputmethodkit-development.md#核对实际启动的输入法)默认验证 Apple Development。受管版本须显式选择[社区签名模式](../runbooks/macos-inputmethodkit-development.md#社区装配的实际进程核验)，两种模式不互相重试。[原生检查](../../platforms/macos-imk/Tools/imk_origin.m)按固定模式核对主程序路径、签名、架构 CDHash 及[动态代码](https://developer.apple.com/documentation/security/seccodecheckvalidity%28_%3A_%3A_%3A%29)。[受管检查](../../platforms/macos-product/InstallAdapter/examples/community_origin.rs)要求当前安装已完成且与独立产品清单相符，同时比对双端位置、树和签名证据。中止、回滚和缺回执的历史兼容分支不能据此放行输入。
+
+[采样工具](../../scripts/macos-imk/verify_origin.py)在输入前后分别复查当前用户、唯一进程、启动时间、磁盘清单、回执、精确拼音模式及前台 TextEdit。会话只输出摘要。合成观察及临时进程签名测试不能证明真实 IMK、TIS、Manager 进程或数据层门禁。真实组件和前台验收仍须单独取得授权。
 
 ### 恢复前逐项判断
 
@@ -373,8 +397,28 @@ Apple [TN3127](https://developer.apple.com/documentation/technotes/tn3127-inside
 | 状态 | 可评估的下一步 | 必须停止的情形 |
 | --- | --- | --- |
 | 首装或保留数据重装 | 按[首装与保留数据重装](../macos-installation-transaction.md#首装与保留数据重装)复核原目标、双备份、程序位置及前驱 | 已有根无回执、丢失原包或不同装配，不按新装处理 |
-| 普通修复或移除 | 另核原 Installer、完整来源、操作号和实际位置。修复不能替代升级 | v1 修复只要求发布版本相同和产品、组件标识兼容。仅凭同版本或界面可继续，无法证明当前 Installer 与原件相同 |
+| 普通修复或移除 | 另核原 Installer、完整来源、操作号和实际位置。修复不能替代升级 | [执行前核验](../macos-installation-transaction.md#普通维护的写入与接续)要求完整产品身份、原 Installer 独立摘要和授权时的回执。版本号相同、缺原件或证据错位均不得单独放行 |
 | 新升级准备、交接及续跑 | [准备入口](../../platforms/macos-product/InstallerBridge/src/preparation.rs)核对精确来源和目标。[交接后](../../platforms/macos-product/InstallAdapter/src/continuation.rs)再按绑定材料和阶段验证。仍须有对应授权与双层互斥 | 前驱或目标错配、丢失绑定材料、设备号漂移及阶段不明均阻断，不经旧普通入口重建 |
 | 旧升级中断或准备取消 | [切换前中止](../../platforms/macos-product/InstallerExecutor/src/recovery.rs)仅适用指定阶段及成套证明。动作 13 仅保存[取消请求](macos-preparation-cancellation-compatibility.md#本机连续升级的取消边界) | 不能把缺失恢复证明当作普通续跑许可。保存取消后本版不能继续该次升级或完成取消，禁止推定旧程序资格 |
 
-[生产入口](../../platforms/macos-product/InstallerBridge/src/lib.rs)核对已装双程序后按 release 判断匹配。[普通执行器](../../platforms/macos-product/InstallerExecutor/src/lib.rs)恢复修复时，可在预检后从 `prepared` 推进到 `quiesced`，目标整体验证见[后续暂存](../../platforms/macos-product/InstallAdapter/src/lib.rs)。移除事务没有目标产品字段。因此，还需单独评审如何在第一次状态写入前绑定该操作所需的原装配。已有签名和逐组件核验仍有效，不能据此断言任意重打包都能安装。本批不更改上述事务语义。
+#### 2026-12-24 普通修复与移除的装配审阅
+
+以下记录 `e986ae86` 上的整改前行为，保留审阅依据。当前实现及定向证据见[整改结果](#普通维护整改结果)。
+
+| 检查点 | 整改前行为 | 当时缺少的判断 |
+| --- | --- | --- |
+| 发现与授权 | [启动入口](../../platforms/macos-product/InstallerBridge/src/bootstrap.rs)先核对当前 Installer 的社区签名和发布声明。[Bridge](../../platforms/macos-product/InstallerBridge/src/lib.rs) 用回执核验已装双程序，再按版本及构建号分类。进行中的普通维护跳过这项已装判断。[Driver](../../platforms/macos-product/InstallerDriver/src/lib.rs) 提供修复、移除或相应的重试和接续动作 | 普通维护的授权信息未保留当时的回执身份。[执行器](../../platforms/macos-product/InstallerExecutor/src/lib.rs) 持锁重读，但接续只核对操作类型与动作所允许的阶段，不能排除同阶段换操作号 |
+| 新建与重试 | `plan_operation` 从上一终态取来源，修复使用当前载荷作目标，移除没有目标。平台预检、取新操作号后持久化 `prepared`。[核心](../../crates/ime-product-install/src/lib.rs) 校验根、前驱号、来源连续性及同号证据追加 | 修复只要求产品与组件 ID 兼容且同版。现有[执行器合成测试](../../platforms/macos-product/InstallerExecutor/src/tests.rs)明确接受同版清单、两份程序树和签名证据都变化的修复。移除也须另核原 Installer |
+| 确认与接续 | 普通维护[预检](../../platforms/macos-product/InstallerExecutor/src/first_install.rs)使用当前产品。确认后先写 `quiesced`，再打开程序事务目录、核对并记录来源。[适配器](../../platforms/macos-product/InstallAdapter/src/lib.rs)在修复暂存时才将重新读取的目标与回执目标完整比较 | 从 `target_staged` 及以后接续不会重走暂存比较。移除从不暂存目标。已有逐件检查、终态验证及首装专用复核仍各自有效，不能据此判定任意重打包都能通过 |
+
+整改前移除存在接续缺口。`quiesced` 先核对双程序原位，再依次备份 Manager、输入法，最后进入 `source_preserved`。若 Manager 已改名到备份位，阶段仍为 `quiesced`，接续会先在 `verify_and_record_source` 检查已空的原位，无法进入[底层已移动分支](../../crates/ime-product-install/src/program_switch.rs)。[底层重试测试](../../crates/ime-product-install/src/program_switch/tests.rs)未覆盖这条完整调用链。
+
+#### 普通维护整改结果
+
+[Bridge](../../platforms/macos-product/InstallerBridge/src/maintenance.rs)把一次界面确认与原件摘要、当次回执绑定。[执行器](../../platforms/macos-product/InstallerExecutor/src/ordinary_maintenance.rs)在持锁、预检和取号回调返回后复核。[适配器](../../platforms/macos-product/InstallAdapter/src/maintenance.rs)按阶段检查双端位置及证据。[原装配摘要](../../platforms/macos-product/InstallAdapter/src/maintenance_installer.rs)从独立保管记录取得，采用与历史载体工具一致的树编码。v1 不持久化外壳摘要，操作者必须选对原始批次。
+
+已落实的约束和测试范围如下。
+
+1. 保留 v1 原回执解码和历史证据。持锁后及预检、取号等回调返回后，在首次写回执、创建事务目录或移动程序前重核授权时的根、回执身份、操作号、阶段与实物。缺项、漂移或旧的同版异装配未终结事务均保留并停止。
+2. 修复要求来源与目标的完整产品身份相同。移除按来源核对，保持无目标语义。两者都须单独核对原 Installer，完整产品身份仍无法识别只更换外壳的情况。保留数据重装继续走首装专用路径。
+3. [执行器测试](../../platforms/macos-product/InstallerExecutor/src/tests/maintenance.rs)覆盖装配变化、回调后替换、同阶段换操作号或等长改写、移除双端改名、目录同步和逐件证据落盘后的八个中断点。[适配器测试](../../platforms/macos-product/InstallAdapter/src/maintenance_tests.rs)在真实临时目录中用合成签名服务核对修复、移除及错位拒绝。两个层次独立测试，完整产品联调仍待验。拒绝时断言回执字节、事务目录、双程序和备份未变。已移动的程序须同时证明原位空缺和备份精确匹配，位置不明时禁止继续。

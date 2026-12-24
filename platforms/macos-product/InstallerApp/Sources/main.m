@@ -1,5 +1,6 @@
 #import <Cocoa/Cocoa.h>
 #include <stdio.h>
+#include <string.h>
 
 #import "RLXInstallerApplicationMenu.h"
 #import "RLXInstallerBridge.h"
@@ -181,9 +182,15 @@ static NSString *const RLXDataRoot = @"Library/Application Support/RadishLex";
 
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
-        (void)argv;
         if (argc != 1) {
-            return 2;
+            const char prefix[] = "--maintenance-installer-sha256=";
+            if (argc != 2 || strncmp(argv[1], prefix, sizeof(prefix) - 1) != 0) {
+                return 2;
+            }
+            const char *digest = argv[1] + sizeof(prefix) - 1;
+            if (strlen(digest) != 64 || strspn(digest, "0123456789abcdef") != 64) {
+                return 2;
+            }
         }
         NSApplication *application = NSApplication.sharedApplication;
         RLXInstallerAppDelegate *delegate = [[RLXInstallerAppDelegate alloc] init];

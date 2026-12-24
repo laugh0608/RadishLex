@@ -53,6 +53,10 @@ struct VerifiedUpgradeSource {
 }
 
 impl VerifiedInstallPayload {
+    pub(crate) fn root(&self) -> &Path {
+        &self.root
+    }
+
     pub(crate) fn load(
         root: &Path,
         verifier: &dyn MacOsCodeSignatureVerifier,

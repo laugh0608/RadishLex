@@ -3,7 +3,7 @@
 use super::*;
 use radishlex_ime_product_install::InstallReceiptBinding;
 
-fn check_current(
+pub(super) fn check_current(
     store: &InstallReceiptStore,
     guard: &InstallProcessGuard,
     expected: Option<&InstallReceipt>,
@@ -115,6 +115,9 @@ pub(super) fn inspect_preflight(
     programs: &impl InstallerProgramPort,
     preflight: &mut impl InstallerPreflightPort,
 ) -> Result<InstallerPreflightEvidence, InstallerExecutionError> {
+    if ordinary_maintenance::applies(receipt.operation_kind()) {
+        return ordinary_maintenance::inspect_preflight(store, guard, receipt, programs, preflight);
+    }
     if receipt.operation_kind() != InstallOperationKind::FirstInstall {
         return preflight.inspect_preflight(programs.target_product());
     }

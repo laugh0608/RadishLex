@@ -2,6 +2,8 @@
 
 本文说明 `radishlex-macos-product-install` 的固定输入、manifest/code-signature 验证、staging 填充和核心组合边界，面向 Installer 与 M4-P03 维护者。本文不包含 Installer UI、真实用户安装、输入源操作、Developer ID 凭据、公证或数据升级编排；完整状态机见 [macOS 程序安装事务](../../../docs/macos-installation-transaction.md)。
 
+[普通维护](src/maintenance.rs)按阶段核对双程序及备份，[安装器身份](src/maintenance_installer.rs)另核独立保管的原件摘要。[社区签名验收工具](examples/community_origin.rs)供[来源核验脚本](../../../docs/runbooks/macos-inputmethodkit-development.md#社区装配的实际进程核验)调用，只检查受管回执和磁盘程序。动态 IMK 进程与前台由原生工具核对。
+
 ## 职责
 
 adapter 在 `ime-product-install` 的路径无关事务核心与 macOS 产品之间完成以下映射：

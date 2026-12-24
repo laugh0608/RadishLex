@@ -763,6 +763,9 @@ fn source_preparation_actions_round_trip_without_changing_the_v1_pod() {
 #[path = "preparation_tests.rs"]
 mod preparation_actions;
 
+#[path = "maintenance_tests.rs"]
+mod maintenance_actions;
+
 #[test]
 fn production_first_install_requires_a_missing_root_without_program_history() {
     let fixture = TestFixture::new();

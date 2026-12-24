@@ -32,6 +32,7 @@ use radishlex_macos_upgrade_coordinator::{
 };
 
 mod bootstrap;
+mod maintenance;
 mod preparation;
 mod prepared;
 use bootstrap::InstallerBootstrapContext;
@@ -99,9 +100,16 @@ where
             return Ok(InstallerBridgeDispatch::Refreshed(snapshot));
         }
         if initial != intent
-            && [initial, intent]
-                .iter()
-                .any(|item| item.operation_kind() == Some(InstallOperationKind::FirstInstall))
+            && [initial, intent].iter().any(|item| {
+                matches!(
+                    item.operation_kind(),
+                    Some(
+                        InstallOperationKind::FirstInstall
+                            | InstallOperationKind::Repair
+                            | InstallOperationKind::RemovePrograms
+                    )
+                )
+            })
         {
             return Err(InstallerBridgeError::Authorization(
                 InstallerAuthorizationError::ActionNotOffered,
@@ -168,18 +176,20 @@ pub extern "C" fn radishlex_installer_bridge_perform_v1(
     action: u32,
     authorization_flags: u32,
 ) -> RadishLexInstallerBridgeSnapshotV1 {
+    let displayed = maintenance::take_displayed();
     let Some(action) = decode_action(action) else {
         return unavailable_snapshot(InstallerStableError::UnknownDriverResult);
     };
     let Some(authorization) = decode_authorization(authorization_flags) else {
         return unavailable_snapshot(InstallerStableError::UnknownDriverResult);
     };
-    production_perform(action, authorization)
+    production_perform(action, authorization, displayed)
 }
 
 fn production_snapshot() -> RadishLexInstallerBridgeSnapshotV1 {
+    maintenance::take_displayed();
     match ProductionInstallerEnvironment::discover() {
-        Ok(environment) => encode_installer_snapshot(environment.snapshot),
+        Ok(environment) => maintenance::present(&environment),
         Err(error) => unavailable_snapshot(error),
     }
 }
@@ -187,7 +197,11 @@ fn production_snapshot() -> RadishLexInstallerBridgeSnapshotV1 {
 fn production_perform(
     action: InstallerAction,
     authorization: InstallerUserAuthorization,
+    displayed: Option<maintenance::Displayed>,
 ) -> RadishLexInstallerBridgeSnapshotV1 {
+    if action == InstallerAction::Refresh {
+        return production_snapshot();
+    }
     let environment = match ProductionInstallerEnvironment::discover() {
         Ok(environment) => environment,
         Err(error) => return unavailable_snapshot(error),
@@ -196,9 +210,14 @@ fn production_perform(
         Ok(intent) => intent,
         Err(_) => return unavailable_snapshot(InstallerStableError::UnknownDriverResult),
     };
-    if action == InstallerAction::Refresh {
-        return encode_installer_snapshot(environment.snapshot);
-    }
+    let installer_pin = match maintenance::confirm(displayed, &environment, intent) {
+        Ok(pin) => pin,
+        Err(error) => {
+            return encode_installer_snapshot(
+                environment.snapshot.with_recovery_inspection_error(error),
+            )
+        }
+    };
     // Validate the host assembly before creating a private first-install
     // root. The actual process and capacity inspection still runs under lock.
     let mut preflight =
@@ -214,6 +233,15 @@ fn production_perform(
             return unavailable_snapshot(InstallerStableError::ProductIdentityUnavailable);
         }
     };
+    if let Some(pin) = installer_pin {
+        if programs.bind_maintenance_installer(&pin).is_err() {
+            return encode_installer_snapshot(
+                environment.snapshot.with_recovery_inspection_error(
+                    InstallerStableError::ProductIdentityUnavailable,
+                ),
+            );
+        }
+    }
     let store_result =
         if action == InstallerAction::ContinuePreparedUpgrade || preparation::is_action(action) {
             VerifiedInstallRoot::verify(
@@ -297,6 +325,7 @@ fn project_action_result<T>(
     let Err(error) = result else {
         return refreshed;
     };
+    maintenance::take_displayed();
     let failure_code = match error {
         InstallerBridgeError::Authorization(_) => "authorization_failed",
         InstallerBridgeError::Execution(error) => error.code(),
@@ -429,8 +458,11 @@ impl ProductionInstallerEnvironment {
             inspect_product_situation(&context, requirements.clone(), &target_product, status)?;
         let mut snapshot =
             inspect_installer_view(context.data_root(), context.owner_id(), product_situation);
-        if snapshot.operation_kind() == Some(InstallOperationKind::FirstInstall)
-            && inspect_install_status(context.data_root(), context.owner_id()) != status
+        if (snapshot.operation_kind() == Some(InstallOperationKind::FirstInstall)
+            || maintenance::offered(snapshot))
+            && (inspect_install_status(context.data_root(), context.owner_id()) != status
+                || (maintenance::offered(snapshot)
+                    && snapshot.maintenance_binding() != status.receipt_binding()))
         {
             return Err(InstallerStableError::RootIdentityChanged);
         }

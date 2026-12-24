@@ -2,6 +2,8 @@
 
 本文说明独立 Installer App 的只读状态投影与显式动作授权契约，面向 Installer UI、外层安装事务和产品门禁维护者。本文不包含真实用户目录写入、程序停止、输入源修改、Developer ID、公证或 DMG 发布。
 
+普通修复和移除按[单次确认规则](../../../docs/macos-installer-app-boundary.md#普通维护的单次确认)绑定展示时的回执。次要移除动作也要携带绑定。是否有原 Installer 的独立依据由 Bridge 复核，动作列表本身不能授予写入权限。
+
 `radishlex-macos-installer-driver` 只组合 `ime-product-install` 的只读状态检查，不直接执行程序切换。它把 receipt/guard 结果投影为版本化的：
 
 - `phase`、primary/secondary action、稳定 error 与 receipt state；

@@ -1,3 +1,7 @@
+---
+maintenance: normative
+---
+
 # macOS 程序安装事务
 
 本文定义 RadishLex M4-P03 双 bundle 安装、升级、修复和默认程序移除的外层事务核心，读者是 `ime-product-install`、Installer、Manager/InputMethod startup gate 与 macOS 平台适配层维护者。本文不展开 Installer UI、真实用户目录操作、Apple 凭据、签名实现、数据 migration SQL 或历史验证流水；UI/驱动见 [macOS Installer App 边界](macos-installer-app-boundary.md)，分发载体见 [ADR 0008](adr/0008-macos-installation-carrier.md)，数据升级仍见 [macOS 数据升级协调器](macos-data-upgrade-coordinator.md)。
@@ -53,7 +57,20 @@ operation 必须显式声明，不通过目标存在性推断：
 
 `remove_programs` 不等价于“移除程序并删除数据”。数据删除保持独立授权、独立 receipt 与固定白名单。
 
-v1 的 `repair` 要求同版且产品和双组件标识兼容，仍会核验来源及目标各自的程序实物。此条件比移除后重装的完整装配相等宽松。普通修复和移除的恢复不能仅凭操作名确认所用 Installer，须先核对[原装配与阶段材料](remediation/macos-restart-identity.md#恢复前逐项判断)。
+## 普通维护的写入与接续
+
+v1 保留同版兼容的历史回执解码。[执行器](../platforms/macos-product/InstallerExecutor/src/ordinary_maintenance.rs)对新建、重试、确认和接续要求更严格。修复的来源、目标和当前载荷完整身份须一致。移除只记录来源，当前载荷仍须与来源一致。旧同版不同装配的未终结修复可读，禁止推进。原 Installer 外壳按[独立摘要](runbooks/macos-release-carrier.md#普通修复与移除的原安装器)另行确认。
+
+展示授权绑定回执文件、根、操作、阶段及当次字节变化标记。持锁重读，预检及取操作号等回调返回后复核完整回执值、原安装器、产品及双端位置。新操作写 `prepared` 前检查拟用事务目录未占用。再次确认后才能写 `quiesced` 并打开程序事务目录。[位置核验](../platforms/macos-product/InstallAdapter/src/maintenance.rs)同时检查证据和两件实物。
+
+| 可接续阶段 | 位置与判据 |
+| --- | --- |
+| `prepared`、`quiesced` | 原程序与来源相符。修复可按证据重验暂存，移除不建暂存。目录按 Manager、输入法顺序建立 |
+| 修复 `target_staged` 或移除 `quiesced` 开始备份 | 双份来源证据齐备后才允许移动。每件只在原位或精确备份位。先备份 Manager 并落证，再动输入法。已改名时复核文件身份，重做两处目录同步和补证 |
+| `source_preserved`、`manager_committed` | 备份均须存在。修复依次提交 Manager 和输入法，当前组件在暂存或已提交位置，已记提交证据不得退回。移除保持目标为空 |
+| 双程序提交及终态 | 按回执逐件核实已装或已移除状态和备份。原有最终检查和保留数据语义不变 |
+
+证据不明或错位时停止。升级的准备、交接和撤销，以及移除后的保留数据重装，仍分别使用专用准入。
 
 ## 首装与保留数据重装
 

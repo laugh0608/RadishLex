@@ -25,5 +25,8 @@ typedef struct {
 BOOL RLXSameProcess(RLXProcessInstance left, RLXProcessInstance right);
 BOOL RLXExactPinyin(NSDictionary *properties);
 BOOL RLXValidateBundle(NSString *bundle, SecRequirementRef requirement);
+BOOL RLXValidateCommunityBundle(NSString *bundle, SecRequirementRef requirement);
+RLXOriginResult RLXValidateCommunityProcess(pid_t pid, NSString *executable,
+                                           SecRequirementRef requirement, RLXProcessInstance *instance);
 RLXOriginResult RLXValidateProcess(pid_t pid, NSString *executable,
                                    SecRequirementRef requirement, RLXProcessInstance *instance);

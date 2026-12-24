@@ -30,6 +30,7 @@ mod cancellation_execution;
 mod cancellation_observation;
 mod first_install;
 mod maintenance_inspection;
+mod ordinary_maintenance;
 mod preparation_continuation;
 mod prepared_execution;
 pub use prepared_execution::{
@@ -142,6 +143,15 @@ impl InstallerOperationIdSource for SystemInstallerOperationIdSource {
 pub trait InstallerProgramPort: InstallFinalizationPort + InstallProgramValidationPort {
     fn target_product(&self) -> &ProductArtifactIdentity;
 
+    fn verify_maintenance_material(
+        &self,
+        _store: &InstallReceiptStore,
+        _current: &InstallReceipt,
+        _planned: Option<&InstallReceipt>,
+    ) -> Result<(), InstallerExecutionError> {
+        Err(InstallerExecutionError::InvalidIntent)
+    }
+
     fn verify_first_install_material(
         &self,
         store: &InstallReceiptStore,
@@ -184,6 +194,21 @@ pub trait InstallerProgramPort: InstallFinalizationPort + InstallProgramValidati
 }
 
 impl InstallerProgramPort for MacOsProductInstallAdapter {
+    fn verify_maintenance_material(
+        &self,
+        store: &InstallReceiptStore,
+        current: &InstallReceipt,
+        planned: Option<&InstallReceipt>,
+    ) -> Result<(), InstallerExecutionError> {
+        self.recheck_maintenance_installer()
+            .and_then(|()| {
+                MacOsProductInstallAdapter::verify_maintenance_material(
+                    self, store, current, planned,
+                )
+            })
+            .map_err(|e| InstallerExecutionError::InstallAdapter(e.code()))
+    }
+
     fn verify_first_install_material(
         &self,
         store: &InstallReceiptStore,
@@ -518,10 +543,10 @@ where
         let previous = current
             .as_ref()
             .ok_or(InstallerExecutionError::InvalidIntent)?;
-        let planned = plan_operation(
+        let planned = plan_upgrade(
             intent,
             install_store,
-            Some(previous),
+            previous,
             programs.target_product(),
             preflight,
             operation_ids,
@@ -596,6 +621,14 @@ fn lock_current(
     {
         return Err(InstallerExecutionError::InvalidIntent);
     }
+    if intent
+        .operation_kind()
+        .is_some_and(ordinary_maintenance::applies)
+        && (intent.maintenance_binding().is_none()
+            || current.as_ref().map(|(_, binding)| *binding) != intent.maintenance_binding())
+    {
+        return Err(InstallerExecutionError::InvalidIntent);
+    }
     Ok((guard, current.map(|(receipt, _)| receipt)))
 }
 
@@ -631,11 +664,12 @@ where
                 operation_ids,
             )?
         } else {
-            plan_operation(
+            ordinary_maintenance::plan(
                 intent,
                 install_store,
+                &guard,
                 current.as_ref(),
-                programs.target_product(),
+                programs,
                 preflight,
                 operation_ids,
             )?
@@ -718,10 +752,10 @@ where
     summary(&receipt)
 }
 
-fn plan_operation<F, I>(
+fn plan_upgrade<F, I>(
     intent: AuthorizedInstallerIntent,
     install_store: &InstallReceiptStore,
-    current: Option<&InstallReceipt>,
+    previous: &InstallReceipt,
     target_product: &ProductArtifactIdentity,
     preflight: &mut F,
     operation_ids: &mut I,
@@ -730,35 +764,25 @@ where
     F: InstallerPreflightPort,
     I: InstallerOperationIdSource,
 {
-    let operation_kind = intent
-        .operation_kind()
-        .ok_or(InstallerExecutionError::InvalidIntent)?;
-    let previous = match current {
-        Some(receipt) if receipt.state().is_terminal() => Some(receipt),
-        Some(_) => return Err(InstallerExecutionError::InvalidIntent),
-        None => None,
-    };
-    let source = previous
-        .and_then(InstallReceipt::installed_product)
-        .cloned();
-    let target = match operation_kind {
-        InstallOperationKind::RemovePrograms => None,
-        _ => Some(target_product.clone()),
-    };
-    let expected_action =
-        action_for_new_operation(operation_kind, intent.action(), source.is_none());
-    if !expected_action {
+    let source = previous.installed_product();
+    if !previous.state().is_terminal()
+        || intent.operation_kind() != Some(InstallOperationKind::Upgrade)
+        || !action_for_new_operation(
+            InstallOperationKind::Upgrade,
+            intent.action(),
+            source.is_none(),
+        )
+    {
         return Err(InstallerExecutionError::InvalidIntent);
     }
     preflight.inspect_preflight(target_product)?;
-    let operation_id = operation_ids.next_operation_id()?;
     InstallReceipt::new(
-        operation_id,
-        previous.map(|receipt| receipt.operation_id().to_owned()),
-        operation_kind,
+        operation_ids.next_operation_id()?,
+        Some(previous.operation_id().to_owned()),
+        InstallOperationKind::Upgrade,
         install_store.root_identity().clone(),
-        source,
-        target,
+        source.cloned(),
+        Some(target_product.clone()),
     )
     .map_err(|_| InstallerExecutionError::InvalidState)
 }
@@ -809,8 +833,23 @@ where
         verify_data_binding(data, receipt)?;
         match receipt.state() {
             InstallState::Quiesced => {
+                // Once both source identities are durable, removal can already
+                // have moved either bundle. The adapter has checked both slots.
+                // Replay the exclusive move + both syncs, never re-record an
+                // absent original. Missing evidence still requires both sources.
+                use radishlex_ime_product_install::InstallArtifactSlot;
+                let removing_recorded = receipt.operation_kind()
+                    == InstallOperationKind::RemovePrograms
+                    && receipt
+                        .artifact(InstallArtifactSlot::SourceManager)
+                        .is_some()
+                    && receipt
+                        .artifact(InstallArtifactSlot::SourceInputMethod)
+                        .is_some();
                 for store in [&manager, &input_method] {
-                    if receipt.operation_kind() != InstallOperationKind::FirstInstall {
+                    if !removing_recorded
+                        && receipt.operation_kind() != InstallOperationKind::FirstInstall
+                    {
                         programs.verify_and_record_source(install_store, guard, store, receipt)?;
                     }
                     if receipt.operation_kind() != InstallOperationKind::RemovePrograms {

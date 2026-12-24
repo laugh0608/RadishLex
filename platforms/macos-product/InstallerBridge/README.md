@@ -2,6 +2,8 @@
 
 本文说明 AppKit Installer 与 Rust `InstallerDriver` / `InstallerExecutor` 之间的版本化原生边界，面向安装器、平台适配和产品门禁维护者。本文不包含程序停止、系统输入源修改、发布签名、公证或 DMG。
 
+[普通维护确认](src/maintenance.rs)把原 Installer 摘要和展示时的回执绑定保留在 AppKit 所在线程，确认时只能消费一次。原件缺失时拒绝维护，单独隐藏不可用的次要移除动作不影响升级。启动要求见[原安装器手册](../../../docs/runbooks/macos-release-carrier.md#普通修复与移除的原安装器)。
+
 `include/radishlex_installer_bridge.h` 固定 ABI v1 的整数枚举、POD snapshot 和三个已绑定 symbol。Objective-C 只把已知整数映射为 `InstallerDriver` v1 字段；未知版本、枚举、进度或 action 一律失败关闭。
 
 `RADISHLEX_INSTALLER_ACTION_ABORT_PRE_SWITCH_UPGRADE = 9` 是 ABI v1 的可加 action；POD、symbol 与 contract version 保持不变。旧 reader 对未知 action 失败关闭，当前 Rust/Objective-C 双向映射和四项 authorization bits 由合同测试覆盖。恢复状态经 Executor 双 receipt 只读检查投影；生产入口不把普通 resume 当作中止恢复。

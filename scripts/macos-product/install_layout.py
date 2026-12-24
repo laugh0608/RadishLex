@@ -418,6 +418,16 @@ def expected_payload_manifest(
     product_metadata: product_manifest.ProductMetadata | None = None,
 ) -> dict[str, Any]:
     metadata = verify_product_root(layout, product_root, product_metadata)
+    return payload_manifest_fields(layout, product_root, layout_path, metadata)
+
+
+def payload_manifest_fields(
+    layout: InstallLayout,
+    product_root: Path,
+    layout_path: Path,
+    metadata: product_manifest.ProductMetadata,
+) -> dict[str, Any]:
+    """Encode a verified target. Historical verification supplies its own release."""
     return {
         "format_version": 2,
         "product_id": metadata.product_id,

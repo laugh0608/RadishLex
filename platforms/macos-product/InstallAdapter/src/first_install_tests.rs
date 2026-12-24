@@ -1,5 +1,8 @@
 use super::*;
 
+#[path = "maintenance_tests.rs"]
+mod maintenance;
+
 fn prepare(f: &Fixture) -> Result<MacOsProductInstallAdapter, MacOsInstallAdapterError> {
     MacOsProductInstallAdapter::prepare_first_install_with_services(
         &f.payload,

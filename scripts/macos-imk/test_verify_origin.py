@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import io
+import json
 import os
 import plistlib
 import shutil
@@ -219,6 +220,54 @@ class InventoryTests(unittest.TestCase):
             with self.assertRaisesRegex(origin.Rejected, "session_changed"):
                 self.verify("--after", token)
 
+    def test_community_live_mode_needs_an_explicit_independent_product_pin(self):
+        self.assertEqual(origin.arguments(self.params + ["--before"]).signature_mode,
+                         origin.DEVELOPMENT)
+        for extra in (
+            ["--signature-mode", origin.COMMUNITY],
+            ["--signature-mode", origin.COMMUNITY, "--product-manifest-sha256", "bad"],
+            ["--product-manifest-sha256", "a" * 64],
+            ["--signature-mode", "any"],
+            ["--signature-mode", origin.DEVELOPMENT, "--signature-mode", origin.COMMUNITY],
+        ):
+            with self.subTest(extra=extra), self.assertRaises(origin.Rejected):
+                origin.arguments(self.params + ["--before"] + extra)
+
+    def test_community_brackets_live_sample_and_binds_the_same_receipt(self):
+        mode = ["--signature-mode", origin.COMMUNITY, "--product-manifest-sha256", "a" * 64]
+        with patch.multiple(origin, ROOT=self.root, BUNDLE="fixture"), \
+                patch.object(origin, "console_home", return_value=self.root), \
+                patch.object(origin, "only_process", return_value=3131), \
+                patch.object(origin, "build_managed_reader", return_value=Path("synthetic")), \
+                patch.object(origin, "managed_receipt", return_value="b" * 64) as installed, \
+                patch.object(origin, "read_native", return_value=b"live 10 20 40\n") as native:
+            before = self.verify("--before", *mode)
+            self.assertEqual(installed.call_count, 2)
+            self.assertEqual(native.call_args.args[-1], origin.COMMUNITY)
+            token = before.split("session=")[1]
+            self.assertEqual(self.verify("--after", token, *mode),
+                             "origin=matched phase=after same_session=1")
+            with self.assertRaisesRegex(origin.Rejected, "session_changed"):
+                self.verify("--after", token)
+            installed.return_value = "c" * 64
+            with self.assertRaisesRegex(origin.Rejected, "session_changed"):
+                self.verify("--after", token, *mode)
+            installed.side_effect = ["a" * 64, "b" * 64]
+            with self.assertRaisesRegex(origin.Rejected, "managed_installation_changed"):
+                self.verify("--before", *mode)
+
+    def test_community_static_does_not_read_managed_receipt_or_fallback(self):
+        candidate = self.root / "target/fixture"
+        (self.root / self.path).rename(candidate)
+        with patch.multiple(origin, ROOT=self.root, BUNDLE="fixture"), \
+                patch.object(origin, "build_managed_reader", side_effect=AssertionError), \
+                patch.object(origin, "console_home", side_effect=AssertionError), \
+                patch.object(origin, "read_native", side_effect=origin.Rejected("signature")) as native:
+            with self.assertRaisesRegex(origin.Rejected, "signature"):
+                self.verify("--candidate", "target/fixture", "--signature-mode", origin.COMMUNITY)
+            self.assertEqual(native.call_count, 1)
+            self.assertEqual(native.call_args.args[-1], origin.COMMUNITY)
+
     def test_disk_change_during_sampling(self):
         def replace(*_):
             f = self.contents / "Info.plist"
@@ -242,6 +291,27 @@ class InventoryTests(unittest.TestCase):
 
 
 class ProcessTests(unittest.TestCase):
+    def test_community_reader_requires_the_current_build_output(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(origin, "ROOT", Path(tmp).resolve()):
+            binary = origin.ROOT / "target/debug/examples/community_origin"
+            binary.parent.mkdir(parents=True)
+            binary.write_bytes(b"synthetic")
+            binary.chmod(0o700)
+            def artifact(path):
+                return json.dumps({
+                    "reason": "compiler-artifact", "executable": str(path),
+                    "target": {"name": binary.name, "kind": ["example"]},
+                }).encode() + b"\n"
+            expected = artifact(binary)
+            with patch.object(subprocess, "run") as build:
+                build.return_value = subprocess.CompletedProcess([], 0, expected, b"")
+                self.assertEqual(origin.build_managed_reader(), binary)
+                self.assertIn("--message-format=json", build.call_args.args[0])
+                for output in (b"", artifact(binary.parent / "cross" / binary.name), expected * 2):
+                    build.return_value = subprocess.CompletedProcess([], 0, output, b"")
+                    with self.assertRaisesRegex(origin.Rejected, "managed_reader"):
+                        origin.build_managed_reader()
+
     def test_process_count_and_unavailable(self):
         for code, output, stderr, want in [
             (1, b"", b"", "no_process"),
@@ -263,6 +333,14 @@ class ProcessTests(unittest.TestCase):
             with patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], code, data, b"")), \
                     self.assertRaises(origin.Rejected):
                 origin.read_native(Path("dummy"), Path("app"), "a" * 40, 42)
+
+    def test_community_reader_rejects_errors_noise_and_incomplete_evidence(self):
+        for rc, output, diagnostic in [(1, b"a" * 64 + b"\n", b""), (0, b"", b""),
+                                       (0, b"a" * 64 + b"\n", b"warning"),
+                                       (0, b"a" * 64 + b"\nextra", b"")]:
+            result = subprocess.CompletedProcess([], rc, output, diagnostic)
+            with patch.object(subprocess, "run", return_value=result), self.assertRaises(origin.Rejected):
+                origin.managed_receipt(Path("unused"), Path("fixture"), "a" * 64)
 
     def test_error_does_not_print_arguments(self):
         stream = io.StringIO()
@@ -290,7 +368,8 @@ class NativeTests(unittest.TestCase):
                 "-framework", "Foundation", "-framework", "Carbon", "-framework", "Security",
                 "-o", probe,
             ], check=True, timeout=45, env={**os.environ, "TMPDIR": tmp})
-            subprocess.run(["codesign", "--force", "--sign", "-", "--timestamp=none", probe],
+            subprocess.run(["codesign", "--force", "--sign", "-", "--timestamp=none",
+                            "--identifier", origin.IDENTIFIER, probe],
                            check=True, timeout=20)
             shutil.copyfile(probe, probe.with_suffix(".twin"))
             probe.with_suffix(".twin").chmod(0o700)

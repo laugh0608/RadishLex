@@ -20,6 +20,8 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts/macos-product"))
 from product_manifest import ProductManifestError, ProductMetadata
 
+DEVELOPMENT = "apple-development"
+COMMUNITY = "community-adhoc-v1"
 BUNDLE = "RadishLexInputMethod.app"
 IDENTIFIER = "org.radishlex.inputmethod.macos"
 MODE = IDENTIFIER + ".Pinyin"
@@ -235,9 +237,48 @@ def console_home() -> Path:
     return Path(pwd.getpwuid(uid).pw_dir)
 
 
-def read_native(reader: Path, bundle: Path, cdhash: str, pid: int | None) -> bytes:
+def build_managed_reader() -> Path:
     result = subprocess.run(
-        [reader, str(bundle), cdhash, str(pid or 0)],
+        [ROOT / "scripts/run-low-impact.sh", "cargo", "build", "--offline", "--locked",
+         "--quiet", "--message-format=json", "--target-dir", ROOT / "target",
+         "-p", "radishlex-macos-product-install",
+         "--example", "community_origin"],
+        cwd=ROOT, stdin=subprocess.DEVNULL, capture_output=True, timeout=180,
+    )
+    require(result.returncode == 0, "managed_reader_build")
+    binary = ROOT / "target/debug/examples/community_origin"
+    # A cross-target Cargo configuration may leave an older host binary in
+    # place. Only accept the exact example reported by this build.
+    outputs = []
+    for line in result.stdout.splitlines():
+        message = json.loads(line)
+        require(isinstance(message, dict), "managed_reader_build")
+        target = message.get("target")
+        if (message.get("reason") == "compiler-artifact" and isinstance(target, dict)
+                and target.get("kind") == ["example"] and target.get("name") == binary.name):
+            outputs.append(message.get("executable"))
+    require(outputs == [str(binary)] and binary.is_file()
+            and binary.resolve(strict=True) == binary and os.access(binary, os.X_OK),
+            "managed_reader")
+    return binary
+
+
+def managed_receipt(binary: Path, home: Path, pin: str) -> str:
+    result = subprocess.run(
+        [binary, home, str(os.getuid()), pin],
+        stdin=subprocess.DEVNULL, capture_output=True, timeout=60,
+    )
+    require(result.returncode == 0 and not result.stderr
+            and bool(re.fullmatch(rb"[0-9a-f]{64}\n", result.stdout)), "managed_installation")
+    return result.stdout[:-1].decode("ascii")
+
+
+def read_native(reader: Path, bundle: Path, cdhash: str, pid: int | None,
+                mode: str = DEVELOPMENT) -> bytes:
+    require(mode in (DEVELOPMENT, COMMUNITY), "signature_mode")
+    extra = [COMMUNITY] if mode == COMMUNITY else []
+    result = subprocess.run(
+        [reader, str(bundle), cdhash, str(pid or 0), *extra],
         capture_output=True, timeout=30, stdin=subprocess.DEVNULL,
     )
     if result.returncode:
@@ -264,24 +305,38 @@ def verify(args: argparse.Namespace, reader: Path, metadata: ProductMetadata) ->
     manifest = target_path(args.manifest)
     require(manifest.suffix == ".sha256", "manifest_path")
     expected = load_inventory(manifest, pin)
+    community = args.signature_mode == COMMUNITY
+    extra = [COMMUNITY] if community else []
+    managed = None
+    receipt = None
     if args.candidate is not None:
         root, relative = ROOT, target_path(args.candidate)
         require(relative.name == BUNDLE, "bundle_name")
         pid = None
     else:
+        if community:
+            managed = build_managed_reader()
         root = console_home()
+        if managed is not None:
+            receipt = managed_receipt(managed, root, args.product_manifest_sha256)
         relative = Path("Library/Input Methods") / BUNDLE
         pid = only_process()
     fingerprint = inventory_bundle(root, relative, expected, metadata)
-    observation = read_native(reader, root / relative, cdhash, pid)
+    observation = read_native(reader, root / relative, cdhash, pid, *extra)
     require(inventory_bundle(root, relative, expected, metadata) == fingerprint, "bundle_changed")
     require(load_inventory(manifest, pin) == expected, "manifest_changed")
     if pid is None:
         return "candidate=verified live=not_checked"
+    if managed is not None:
+        require(managed_receipt(managed, root, args.product_manifest_sha256) == receipt,
+                "managed_installation_changed")
     require(only_process() == pid, "process_changed")
-    require(read_native(reader, root / relative, cdhash, pid) == observation, "session_changed")
+    require(read_native(reader, root / relative, cdhash, pid, *extra) == observation, "session_changed")
     require(console_home() == root, "console_user")
-    token = hashlib.sha256(f"{pin}:{cdhash}:{fingerprint}:{pid}:".encode() + observation).hexdigest()
+    prefix = f"{COMMUNITY}:{args.product_manifest_sha256}:{receipt}:" if community else ""
+    token = hashlib.sha256(
+        f"{prefix}{pin}:{cdhash}:{fingerprint}:{pid}:".encode() + observation
+    ).hexdigest()
     if args.after is not None:
         require(args.after == token, "session_changed")
         return "origin=matched phase=after same_session=1"
@@ -304,7 +359,14 @@ def arguments(argv: list[str]) -> argparse.Namespace:
     parser.add_argument("--manifest", required=True, help="target 下相对 Contents 的完整 SHA-256 清单")
     parser.add_argument("--manifest-sha256", required=True, help="独立冻结的清单 SHA-256")
     parser.add_argument("--cdhash", required=True, help="冻结签名候选的 CDHash")
-    return parser.parse_args(argv)
+    parser.add_argument("--signature-mode", choices=(DEVELOPMENT, COMMUNITY), default=DEVELOPMENT)
+    parser.add_argument("--product-manifest-sha256", help="受管装配独立留存的 ProductManifest.json 摘要")
+    args = parser.parse_args(argv)
+    if args.signature_mode == COMMUNITY and args.candidate is None:
+        require(bool(HEX.fullmatch(args.product_manifest_sha256 or "")), "product_pin")
+    else:
+        require(args.product_manifest_sha256 is None, "unexpected_product_pin")
+    return args
 
 
 def main(argv: list[str]) -> int:

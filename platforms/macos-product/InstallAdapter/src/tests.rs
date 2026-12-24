@@ -1292,3 +1292,25 @@ fn copy_tree(source: &Path, destination: &Path) -> Result<(), MacOsInstallAdapte
     }
     Err(error(MacOsInstallAdapterErrorCode::CopyFailed))
 }
+
+#[test]
+fn maintenance_installer_uses_the_historical_python_tree_encoding() {
+    let f = Fixture::new("0.1.0", "35", "original");
+    let app = f.container.join("RadishLex Installer.app");
+    let payload = app.join("Contents/Resources/InstallPayload");
+    DirBuilder::new()
+        .recursive(true)
+        .mode(0o755)
+        .create(&payload)
+        .unwrap();
+    fs::write(payload.join("test"), b"synthetic").unwrap();
+    symlink("test", payload.join("link")).unwrap();
+    let pin = "0cbd864e95acbdfafbab2f27bfd4aa34e7da618404b28c0abe1b2244a28ad230";
+    assert_eq!(
+        maintenance_installer::check_tree(&payload, pin).unwrap(),
+        app
+    );
+    fs::write(app.join("Contents/other"), b"changed shell").unwrap();
+    assert!(maintenance_installer::check_tree(&payload, pin).is_err());
+    assert!(maintenance_installer::check_tree(&f.payload, pin).is_err());
+}

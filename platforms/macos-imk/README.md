@@ -19,7 +19,7 @@
 - `Tests/cleanup_user_install_contract.sh`：在隔离仓库、`HOME` 和工作目录中，以参数级命令 stub、双槽假 TIS 与假进程状态动态复验路径状态、清理前后 TIS 迁移和数据保留边界，不查询真实 TIS、不终止真实进程。
 - `Tests/privacy_mode_contract.sh`、`Tests/r01b_test_userdb_cleanup_*_contract.sh` 与 `Tests/m2_manager_test_data_cleanup_*_contract.sh`：复验 privacy absent/false 精确恢复，以及 R01B/M2 两个固定数据 profile 的 receipt、文件白名单、关闭证明和失败恢复边界。
 - `Tools/tis_source_status.m`：使用公开 TIS API 按精确 Bundle ID 查询 parent/mode 状态，或以通知和 CFRunLoop 实时输出精确 current source；不启用、停用或选择输入源。
-- `Tools/imk_origin.m` 与 `Tools/imk_origin_main.m` 在独立进程核对签名、运行路径、进程实例、前台 TextEdit 和精确拼音模式，不链接进输入法。现有[来源工具](../../docs/runbooks/macos-inputmethodkit-development.md#核对实际启动的输入法)仅支持 Apple Development 候选，不能为社区 ad-hoc 装配提供运行证明。
+- `Tools/imk_origin.m` 与 `Tools/imk_origin_main.m` 在独立进程核对签名、运行路径、进程实例、前台 TextEdit 和精确拼音模式，不链接进输入法。[来源工具](../../docs/runbooks/macos-inputmethodkit-development.md#核对实际启动的输入法)默认核对 Apple Development，受管验收显式选择[社区签名模式](../../docs/runbooks/macos-inputmethodkit-development.md#社区装配的实际进程核验)。两种模式失败后均不可自动切换。
 - `ValidationHost/`：构建固定 unknown/P0 两个普通/secure 文本宿主；默认门禁只构建和检查，不启动 GUI。
 - `cleanup-user-install.sh`：在系统设置已人工移除且取得授权后，清理正式开发 bundle、`Rime` 运行目录和精确进程，并要求 TIS 零残留；默认保留 `userdb.sqlite3`。
 - `privacy-mode.sh`、`cleanup-r01b-test-userdb.sh` 与 `cleanup-m2-manager-test-data.sh`：前者精确保存/恢复产品布尔键；后两者按独立 receipt 删除各验收批次的固定白名单数据，不提供通用数据删除。

@@ -184,9 +184,9 @@ M4 的[单版本产品验收](runbooks/macos-release-carrier.md)限 build 38 的
 
 | 子任务 | 准入与交付 | 验收依据 |
 | --- | --- | --- |
-| 留存与跨版本复验 | 每版独立留存最终签名 Product、清单、Installer 和载体证据。仓库升至 B 后仍能核验 A，拒绝缺件、换壳和混用 | [预期值、内外身份与反例](remediation/macos-restart-identity.md#历史载体跨版本复验的设计任务) |
-| 修复与移除 | 首次写入前绑定原 Installer、实际程序与对应装配，异常时保留现场 | [操作与恢复判据](remediation/macos-restart-identity.md#恢复前逐项判断) |
-| 社区签名运行来源 | 受管版本输入前，另核社区签名、实际进程、输入源与回滚范围，不套用开发证书 | [真实进程](remediation/macos-restart-identity.md#正常启动与实际进程) |
+| 留存与跨版本复验 | 每版独立留存最终签名 Product、清单、Installer 和载体证据。仓库升至 B 后仍能核验 A，拒绝缺件、换壳和混用 | [外部材料](runbooks/macos-release-carrier.md#历史载体离线复验)、[内部复验](runbooks/macos-release-carrier.md#历史载体内部复验)与[反例](remediation/macos-restart-identity.md#历史载体跨版本复验的设计任务) |
+| 修复与移除 | 首次写入前绑定原 Installer、实际程序与对应装配，异常时保留现场 | [操作与恢复判据](remediation/macos-restart-identity.md#恢复前逐项判断)和[写入与接续条件](macos-installation-transaction.md#普通维护的写入与接续) |
+| 社区签名运行来源 | 受管版本输入前，另核社区签名、实际进程、输入源与回滚范围，不套用开发证书 | [来源边界](remediation/macos-restart-identity.md#正常启动与实际进程)和[社区签名模式](runbooks/macos-inputmethodkit-development.md#社区装配的实际进程核验) |
 | 首装 A | 证明空基线，Installer 独占建根，按回执核实归属后另建合成库。已有根缺回执即停。完成双端启动和首组输入观察 | [首装及原装配重装](macos-installation-transaction.md#首装与保留数据重装) · [受管输入准入](runbooks/macos-inputmethodkit-development.md#受管版本输入准入) |
 | A → B → C | 三个不同开发成果。A 全新首装无前驱，B 携带精确 A，C 携带精确 B。首轮核对设置、词库、学习、删除与双端启动，第二轮新增合成学习后复核历史和增量 | [同一环境连续两轮](runbooks/macos-installer-user-domain-acceptance.md#本机开发连续升级) |
 | 中断、取消与回滚 | 重启、程序切换、WAL 故障及中断按操作独立取证。取消请求保存与最终释放分开验收，缺实际前驱资格时保持阻断 | [源库准备](remediation/macos-wal-source-preparation-design.md#本机连续升级的准备与恢复) · [取消合同](remediation/macos-preparation-cancellation-compatibility.md#本机连续升级的取消边界) |

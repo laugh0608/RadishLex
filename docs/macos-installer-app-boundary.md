@@ -1,3 +1,7 @@
+---
+maintenance: normative
+---
+
 # macOS Installer App UI 与驱动边界
 
 本文固定 M4-P03 独立 `RadishLex Installer.app` 的状态展示、只读驱动、显式用户授权和失败关闭契约，读者是 Installer UI、安装事务、平台适配与产品门禁维护者。本文不包含真实用户目录写入、程序停止、系统输入源修改、Developer ID、公证、DMG 发布或身份绑定终态清理。
@@ -210,7 +214,7 @@ refresh 是唯一不要求确认的 action。first install、upgrade、repair、
 - 从产品/install layout 元数据生成版本、build、最低 macOS 与 Installer bundle ID；
 - 把 committed `InstallLayout.json` 和完整 `InstallPayload/` 嵌入 Resources；
 - 显示固定双程序目标、保留的数据根、operation、进度、恢复动作和稳定摘要；
-- 拒绝任何命令行参数；
+- 允许无参启动，或仅提供一个 `--maintenance-installer-sha256=<64 位小写十六进制>` 参数。后者只为[普通修复与移除](runbooks/macos-release-carrier.md#普通修复与移除的原安装器)提供原件依据，不接受路径或额外参数。
 - 使用 ad-hoc 签名只完成构建完整性验证。
 
 AppKit 已静态链接 `radishlex-macos-installer-bridge` ABI v1，并通过三个已绑定 symbol 读取 snapshot、刷新和提交确认。ABI 只使用固定整数 enum 与 POD snapshot；Objective-C 只映射已知值，未知 contract/action/error/state/prompt/进度统一失败关闭。AppDelegate 不含复制、rename、删除、receipt 或 TIS 逻辑。
@@ -222,6 +226,10 @@ Rust bridge 在每次执行请求内重新查询并授权。已有首装、重�
 `ReleaseIdentity.json` format v2 固定 `community-adhoc-v1`，并记录 target 与全部历史 source 的 Manager/InputMethod exact requirement 有界集合；Installer 自身先通过 strict ad-hoc 结构验证。Installer 不在自身资源内绑定内容相关 `cdhash`。缺失、额外字段、非普通单链接文件、owner 漂移、集合乱序/重复/重叠或 payload signature/tree 漂移全部失败关闭。
 
 [首装与保留数据重装](macos-installation-transaction.md#首装与保留数据重装)分开核验。全新首装查询检查固定路径与两个程序父目录的保留前缀。用户确认后才可在已核验的 home、`Library` 和 `Application Support` 下创建缺失的 `Applications`、`Library/Input Methods`。新目录使用 `0700`。根及外层状态目录须由同次调用独占创建并复验，不能根据新出现的无回执根重新授权。竞争、身份漂移或初始发布中断时保留现场，不改权限、不覆盖、不补建未知父链。
+
+### 普通维护的单次确认
+
+[Bridge](../platforms/macos-product/InstallerBridge/src/maintenance.rs)在 AppKit 同一线程保存本次展示的动作、回执绑定与独立 Installer 摘要。确认时消费一次，重新发现环境并再次授权。刷新、失败、重复确认、回执或装配变化均不得沿用旧授权。缺少原件依据时阻断普通维护或隐藏次要移除动作，保留独立的升级路径。提示仅针对当前可用动作，先前安装结果以回执为准。摘要不进入 v1 回执、ABI 或诊断。后续写入见[普通维护的写入与接续](macos-installation-transaction.md#普通维护的写入与接续)。
 
 ## 隔离执行器
 

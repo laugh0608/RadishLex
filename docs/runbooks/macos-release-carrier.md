@@ -61,6 +61,73 @@ python3 scripts/macos-product/community_release.py verify \
 
 发布页必须明确写明“未使用 Apple Developer ID、未公证，需要用户手动批准”，并直接列出 DMG SHA-256。不能使用“已签名”“Apple 已验证”“通过 Gatekeeper”或等价表述。
 
+### 历史载体离线复验
+
+仓库升级至 B 后，用[历史入口](../../scripts/macos-product/historical_community_release.py)核对已独立留存的 A。只处理获准核对的未挂载文件。当前版本的发布检查仍按上节执行，失败后禁止自动改用历史入口。
+
+首次确认 A 的原装配时，按[保管要求](../remediation/macos-restart-identity.md#每版要能找回哪份原件)另存本地记录，将记录原始字节的 SHA-256 与批次、提交和版本对应，分开保管。复验前由维护者从独立台账选定 A 的摘要。缺原记录或缺独立摘要即停，禁止用待验文件现算、改写或补造依据。该记录仅供本地复核，不写入发布 evidence、安装回执或产品包。
+
+记录为 UTF-8 JSON 对象，仅含下列八个字段，每个恰好一次。记录和原 v1 evidence 各不超过 16 KiB。
+
+| 字段 | 留存要求 |
+| --- | --- |
+| `batch_id` | 1–128 个 ASCII 字符，以字母或数字开头，其余允许字母、数字、点、下划线和连字符 |
+| `source_commit` | 完整源码提交号，40 位小写十六进制，不能全零。批次和提交由留存者确认，v1 evidence 无这两项 |
+| `product_version`、`build_number` | 字符串。版本为两位年、月份 1–12 和正整数发布序号，以点分隔。构建号为正整数字符串。月、序号及构建号无前导零 |
+| `carrier_size` | DMG 原始字节数，正整数 |
+| `carrier_sha256`、`release_identity_sha256`、`evidence_sha256` | 依次对应原 DMG、原发布身份和原证据文件，均为 64 位小写十六进制 SHA-256 |
+
+在仓库根执行下列命令。四个文件均须为非空、单硬链接的普通文件，使用物理绝对路径，路径中不得有 `..` 或符号链接。`A_RECORD_SHA256` 来自独立台账，格式同表中摘要。`A_DMG` 的文件名必须为 `RadishLex-<product_version>-<build_number>.dmg`。
+
+```bash
+python3 -B scripts/macos-product/historical_community_release.py \
+  --record "$A_RECORD" --record-sha256 "$A_RECORD_SHA256" \
+  --evidence "$A_FILES/CommunityReleaseEvidence.json" \
+  --carrier "$A_DMG" --identity "$A_FILES/ReleaseIdentity.json"
+```
+
+退出码 0 仅表示外部三件原始字节与独立记录匹配。脚本不挂载 DMG、不解析发布身份内容、不验证签名或授予安装资格。仍须另行核对[载体内部与原装配](#历史载体内部复验)。非零退出或中断时按失败阶段保留现场，不补件、不重签。合成用例见[定向测试](../../scripts/macos-product/test_historical_community_release.py)。
+
+### 历史载体内部复验
+
+首次确认新装配时，从已确认的最终签名 Installer 取得文件树摘要，与批次、源码提交及[外部记录](#历史载体离线复验)摘要一起独立留存。摘要沿用原生安装适配器的 `radishlex-bundle-tree-v1` 编码，含文件相对路径、大小、内容摘要和链接目标。与旧公证工具的 JSON 清单摘要不可互换。以下计算仅用于首次留存。复验或维护时不得从待验件计算预期值。
+
+```bash
+python3 -I -B -c 'import sys
+from pathlib import Path
+sys.path.insert(0, "scripts/macos-product")
+from historical_installer import tree_sha256
+print(tree_sha256(Path(sys.argv[1])))' "$ORIGINAL_INSTALLER"
+```
+
+[内部入口](../../scripts/macos-product/historical_installer.py)需要另行授权使用 `hdiutil` 只读挂载、严格验签和卸载。先确认未展开原件的保管方式和登记隔离，避免同标识的 Installer 或输入法被系统发现。只使用当次获准的独立副本。不得使用已退役或冻结的原件。
+
+- `A_ORIGINAL` 含同一批次的 `RadishLex Installer.app`、`InstallPayload/` 和最终签名的 `Product/`。用完整物理路径，拒绝与挂载目录、前驱目录相互包含。
+- `A_SOURCES` 的每个直属目录为独立留存的 `<product_version>-<build_number>/`，内部直接放原签名 Product 的清单、许可与双组件。无前驱时提供独立空目录，不从本次载荷回拷材料。
+- `A_INSTALLER_SHA256` 和 `A_RECORD_SHA256` 来自独立台账。脚本不接受调用者指定的挂载点。
+
+```bash
+python3 -B scripts/macos-product/historical_installer.py \
+  --record "$A_RECORD" --record-sha256 "$A_RECORD_SHA256" \
+  --evidence "$A_FILES/CommunityReleaseEvidence.json" \
+  --carrier "$A_DMG" --identity "$A_FILES/ReleaseIdentity.json" \
+  --original "$A_ORIGINAL" --sources "$A_SOURCES" \
+  --installer-sha256 "$A_INSTALLER_SHA256" --mount-readonly
+```
+
+内部复验以外部复验成功为前提。挂载后核对唯一卷、设备、只读属性和唯一 Installer，逐项核对外壳、安装器类型与最低系统版本、内外两份布局、身份原文、载荷 v2、规范编码的产品清单 v3、许可、签名和每版成对组件。要求与当前支持的布局及组件标识兼容，历史目标版本取自独立记录。只卸载本次确认的挂载，再核对原件。失败或中断时保留现场，挂载关系不明先只读盘点，不强制卸载或递归清理。成功仅表示本批材料匹配。
+
+### 普通修复与移除的原安装器
+
+先核对本批原件、安装回执及当前程序位置。经单独授权，使用已核验并获准启动的原 Installer，在完全退出的前提下以唯一参数 `--maintenance-installer-sha256=<独立留存的64位小写摘要>` 启动。缺少摘要、已有会话未接收参数、提供其他版本或仅同版重签，均不能继续。不得从正在运行的 Installer 反推原件依据。
+
+```bash
+"$ORIGINAL_INSTALLER/Contents/MacOS/RadishLex Installer" \
+  "--maintenance-installer-sha256=$A_INSTALLER_SHA256"
+```
+
+首装和升级保留原入口。完成后显示「修复与移除暂不可用」时，核实已持久化的终态，再按上述步骤单独核对后续维护资格。重新启动、重试或接续维护时仍要提供原摘要。输入源切换、双端静止及保留数据确认仍按[实机手册](macos-installer-user-domain-acceptance.md#停止线)执行。中断时保留回执、原位、暂存和备份，不手工挪动。
+
 ## 用户安装
 
 用户应先对下载文件执行：
@@ -101,7 +168,7 @@ Installer 只管理以下当前用户对象，不写 `/Applications` 或系统�
 ```
 
 - 全新首装须先确认数据根、两个固定程序目标及两处程序事务均不存在。创建数据根后先持久化 `prepared`，提示用户手动切换到中立输入源并关闭 Manager。用户再次确认后才执行双 bundle 切换。安装完成后，用户仍需在系统设置中手动添加并选择 RadishLex 输入源。
-- repair 要求已安装版本与目标版本相同，重新核验并替换程序，保留 Application Support。修复、移除或接续前须另核[原 Installer 与操作绑定](../remediation/macos-restart-identity.md#恢复前逐项判断)。仅凭同版本或可用按钮不能确认装配相同。
+- repair 要求原产品与目标完整身份相同，重新核验并替换程序，保留 Application Support。修复、移除或接续前须另核[原 Installer 与操作绑定](../remediation/macos-restart-identity.md#恢复前逐项判断)。仅凭同版本或可用按钮不能确认装配相同。
 - upgrade 须由目标 Installer 显式携带与当前回执的[完整产品身份](../macos-installation-transaction.md#macos-manifest-bound-adapter)一致的前驱。用原目标 Installer 恢复中断的升级，不能换用前驱 Installer。
 - **保存取消请求与材料后，本次升级无法继续，本版也不能完成取消。** 看到“取消请求已归档，结果待核实”时保留现场，暂勿启动旧版本。普通升级验收不要选择保存取消请求。
 - “移除程序”默认只移除 Manager 和 InputMethod，保留 userdb、settings、Rime 数据、receipt、staging、backup 与历史 operation。用户应先在系统设置中手动移除输入源；删除个人数据不是该动作的一部分。

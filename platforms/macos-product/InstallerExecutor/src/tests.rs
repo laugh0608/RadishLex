@@ -27,6 +27,7 @@ static TEMP_SEQUENCE: AtomicU64 = AtomicU64::new(1);
 
 #[path = "first_install_tests.rs"]
 mod first_install_tests;
+mod maintenance;
 #[path = "recovery_tests.rs"]
 mod recovery_tests;
 
@@ -247,6 +248,17 @@ impl TestPrograms {
 }
 
 impl InstallerProgramPort for TestPrograms {
+    fn verify_maintenance_material(
+        &self,
+        _: &InstallReceiptStore,
+        _: &InstallReceipt,
+        _: Option<&InstallReceipt>,
+    ) -> Result<(), InstallerExecutionError> {
+        // This port models the authorized product. Physical slots and code
+        // signatures are checked separately by the real adapter tests.
+        Ok(())
+    }
+
     fn verify_first_install_material(
         &self,
         _: &InstallReceiptStore,
@@ -515,7 +527,6 @@ fn first_install_repair_and_remove_share_the_restartable_executor() {
         .target_path(ProgramComponent::InputMethod)
         .is_dir());
 
-    fixture.programs.target_product = product("1.0.0", 1, 1);
     let repaired = fixture.begin_and_confirm(
         InstallerProductSituation::MatchingReleaseInstalled,
         InstallerAction::BeginRepair,

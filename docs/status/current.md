@@ -8,7 +8,7 @@ maintenance: living
 
 ## 当前判断
 
-主线是 [macOS 本机连续升级](../roadmap.md#macos-本机连续升级)。先解决历史载体复验、修复和移除的装配绑定、社区签名实际进程核验。受管首装并核实来源后恢复 REV-03 / REV-04，再完善 Manager。Linux M5 留到发布准备期。
+主线是 [macOS 本机连续升级](../roadmap.md#macos-本机连续升级)。载体内外复验、普通维护和社区签名来源已有仓库实现与定向证据。下一步需验证同一候选的真实装配和受管环境。受管首装并核实来源后恢复 REV-03 / REV-04，再完善 Manager。Linux M5 留到发布准备期。
 
 M0–M3、M4 的 build 38 单版本验收、M5-P01–P04 和 P05A 已按当时范围退出。常态分支 `dev`，主线 `master`。
 
@@ -21,7 +21,7 @@ M0–M3、M4 的 build 38 单版本验收、M5-P01–P04 和 P05A 已按当时�
 | 能力 | 实现与自动验证 | 实机证据 | 产品开放与发布 |
 | --- | --- | --- | --- |
 | macOS 离线输入与本地管理 | REV-03 缩短锁等待，REV-04 保留五项并追加用户词。[分批验证范围](../devlogs/2026-W50.md#2026-12-13-日终回顾) | build 38 历史验收，39 已验普通选词和学习。41 翻回首屏恢复六项，用数字键选「室」「市」各上屏、学习一次。延迟待测 | 已验范围限受控本地使用，尚未公开发布 |
-| macOS 安装维护 | 双层事务、原装配重装和 [Manager 启动](../devlogs/2026-W51.md#2026-12-19-macos-载体复验与-manager-启动)已分批定向验证 | 38 单版本，39→40 中止恢复 | 本机连续升级待验 |
+| macOS 安装维护 | 双层事务、原装配重装和 [Manager 启动](../devlogs/2026-W51.md#2026-12-19-macos-载体复验与-manager-启动)已分批定向验证。[内部复验](../runbooks/macos-release-carrier.md#历史载体内部复验)使用模拟挂载和签名，[维护接续](../remediation/macos-restart-identity.md#普通维护整改结果)使用合成目录 | 38 单版本，39→40 中止恢复 | 本机连续升级待验 |
 | Linux 输入与本地管理 | Fcitx5 addon、共享 XDG/FFI、Manager | `40-4` Wayland/X11、同库与冷启动实测 | 受控本地验收；尚未公开发布 |
 | Linux 安装维护 | `.deb`、事务、startup gate、八个 crash 自动合同 | `40-2 → 40-3` 的连续六步、依赖、字体、冷启动和 `upgrade_quiesced` 恢复。两个历史 crash 按共同合同引用 | P05C 实测已归档，待 M5 退出评审 |
 | 加密同步 | 协议、服务、客户端及受控合成资格链 | macOS key backend 与本地 HTTPS 资格记录 | 真实用户同步关闭；目标生产部署未验收 |
@@ -38,9 +38,9 @@ M0–M3、M4 的 build 38 单版本验收、M5-P01–P04 和 P05A 已按当时�
 
 ## 接下来的事项
 
-1. 优先设计[历史载体跨版本复验](../remediation/macos-restart-identity.md#历史载体跨版本复验的设计任务)。仓库升到 B 后仍能用独立记录核对原 A，拒绝换包或缺件。随后核对修复与移除的装配绑定、社区包实际进程。跨设备号、旧程序资格和取消最终释放仍关闭。
+1. 先明确新候选 A 的登记隔离、原件保管和验收环境，核对同一候选的门禁范围。经分步授权后验证[真实载体内外一致性](../runbooks/macos-release-carrier.md#历史载体内部复验)，在隔离环境验证[普通维护与接续](../macos-installation-transaction.md#普通维护的写入与接续)。跨设备号、旧程序资格和取消最终释放仍关闭。
 2. build 41 [盘点因登记冲突中止](../remediation/macos-restart-identity.md#第十二批原账号盘点与接管边界)，冻结且禁作升级源。分步授权排除冲突、封存并验证空基线后另行首装。
-3. 核实受管程序来源、新合成库与等价起点后，先在 TextEdit [实测 `lanlvzhou` 分段与取消](../runbooks/macos-inputmethodkit-development.md#受管版本输入准入)。旧批两次学习不跨批累计。
+3. 按[社区签名模式](../runbooks/macos-inputmethodkit-development.md#社区装配的实际进程核验)核实受管程序来源、新合成库与等价起点后，先在 TextEdit [实测 `lanlvzhou` 分段与取消](../runbooks/macos-inputmethodkit-development.md#受管版本输入准入)。旧批两次学习不跨批累计。
 4. 按[本机 A → B → C](../runbooks/macos-installer-user-domain-acceptance.md#本机开发连续升级)实测两次连续升级、其余选词、隐私切换及普通与争锁上屏延迟。各组及回滚另授权。晋级前同一候选补常规质量与适用 macOS 恢复专项，单次完整验证授权覆盖同一修复闭环内的首跑→修复→复跑（目标变化另行授权）。
 5. 过期选择被拒、有效提交不重复、隐私切换不学习且无持续卡顿时，记录收益与误伤，转 REV-09 的 Manager 导入、预览与错误提示。仅凭压力样本不启动排序器重写。
 
