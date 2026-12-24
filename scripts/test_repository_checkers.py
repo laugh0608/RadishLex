@@ -63,10 +63,61 @@ class DocumentationCheckerTests(CheckerFixture):
                 with self.assertRaises(ValueError):
                     check_docs.check_architecture_map(self.repo_root)
 
+        write_map([dict(root, upstream=["child"]), child])
+        with self.assertRaisesRegex(ValueError, "upstream cycle"):
+            check_docs.check_architecture_map(self.repo_root)
+
+        data["sources"]["current"]["href"] += "#%E8%BF%9B%E5%BA%A6"
         write_map([root, child])
+        with self.assertRaisesRegex(ValueError, "invalid source anchor"):
+            check_docs.check_architecture_map(self.repo_root)
+        self.write("docs/status/current.md", "# 进度\n")
+        check_docs.check_architecture_map(self.repo_root)
         (self.repo_root / "docs/status/current.md").unlink()
         with self.assertRaisesRegex(ValueError, "invalid repository source"):
             check_docs.check_architecture_map(self.repo_root)
+
+    def test_execution_topics_compare_only_active_sections_by_file(self) -> None:
+        heading = "## 当前执行专题\n"
+        current = heading + "[first](../remediation/a.md#one) [again](../remediation/a.md#two)\n"
+        index = heading + "[first](remediation/a.md)\n"
+        self.write("docs/remediation/a.md", "---\nmaintenance: living\n---\n# One\n## Two\n")
+        self.write("docs/status/current.md", current + "## 后续\n[next](../remediation/b.md)\n")
+        self.write("docs/topics.md", index + "## 参考\n[old](archive/old.md)\n")
+        self.assertEqual(check_docs.check_execution_topics(self.repo_root), [])
+
+        self.write("docs/remediation/b.md", "---\nmaintenance: normative\n---\n")
+        for page, text, missing in (
+            ("docs/topics.md", index + "[new](remediation/b.md)", "docs/status/current.md"),
+            ("docs/status/current.md", current + "[new](../remediation/b.md)", "docs/topics.md"),
+        ):
+            with self.subTest(page=page):
+                previous = (self.repo_root / page).read_text(encoding="utf-8")
+                self.write(page, text)
+                self.assertEqual(check_docs.check_execution_topics(self.repo_root),
+                                 [f"{missing}: missing execution topic b.md"])
+                self.write(page, previous)
+
+    def test_execution_topics_reject_retired_or_reference_material(self) -> None:
+        heading = "## 当前执行专题\n"
+        self.write("docs/status/current.md", heading + "[task](../remediation/task.md)\n")
+        self.write("docs/topics.md", heading + "[task](remediation/task.md)\n")
+        for field in ("status: closed", "status: done", "maintenance: frozen", "authority: reference"):
+            with self.subTest(field=field):
+                fields = field if field.startswith("maintenance:") else "maintenance: living\n" + field
+                self.write("docs/remediation/task.md", f"---\n{fields}\n---\n")
+                self.assertEqual(check_docs.check_execution_topics(self.repo_root),
+                                 ["inactive execution topic: task.md"])
+        self.write("docs/topics.md", heading + "[old](archive/task.md)\n")
+        self.assertIn("reference or archive", check_docs.check_execution_topics(self.repo_root)[0])
+
+    def test_execution_topics_require_sections_even_when_paused(self) -> None:
+        self.assertEqual(len(check_docs.check_execution_topics(self.repo_root)), 2)
+        for page in check_docs.TOPIC_PAGES:
+            self.write(page, "## 当前执行专题\n暂无执行专题\n")
+        self.assertEqual(check_docs.check_execution_topics(self.repo_root), [])
+        self.write("docs/topics.md", "## 当前执行专题\n## 当前执行专题\n")
+        self.assertIn("expected one", check_docs.check_execution_topics(self.repo_root)[0])
 
     def test_root_community_documents_are_entry_documents_and_are_scanned(self) -> None:
         root_documents = (

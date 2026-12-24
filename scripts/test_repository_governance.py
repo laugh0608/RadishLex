@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from repository_governance import check_community_governance, check_markdown_links
+from repository_governance import check_community_governance, check_markdown_links, markdown_anchors
 
 
 class RepositoryFixture(unittest.TestCase):
@@ -29,6 +29,7 @@ class MarkdownLinkTests(RepositoryFixture):
             "README.md",
             "\n".join(
                 (
+                    "# Local",
                     "[relative](docs/target%20file.md#target)",
                     "[remote](https://example.com/missing)",
                     "[fragment](#local)",
@@ -41,6 +42,51 @@ class MarkdownLinkTests(RepositoryFixture):
         )
 
         self.assertEqual(check_markdown_links(self.repo_root, [Path("README.md")]), [])
+
+    def test_heading_slugs_and_explicit_anchors(self) -> None:
+        text = (
+            "# 1. 安装（`Linux_ARM64`） ###\n"
+            "## [指南](guide.md)\n## 指南-1\n## 指南\n"
+            "<a id=\"保留-A\"></a>\n<a name='legacy'></a>\n"
+            "`<a id='example'></a>`\n"
+            "<a data-id='unused'></a>\n"
+            "```<a id='example'></a>```\n## End\n"
+            "````markdown\n```\n# Ignored\n````\n"
+            "~~~\n<a id='ignore'></a>\n~~~\n"
+        )
+        self.assertEqual(
+            markdown_anchors(text),
+            {"1-安装linux_arm64", "指南", "指南-1", "指南-2", "保留-A", "legacy", "end"},
+        )
+
+    def test_local_cross_page_and_encoded_fragments(self) -> None:
+        self.write("docs/plan#1.md", "## 安装\n## 安装\n<a id='Old-A'></a>\n")
+        self.write("docs/map.html", "<html></html>")
+        self.write(
+            "README.md",
+            "# 入口\n[`本页`](#入口)\n"
+            "[章节](docs/plan%231.md?view=full#%E5%AE%89%E8%A3%85-1)\n"
+            "[old]: docs/plan%231.md#Old-A\n"
+            "[other](docs/map.html#not-markdown)\n"
+            "`[example](#missing)` ``[example](missing.md)``\n",
+        )
+        self.assertEqual(check_markdown_links(self.repo_root, [Path("README.md")]), [])
+
+    def test_reports_missing_headings_including_reference_definitions(self) -> None:
+        self.write("docs/guide.md", "# One\n~~~md\n## Two\n~~~\n")
+        self.write(
+            "README.md",
+            "[missing](#入口)\n[example]: docs/guide.md#two\n"
+            "[duplicate](docs/guide.md#one-1)\n",
+        )
+        self.assertEqual(
+            check_markdown_links(self.repo_root, [Path("README.md")]),
+            [
+                "broken Markdown anchor: README.md -> #入口",
+                "broken Markdown anchor: README.md -> docs/guide.md#two",
+                "broken Markdown anchor: README.md -> docs/guide.md#one-1",
+            ],
+        )
 
     def test_reports_missing_reference_style_and_escaping_links(self) -> None:
         self.write(

@@ -421,6 +421,8 @@ REQUIRED_FILES = [
     "scripts/check-repo.py",
     "scripts/check-repo.sh",
     "scripts/repository_governance.py",
+    "scripts/doc_sync_routes.py",
+    "scripts/test_repository_sync_routes.py",
     "scripts/test_repository_checkers.py",
     "scripts/test_repository_governance.py",
     "scripts/check-sync-deployment-evidence.py",

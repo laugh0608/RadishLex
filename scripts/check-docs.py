@@ -5,7 +5,12 @@ import json
 import re
 import sys
 from datetime import date
+from graphlib import CycleError, TopologicalSorter
 from pathlib import Path
+from urllib.parse import unquote
+
+from doc_sync_routes import check_sync_routes
+from repository_governance import check_markdown_links, markdown_anchors, markdown_targets
 
 
 COLLABORATION_DOCS = {"AGENTS.md", "CLAUDE.md"}
@@ -18,7 +23,9 @@ ENTRY_DOCS = {
     "docs/README.md",
     "docs/status/current.md",
 }
-REFERENCE_PREFIXES = ("docs/reference/", "docs/archive/")
+REFERENCE_PREFIXES = ("docs/reference/", "docs/archive/", "docs/third-party/", "docs/deprecated/")
+ACTIVE_BYTE_BUDGET = 96 * 1024
+TOPIC_PAGES = ("docs/status/current.md", "docs/topics.md")
 DEVLOG_PREFIX = "docs/devlogs/"
 ARCHITECTURE_MAP = "docs/architecture/architecture-map.html"
 STANDARDS_DOC = "docs/STANDARDS.md"
@@ -89,13 +96,21 @@ def check_architecture_map(repo_root: Path) -> None:
         raise ValueError("expected one root")
 
     sources = data["sources"]
+    anchors: dict[Path, set[str]] = {}
     for key, source in sources.items():
         href = source["href"]
-        target = (page.parent / href.partition("#")[0]).resolve()
-        if not source["title"].strip() or Path(href).is_absolute():
+        path_part, _, fragment = href.partition("#")
+        path = Path(unquote(path_part.partition("?")[0]))
+        target = (page.parent / path).resolve()
+        if not source["title"].strip() or path.is_absolute():
             raise ValueError(f"{key}: expected a title and a relative source link")
         if not target.is_relative_to(repo_root) or not target.is_file():
             raise ValueError(f"{key}: invalid repository source {href}")
+        if fragment and target.suffix.lower() == ".md":
+            if target not in anchors:
+                anchors[target] = markdown_anchors(target.read_text(encoding="utf-8"))
+            if unquote(fragment) not in anchors[target]:
+                raise ValueError(f"{key}: invalid source anchor {href}")
 
     for node_id, node in nodes.items():
         has_description = all(node[field].strip() for field in ("title", "stage", "summary"))
@@ -123,6 +138,11 @@ def check_architecture_map(repo_root: Path) -> None:
                 raise ValueError(f"{node_id}: cycle or missing parent at {current}")
             seen.add(current)
             current = nodes[current]["parent"]
+
+    try:
+        TopologicalSorter({k: v["upstream"] for k, v in nodes.items()}).prepare()
+    except CycleError as exc:
+        raise ValueError(f"upstream cycle: {exc.args[1]}") from exc
 
 
 def parse_doc_frontmatter(content: str) -> dict[str, str] | None:
@@ -202,6 +222,54 @@ def check_doc_frontmatter(repo_root: Path) -> list[str]:
     return errors
 
 
+def check_execution_topics(repo_root: Path) -> list[str]:
+    """Compare only the designated sections. Dependency links elsewhere are not tasks."""
+    repo_root = repo_root.resolve()
+    errors: list[str] = []
+    topics: dict[str, set[Path]] = {}
+    for relative in TOPIC_PAGES:
+        page = repo_root / relative
+        if not page.is_file():
+            errors.append(f"missing topic page: {relative}")
+            continue
+        sections = re.split(r"^## 当前执行专题[ \t]*$", page.read_text(encoding="utf-8"), flags=re.M)
+        if len(sections) != 2:
+            errors.append(f"{relative}: expected one 当前执行专题 section")
+            continue
+        section = re.split(r"^#{1,2} ", sections[1], maxsplit=1, flags=re.M)[0]
+        entries = topics[relative] = set()
+        for href in markdown_targets(section):
+            path = unquote(href.strip("<>").partition("#")[0].partition("?")[0])
+            if not path or ":" in path:
+                continue
+            target = (page.parent / path).resolve()
+            if not target.is_relative_to(repo_root):
+                errors.append(f"{relative}: invalid topic path: {href}")
+                continue
+            name = target.relative_to(repo_root).as_posix()
+            if name.startswith(REFERENCE_PREFIXES):
+                errors.append(f"{relative}: reference or archive in execution list: {name}")
+            if name.startswith("docs/remediation/"):
+                entries.add(target)
+        if not entries and "暂无执行专题" not in section:
+            errors.append(f"{relative}: no remediation links in 当前执行专题")
+
+    if len(topics) == 2:
+        current, index = (topics[key] for key in TOPIC_PAGES)
+        for path in sorted(current ^ index):
+            missing = TOPIC_PAGES[1] if path in current else TOPIC_PAGES[0]
+            errors.append(f"{missing}: missing execution topic {path.name}")
+    for path in sorted(set().union(*topics.values())):
+        if not path.is_file() or path.suffix != ".md":
+            errors.append(f"invalid execution topic: {path.name}")
+            continue
+        fields = parse_doc_frontmatter(path.read_text(encoding="utf-8")) or {}
+        if (fields.get("maintenance") not in {"living", "normative"}
+                or fields.get("status") in {"done", "closed"} or fields.get("authority") == "reference"):
+            errors.append(f"inactive execution topic: {path.name}")
+    return errors
+
+
 def main() -> int:
     repo_root = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else Path(__file__).resolve().parents[1]
     errors: list[str] = []
@@ -216,8 +284,12 @@ def main() -> int:
         errors.append(f"{ARCHITECTURE_MAP}: {exc}")
 
     errors.extend(check_doc_frontmatter(repo_root))
+    errors.extend(check_execution_topics(repo_root))
+    errors.extend(check_sync_routes(repo_root))
+    documents = iter_markdown_files(repo_root)
+    errors.extend(check_markdown_links(repo_root, documents))
 
-    for full_path in iter_markdown_files(repo_root):
+    for full_path in documents:
         relative_path = full_path.relative_to(repo_root).as_posix()
         content = full_path.read_text(encoding="utf-8")
         lines = line_count(content)
@@ -235,6 +307,8 @@ def main() -> int:
             elif chars > 10000:
                 warnings.append(f"{relative_path}: entry document has {chars} chars, over 10000 char target budget")
         elif kind == "active":
+            if full_path.stat().st_size > ACTIVE_BYTE_BUDGET:
+                warnings.append(f"{relative_path}: active document over 96 KiB target budget")
             if lines > 800:
                 errors.append(f"{relative_path}: active document has {lines} lines, over 800 line hard limit")
             elif lines > 500:
