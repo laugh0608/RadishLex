@@ -23,7 +23,7 @@ maintenance: living
 
 ## 构建
 
-本机候选先按[隔离和交接要求](macos-installer-user-domain-acceptance.md#候选-a-的环境与交接)准备开发装配和同一提交的门禁。下列命令按阶段分别授权，已经完成的产品装配不得覆盖重建。第三条包含实际挂载与卸载。
+同机首装先确认[开发版退役](macos-build41-retirement.md#第三批封存与退出)，再按[分时构建与交接](macos-installer-user-domain-acceptance.md#候选-a-的环境与交接)准备开发装配和同一提交的门禁。下列命令按阶段分别授权，已经完成的产品装配不得覆盖重建。第三条包含实际挂载与卸载。
 
 ```bash
 ./scripts/run-low-impact.sh ./scripts/build-macos-product.sh
@@ -68,7 +68,7 @@ python3 scripts/macos-product/community_release.py verify \
 | 分组 | 首次留存 | 取回时核对 |
 | --- | --- | --- |
 | 外部三件 | 原 DMG、原 `CommunityReleaseEvidence.json`、从最终签名的 `RadishLex Installer.app/Contents/Resources/ReleaseIdentity.json` 逐字节另存的身份文件 | 按下节原文件名及[独立记录](#历史载体离线复验)比对。构建脚本没有自动导出第三件，禁止重新编码 |
-| 装配原件 | 完整原 Installer、同批 `InstallPayload/` 和最终签名 `Product/`。保留布局、清单、许可、权限、内部链接和签名。归档后保管未展开副本 | 只在登记隔离的复验环境取回，核对内外两套对象。首装 A 使用独立空前驱目录。后续构建 B 从 A 取最终签名 Product，不能用开发副本 |
+| 装配原件 | 完整原 Installer、同批 `InstallPayload/` 和最终签名 `Product/`。保留布局、清单、许可、权限、内部链接和签名。归档后保管未展开副本 | 在本机构建阶段取回独立副本，核对内外两套对象。首装 A 使用独立空前驱目录。后续构建 B 从 A 取最终签名 Product，不能用开发副本 |
 | 独立台账 | 批次、提交、版本与构建号、记录原始字节摘要、Installer 树摘要、载荷清单和各 Product 清单摘要。另存输入法完整文件清单及摘要、本机架构和 CDHash | 独立读回并核对摘要和批次，供[原装配维护](#普通修复与移除的原安装器)与[社区进程核验](macos-inputmethodkit-development.md#社区装配的实际进程核验)使用。扩展信息不得写入固定八字段记录 |
 
 按先外部、后内部的顺序复验。授权执行一次真实取回并核对与原件一致后，才可记录保管成功。合成回读只能验证比对逻辑。缺件、取回中断或来源不明时保留证据，禁止从待验物反算原记录。
@@ -120,7 +120,7 @@ from historical_installer import tree_sha256
 print(tree_sha256(Path(sys.argv[1])))' "$ORIGINAL_INSTALLER"
 ```
 
-[内部入口](../../scripts/macos-product/historical_installer.py)需要另行授权使用 `hdiutil` 只读挂载、严格验签和卸载。先确认未展开原件的保管方式和登记隔离，避免同标识的 Installer 或输入法被系统发现。只使用当次获准的独立副本。不得使用已退役或冻结的原件。
+[内部入口](../../scripts/macos-product/historical_installer.py)需要另行授权使用 `hdiutil` 只读挂载、严格验签和卸载。先确认未展开原件的保管方式和登记隔离，避免同标识的 Installer 或输入法被系统发现。只使用当次获准的独立副本。不得使用已退役或冻结的原件。 本机须在[结束构建](macos-build41-retirement.md#同一账号如何从构建切回验收)前完成取回复验，逐项核对挂载、展开副本与登记去向。安装阶段只引入本批验收载体。
 
 - `A_ORIGINAL` 含同一批次的 `RadishLex Installer.app`、`InstallPayload/` 和最终签名的 `Product/`。用完整物理路径，拒绝与挂载目录、前驱目录相互包含。
 - `A_SOURCES` 的每个直属目录为独立留存的 `<product_version>-<build_number>/`，内部直接放原签名 Product 的清单、许可与双组件。无前驱时提供独立空目录，不从本次载荷回拷材料。
@@ -187,6 +187,7 @@ Installer 只管理以下当前用户对象，不写 `/Applications` 或系统�
 ~/Library/Application Support/RadishLex
 ```
 
+- 本节仅适用于受管产品。开发签名 41 没有可核实的完整受管前驱证明，按[同机退役清单](macos-build41-retirement.md#先划定对象)单独处理。
 - 全新首装须先确认数据根、两个固定程序目标及两处程序事务均不存在。创建数据根后先持久化 `prepared`，提示用户手动切换到中立输入源并关闭 Manager。用户再次确认后才执行双 bundle 切换。安装完成后，用户仍需在系统设置中手动添加并选择 RadishLex 输入源。
 - repair 要求原产品与目标完整身份相同，重新核验并替换程序，保留 Application Support。修复、移除或接续前须另核[原 Installer 与操作绑定](../remediation/macos-restart-identity.md#恢复前逐项判断)。仅凭同版本或可用按钮不能确认装配相同。
 - upgrade 须由目标 Installer 显式携带与当前回执的[完整产品身份](../macos-installation-transaction.md#macos-manifest-bound-adapter)一致的前驱。用原目标 Installer 恢复中断的升级，不能换用前驱 Installer。

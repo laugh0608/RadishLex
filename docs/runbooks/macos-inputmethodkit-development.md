@@ -280,15 +280,17 @@ InputMethodKit 候选条属于输入法进程的独立浮层。只截取宿主�
 
 [启动入口](../../platforms/macos-imk/Sources/main.m)和[输入会话](../../platforms/macos-imk/Sources/RadishLexRuntime.m)共用当前用户域的 `Application Support/RadishLex`，换包或构建目录无法隔离。
 
-[旧程序与数据归档](macos-rev01-rev02-acceptance.md#2026-12-13-当前账户整体归档)后，build 41 占用固定路径。[原账号暂停准入](../remediation/macos-restart-identity.md#第八批原账号重新准入评审)，禁止复制、输入或普通清理，后者会递归移除安装副本和 Rime。
+[旧批归档](macos-rev01-rev02-acceptance.md#2026-12-13-当前账户整体归档)后，41 占用固定路径。[同机退役](macos-build41-retirement.md)前禁止复制、输入或普通清理，后者会递归移除安装副本和 Rime。
 
-#### 新验收环境的登记基线
+<a id="新验收环境的登记基线"></a>
 
-引入载体前按[空登记与现场核对](macos-installer-user-domain-acceptance.md#新环境登记样本与现场核对)取证，引入后复查。原账号仍用冻结清单。
+#### 同账号首装前的登记基线
+
+41 先核冻结清单。退役并退出构建后按[首装空基线](macos-installer-user-domain-acceptance.md#同账号退役后的空登记核对)取证，引入后复查。
 
 #### 受管版本输入准入
 
-**社区签名核验已实现，真实受管环境尚未验收，当前不得恢复输入。** 先读[停止线](../status/current.md#停止线)。build 41 的程序、安装副本、库和凭据保持冻结，不能接管、清理或作为升级源。39/40 的归档不得提取复用。后续每步需重新授权。
+**社区签名核验已有实现，实机待验。** 遵守[停止线](../status/current.md#停止线)。41 原件、库与凭据仍冻结，不接管、清理或用作升级源。39/40 禁止提取复用。后续各步另授权。
 
 1. 从[本机开发连续升级](macos-installer-user-domain-acceptance.md#本机开发连续升级)核实当前操作、固定双程序及完整装配。全新首装由 Installer 独占创建数据根，首装完成后按回执核对归属，再单独建立新的合成库。升级后延续受管库。根或回执缺失、身份漂移、仍有阻断启动的事务时，保留现场并停止。
 2. 确认程序安装和数据升级两层启动门禁放行。按[社区包实际进程要求](#社区装配的实际进程核验)，用独立留存的签名清单、架构和 CDHash 核对实际运行的程序、用户、固定路径、启动时间及动态签名。输入前后复核同一实例、准确 TIS 输入源和 TextEdit 前台。核验能力或证据缺失即停。

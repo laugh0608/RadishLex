@@ -8,7 +8,7 @@ maintenance: living
 
 ## 当前判断
 
-主线是 [macOS 本机连续升级](../roadmap.md#macos-本机连续升级)。候选 A 的版本源为 `26.7.1 (42)`，仅完成仓库准备。登记、原件交接和挂载失败处理已做合成验证。待确认独立构建环境和干净验收环境，再按同一提交验证门禁与真实装配。受管首装并核实来源后恢复 REV-03 / REV-04，再完善 Manager。Linux M5 留到发布准备期。
+主线是 [macOS 本机连续升级](../roadmap.md#macos-本机连续升级)。采用方案 A，在当前 Mac、当前账号一次性退役开发版 41，分时构建和首装 `26.7.1 (42)`，后续原位升级。仅完成退役与安装路径审阅、候选仓库准备和部分合成验证。尚未退役、构建或首装。受管版核实来源后恢复 REV-03 / REV-04，再完善 Manager。Linux M5 留到发布准备期。
 
 M0–M3、M4 的 build 38 单版本验收、M5-P01–P04 和 P05A 已按当时范围退出。常态分支 `dev`，主线 `master`。
 
@@ -33,13 +33,13 @@ M0–M3、M4 的 build 38 单版本验收、M5-P01–P04 和 P05A 已按当时�
 
 ## 当前执行专题
 
-- [载体、运行来源与恢复](../remediation/macos-restart-identity.md#签名载体留存运行来源与恢复准入)是首项工作。[WAL 与升级恢复](../remediation/macos-wal-upgrade-recovery-2026-09.md)承接事务缺口。动作 10–13 只有仓库与合成证据，保存取消材料不授予最终释放资格。
+- [载体、运行来源与恢复](../remediation/macos-restart-identity.md#签名载体留存运行来源与恢复准入)先解决[旧现场退出](../runbooks/macos-build41-retirement.md)，再核实同账号首装。[WAL 与升级恢复](../remediation/macos-wal-upgrade-recovery-2026-09.md)承接事务缺口。动作 10–13 只有仓库与合成证据，保存取消材料不授予最终释放资格。
 - [综合产品审阅](../remediation/product-review-2026-09.md)继续跟踪 REV-01–10。隐私与 SQLite 修复仅覆盖已验证版本。输入质量、工具链和 Manager 改进按原关闭条件分别判断。[日常体验对照](../remediation/product-review-2026-09.md#日常输入与管理体验的后续计划)随对应任务接续，不增加前置条件。
 
 ## 接下来的事项
 
-1. 按[候选 A 的环境与交接](../runbooks/macos-installer-user-domain-acceptance.md#候选-a-的环境与交接)确认隔离的构建环境、独立保管方式和干净的受管环境。先固定包含 build 42 的干净源码提交。真实产品、完整门禁、签名和挂载均未执行。build 41 [登记冲突](../remediation/macos-restart-identity.md#第十二批原账号盘点与接管边界)未解除，原账号不得首装或用作构建现场。
-2. 分步授权后按[同一候选的门禁顺序](../runbooks/macos-installer-user-domain-acceptance.md#同一候选的门禁和装配顺序)验证无前驱装配、[原件取回与内外复验](../runbooks/macos-release-carrier.md#候选原件保管和取回)。另在隔离现场验证[普通维护与接续](../macos-installation-transaction.md#普通维护的写入与接续)。受管环境核实[空基线](../runbooks/macos-inputmethodkit-development.md#新验收环境的登记基线)后另行首装，停在双程序启动前。跨设备号、旧程序资格和取消最终释放仍关闭。
+1. 首次实机授权只申请[元数据盘点](../runbooks/macos-build41-retirement.md#第一批只做元数据盘点)，停在保留、撤出、可清与未知清单。不查 TIS、不读库、不移动。随后分别解决[登记冲突](../remediation/macos-restart-identity.md#第十二批原账号盘点与接管边界)、静止与两项封存，复核签名候选去向、空路径和平台退出。尚未通过[退役出口](../runbooks/macos-build41-retirement.md#第三批封存与退出)不得在原账号构建产品、跑完整门禁或首装。
+2. 退出后分步授权，固定含 build 42 的干净提交，按[装配顺序](../runbooks/macos-installer-user-domain-acceptance.md#同一候选的门禁和装配顺序)验证空前驱、门禁、签名、真实镜像及[原件取回](../runbooks/macos-release-carrier.md#候选原件保管和取回)。[退出构建后重新取证](../runbooks/macos-build41-retirement.md#同一账号如何从构建切回验收)，引入载体前后复核登记和静止。首装只到 [D.4](../runbooks/macos-installer-user-domain-acceptance.md#d-首次安装人工添加与启动)，停在双程序启动前。破坏性[维护中断](../macos-installation-transaction.md#普通维护的写入与接续)另批验，不打断连续链。跨设备号、旧程序资格和取消最终释放仍关闭。
 3. 按[社区签名模式](../runbooks/macos-inputmethodkit-development.md#社区装配的实际进程核验)核实受管程序来源、新合成库与等价起点后，先在 TextEdit [实测 `lanlvzhou` 分段与取消](../runbooks/macos-inputmethodkit-development.md#受管版本输入准入)。旧批两次学习不跨批累计。
 4. 按[本机 A → B → C](../runbooks/macos-installer-user-domain-acceptance.md#本机开发连续升级)实测两次连续升级、其余选词、隐私切换及普通与争锁上屏延迟。各组及回滚另授权。晋级前按同一提交复核常规质量与适用 macOS 恢复专项。完整验证授权覆盖同一修复闭环的首跑、修复与复跑，目标变化另行授权。
 5. 过期选择被拒、有效提交不重复、隐私切换不学习且无持续卡顿时，记录收益与误伤，转 REV-09 的 Manager 导入、预览与错误提示。仅凭压力样本不启动排序器重写。
@@ -50,7 +50,7 @@ macOS 39/40 已[整体归档](../runbooks/macos-rev01-rev02-acceptance.md#2026-1
 
 ## 停止线
 
-- build 41 设备号变化，旧凭据缺历史卷身份。冻结候选、安装副本、合成库、附属文件及凭据，禁止回填、继续输入或清理。
+- build 41 设备号变化，旧凭据缺历史卷身份。退役是计划，尚未解除原位冻结。候选、安装副本、合成库、附属文件与凭据逐项保护。只有当次明确批准的对象和动作才能进入[封存流程](../runbooks/macos-build41-retirement.md#先划定对象)。退役不授权删除、补凭据、继续输入或将 41 用作升级源。
 - 已退役 UTM VM、macOS 39/40 归档、IMK `target/` 留存临时目录及历史实机冻结证据账本（含全部目录哈希、R 锚点、墓碑 UUID、manifest 摘要与禁止复跑/恢复/复用/清理边界）见[已退役 UTM 与历史冻结证据账本](../archive/retired-utm-ledger.md)。
 - 未获后续单步授权不得在真实 guest 再运行产品 `dpkg`、写 `/usr`/`/var` 或用户 XDG、修改 Fcitx profile/autostart/systemd、启停 Manager/Fcitx/桌面会话，或执行 upgrade/repair/remove/rollback/reinstall。
 - 本机已停用 Windows / Linux UTM，原生兼容验收等目标设备就绪。容器或模拟器使用前核对空间，退出或中止仅清理本轮获准的测试对象，保留共享资源、冻结证据与宿主原件。

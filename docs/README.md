@@ -23,7 +23,7 @@
 | 个人化、隐私与本地数据 | [学习](personalization-learning.md) · [隐私分级](privacy-sync.md) · [学习取证](cli-learning-evidence.md) · [Rime 隐私对照](runbooks/rime-privacy-probe.md) |
 | 平台输入与管理体验 | [FFI](ffi-boundary.md) · [macOS](runbooks/macos-inputmethodkit-development.md) · [Linux](linux-fcitx5-boundary.md) · [Manager](manager-ui-boundary.md) |
 | 加密同步与服务连接 | [密钥管理](sync-key-management.md) · [API 与存储](sync-server-api-storage.md) · [连接规划](client-server-connection-plan.md) · [本地 HTTPS](runbooks/sync-server-local-smoke.md) · [部署](runbooks/sync-server-production-deployment.md) |
-| 安装、升级与产品载体 | [macOS 装配](runbooks/macos-product-assembly.md) · [用户域验收](runbooks/macos-installer-user-domain-acceptance.md) · [Linux 安装维护](linux-installation-maintenance-boundary.md) · [M5 证据](topics.md#发布准备期的-m5-阅读链) |
+| 安装、升级与产品载体 | [同机退役与交接](runbooks/macos-build41-retirement.md) · [macOS 装配](runbooks/macos-product-assembly.md) · [用户域验收](runbooks/macos-installer-user-domain-acceptance.md) · [Linux 安装维护](linux-installation-maintenance-boundary.md) · [M5 证据](topics.md#发布准备期的-m5-阅读链) |
 | 质量、供应链与发布 | [证据规则](roadmap.md#里程碑证据规则) · [RimeData 来源](../packaging/rime/README.md) · [CI 分层](runbooks/repository-validation.md#ci-触发与聚合) · [统一发布评审](roadmap.md#统一发布评审) |
 
 ## 维护规则

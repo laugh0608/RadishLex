@@ -25,7 +25,7 @@ maintenance: living
 | 个人化、隐私与本地数据 | 学习、排序、userdb、删除 / 恢复、并发、迁移与隐私策略 | M2 及后续平台；同步和安装维护协同 | 独立预期、原子提交、隐私零学习、删除防复活与重启成立，平台复验单列 |
 | 平台输入与管理体验 | FFI、macOS / Linux 薄壳、Manager 本地管理、设置与诊断 | M1/M2/M5 及后续串行平台；输入和本地数据协同 | 对应平台的真实输入、生命周期、同库管理、失败与辅助功能按原范围验收；不把能力桥当完整 IME |
 | 加密同步与服务连接 | P2 密文、设备 / 密钥 / 恢复、同步编排、服务与官方 / 自部署选择 | M3 与后续同步开放；Manager、平台 key backend 和 userdb 协同 | 合成资格、平台 backend、双客户端、目标部署与用户总 gate 分开，不从 M3 历史退出推导真实用户同步开放 |
-| 安装、升级与产品载体 | 程序 / 数据事务、package、source / target 身份、startup gate、恢复与数据保留 | M4/M5-P05；平台、本地数据与供应链协同 | 实际载体、原始状态、连续事务和独立环境证据完整；静态声明、CLI 成功或分散现场不能代替 |
+| 安装、升级与产品载体 | 程序 / 数据事务、package、source / target 身份、startup gate、恢复与数据保留 | M4/M5-P05；平台、本地数据与供应链协同 | 实际载体、原始状态、连续事务与平台证据完整，macOS 本机链始终使用同一账号。静态声明、CLI 成功或分散现场不能代替 |
 | 质量、供应链与发布 | 输入质量、验证分层、来源 / 许可、依赖身份、候选交付与统一发布评审 | 贯穿各阶段；按原平台顺序整合其他主线 | 原验收与适用门禁、未验证面和发布身份可追溯；自动通过不等于实机、签名、公证或公开发布 |
 
 ## 子专题主要归属
@@ -56,7 +56,7 @@ maintenance: living
 
 | 归属 | 工作入口 | 交付与核验 |
 | --- | --- | --- |
-| 安装、升级与产品载体 | [载体、运行来源与恢复](remediation/macos-restart-identity.md#签名载体留存运行来源与恢复准入) | [连续升级依赖表](roadmap.md#macos-本机连续升级)串起历史原件复验、修复与移除、实际进程、[候选交接与首装](runbooks/macos-installer-user-domain-acceptance.md#候选-a-的环境与交接)和[连续两轮升级](runbooks/macos-installer-user-domain-acceptance.md#本机开发连续升级) |
+| 安装、升级与产品载体 | [载体、运行来源与恢复](remediation/macos-restart-identity.md#签名载体留存运行来源与恢复准入) | [连续升级依赖表](roadmap.md#macos-本机连续升级)串起[同机退役与输出复核](runbooks/macos-build41-retirement.md)、原件复验、修复与移除、实际进程、[受管首装和原位升级](runbooks/macos-installer-user-domain-acceptance.md#同机安装和升级判据) |
 | 安装、升级与产品载体 | [WAL 与升级恢复](remediation/macos-wal-upgrade-recovery-2026-09.md) | 新事务按准备、接续、取消保存和独立释放分别核对。旧 39/40 的实际中止只作原批次证据 |
 | 质量、供应链与发布 | [产品审阅 REV-01–10](remediation/product-review-2026-09.md) | 负责评测与证据汇总。输入与管理场景归上表各能力，平台实测从[受管版本准入](runbooks/macos-inputmethodkit-development.md#受管版本输入准入)进入 |
 
