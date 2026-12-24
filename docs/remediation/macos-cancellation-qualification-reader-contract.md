@@ -1,8 +1,14 @@
+---
+maintenance: living
+status: blocked
+statusNote: 只读 reader 已实现，缺少受信当前策略来源和生产签发方。
+---
+
 # macOS 取消资格证据 reader 合同
 
 本文定义准备取消所需独立程序资格证据的只读 reader，供 Installer、验证与安全边界维护者审查。状态：**2026-11-01 路线复审及 F0 来源核查完成，可信当前策略来源未选定；只读 reader 已实现，生产审阅目录为空，未接生产 issuer，最终取消门禁保持关闭。** 本文不授权采集证据、运行 source、操作冻结资产或释放 marker。
 
-上游事实以[资格执行方案](macos-source39-qualification-plan.md)和[准备取消兼容合同](macos-preparation-cancellation-compatibility.md)为准。A1 已证明本次仅设置 `CFFIXED_USER_HOME` 的样本未达到路径隔离要求；Q2 仍阻塞。设计 reader 不能消除这个缺口。
+当前资格绑定[实际前驱](macos-preparation-cancellation-compatibility.md#旧程序资格与验证出口)。[旧版本隔离评审](macos-source39-qualification-plan.md)仅用于追溯限制和覆盖要求。A1 已证明本次仅设置 `CFFIXED_USER_HOME` 的样本未达到路径隔离要求；Q2 仍阻塞。设计 reader 不能消除这个缺口。
 
 ## 目标与职责
 
@@ -28,7 +34,7 @@ reader 回答三个问题：证据是否来自明确批准的来源、内容是�
 - 目录条目包含 `policy_revision`、`entry_id`、证据 manifest SHA-256、精确 source/环境键、覆盖 profile、采集器版本、审阅记录摘要和显式撤销集合。全部是精确匹配，不支持版本范围、任意 schema 或通配 OS。
 - 证据包可存放在明确选择的本地私有根；这个路径只是未信任的查找位置，owner/mode 正确也不使它可信。只有与受信目录中批准的 manifest 完全匹配，才能进入覆盖核验。
 - 不从环境变量、用户设置、CLI 的 `trusted=true`、同目录签名/公钥、旁路 sidecar 或网络响应加载信任根。包内自报的批准人、签名和 `passed` 文字均无授权效力。
-- 测试目录和合成 provider 只存在于隔离测试配置；生产目录当前无获准的 source 39 条目。测试成功不得生成或提交生产条目。
+- 测试目录和合成 provider 只存在于隔离测试配置；生产审阅目录当前为空。测试成功不得生成或提交生产条目。
 
 审阅目录的可信度来自受信产品及实际证据审阅，不来自 SHA-256 的“自认证”。攻击者若能替换整个受信 Installer 或控制当前进程，已超出 reader 的文件完整性防护范围；不能宣称本设计防御了该情形。
 
@@ -81,7 +87,7 @@ reader 不创建目录、guard、日志或修复文件，不执行包内命令�
 
 ## 覆盖与匹配规则
 
-覆盖 profile 来自受信策略，不能由证据包自选较弱 profile。首版要求[资格矩阵](macos-source39-qualification-plan.md#最小完整资格矩阵)的全部适用行，并按下表明确维度。不是把若干“包含过某个标签”的行当作完整笛卡尔积：profile 必须列出每个适用组合的固定 case ID、前置与断言；尚未枚举清楚的组合视为缺失，不能留 `other` 或 `not_applicable` 通配。
+覆盖 profile 来自受信策略，不能由证据包自选较弱 profile。首版要求[资格矩阵](macos-preparation-cancellation-compatibility.md#实际前驱资格矩阵)的全部适用行，并按下表明确维度。不是把若干“包含过某个标签”的行当作完整笛卡尔积：profile 必须列出每个适用组合的固定 case ID、前置与断言；尚未枚举清楚的组合视为缺失，不能留 `other` 或 `not_applicable` 通配。
 
 | 覆盖组 | 必需维度与断言 |
 | --- | --- |
@@ -139,7 +145,7 @@ reader 的内部原因应比现有四类 qualification 错误更具体，供诊�
 
 离线固定目录只能执行它已知道的撤销，无法保证旧 Installer 得知后来撤销；本地墙钟或文件 mtime 也不能证明策略是最新。这是生产 issuer 的开放阻塞，不能用目录版本自报值或普通用户文件中的最低版本解除。未来 A5 必须单独批准策略更新/防降级或每次运行的新鲜批准来源；在该机制成立前，reader 最多给出只读报告，不能支撑生产最终取消开放。
 
-当前尚缺三个独立条件：可信且完整的 source 39 正常运行证据、无 snapshot 时对当前源 family 的生产 schema 观察及验证、生产策略新鲜度/撤销合同。本批生产观察库与 reader 绑定已实现，但只有合成验证；库实现不授权真实敏感副本或生产读取，也不能消除上述阻塞。
+当前尚缺三个独立条件：本次实际前驱双程序的独立正常运行证据、无 snapshot 时对当前源 family 的生产 schema 观察及验证、生产策略新鲜度/撤销合同。本批生产观察库与 reader 绑定已实现，但只有合成验证；库实现不授权真实敏感副本或生产读取，也不能消除上述阻塞。
 
 ### 2026-10-27 新鲜度方案复核（待决策，未实施）
 

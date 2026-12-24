@@ -4,18 +4,15 @@ maintenance: living
 
 # RadishLex 当前状态
 
-规划见[专题地图](../topics.md)。
+本页给维护者和验收者确定当前顺位、阻塞和停止线。交付范围见[路线图](../roadmap.md)，模块与子专题见[能力地图](../topics.md)。本页不授权系统操作。
 
 ## 当前判断
 
-优先打通 [macOS 本机连续升级](../roadmap.md#macos-本机连续升级)，首个受管版本准入后恢复 REV-03 / REV-04。Linux M5 留到发布准备期。
+主线是 [macOS 本机连续升级](../roadmap.md#macos-本机连续升级)。先解决历史载体复验、修复和移除的装配绑定、社区签名实际进程核验。受管首装并核实来源后恢复 REV-03 / REV-04，再完善 Manager。Linux M5 留到发布准备期。
 
-Windows / Linux 原生兼容验收等目标设备就绪。使用容器或模拟器先查空间，结束或中止仅清理本轮测试应用、数据、临时卷和实例，保留共享资源、冻结证据与宿主原件。
+M0–M3、M4 的 build 38 单版本验收、M5-P01–P04 和 P05A 已按当时范围退出。常态分支 `dev`，主线 `master`。
 
-- 11-14 固定 `40-2` seed（R `65a4147`）。`40-3`（T `fa3b2c5`）通过全仓验证、ARM64 实物核验和宿主回读。常态分支 `dev`，主线 `master`。
-- `40-2 → 40-3` 已完成连续 L6 与 `upgrade_quiesced` 恢复。`40-3` 普通用户启动遇 `PermissionDenied`。`40-4` 已完成 P05C 桌面与冷启动实测，退出评审的证据已核对，剩余实机项目留待发布准备期。
-- 已退出 M0–M3、M4 macOS build 38 单版本产品验收、M5-P01–P05A。Linux P05B 已有确定性 `.deb`、载体流式核验、可恢复事务、固定系统观察器与执行器、受控写入端口、维护 CLI 和双端只读启动门禁。
-- 精确 T `1773cae` 的常规日志覆盖八个自动中断合同。三个代表恢复边界仍须核对修复版本的实机证据。
+<a id="当前证据摘要"></a>
 
 ## 能力与开放状态
 
@@ -30,46 +27,33 @@ Windows / Linux 原生兼容验收等目标设备就绪。使用容器或模拟�
 | 加密同步 | 协议、服务、客户端及受控合成资格链 | macOS key backend 与本地 HTTPS 资格记录 | 真实用户同步关闭；目标生产部署未验收 |
 | Android / Windows / iOS | Android 仅有 Keystore 能力桥；其他平台壳未落地 | 不构成完整 IME 验收 | 后续串行计划 |
 
-2026-10-12 已确认[客户端连接规划](../client-server-connection-plan.md)：同包选官方 / 自部署，无需重编译；同步仍关闭。
+首个正式版本仍关闭真实用户同步。[同包选择官方或自部署](../client-server-connection-plan.md)属于后续交付，目标环境与用户开放分别评审。
 
-## 综合审阅跟踪
+<a id="综合审阅跟踪"></a>
 
-- [2026-09 产品审阅](../remediation/product-review-2026-09.md)继续开放。REV-01 独占学习/隐私修复与 REV-02 SQLite 升级已有源码和限定产物证据，Linux `40-4` 已实测受保护输入、双端重开与冷启动持久化；输入质量、工具链及其余未覆盖项不由历史通过自动关闭。
-- macOS 39/40 已[整体归档](../runbooks/macos-rev01-rev02-acceptance.md#2026-12-13-当前账户整体归档)。[WAL 准备与恢复](../remediation/macos-wal-upgrade-recovery-2026-09.md)及 action `10–13` 仅有合成证据。当前 Rime 锁不能配给冻结 Linux 旧 pair，新候选按 source-first 合同验收。
-- 按原审阅跟踪输入质量、Manager 易用性和早期反馈。[日常输入与管理体验计划](../remediation/product-review-2026-09.md#日常输入与管理体验的后续计划)随 REV-04 和 REV-09 接续，不增加前置任务。出现新热点再优化性能。
+## 当前执行专题
 
-[历史摘要](../devlogs/2026-W46.md#整理前综合审阅跟踪)不恢复当时授权或顺位。
+- [载体、运行来源与恢复](../remediation/macos-restart-identity.md#签名载体留存运行来源与恢复准入)是首项工作。[WAL 与升级恢复](../remediation/macos-wal-upgrade-recovery-2026-09.md)承接事务缺口。动作 10–13 只有仓库与合成证据，保存取消材料不授予最终释放资格。
+- [综合产品审阅](../remediation/product-review-2026-09.md)继续跟踪 REV-01–10。隐私与 SQLite 修复仅覆盖已验证版本。输入质量、工具链和 Manager 改进按原关闭条件分别判断。[日常体验对照](../remediation/product-review-2026-09.md#日常输入与管理体验的后续计划)随对应任务接续，不增加前置条件。
 
 ## 接下来的事项
 
 1. 优先设计[历史载体跨版本复验](../remediation/macos-restart-identity.md#历史载体跨版本复验的设计任务)。仓库升到 B 后仍能用独立记录核对原 A，拒绝换包或缺件。随后核对修复与移除的装配绑定、社区包实际进程。跨设备号、旧程序资格和取消最终释放仍关闭。
 2. build 41 [盘点因登记冲突中止](../remediation/macos-restart-identity.md#第十二批原账号盘点与接管边界)，冻结且禁作升级源。分步授权排除冲突、封存并验证空基线后另行首装。
-3. 核实受管程序来源、新合成库与等价起点后，先在 TextEdit [实测 `lanlvzhou` 分段与取消](../runbooks/macos-inputmethodkit-development.md#rev-03-与-rev-04-实机复验)。旧批两次学习不跨批累计。
-4. 实测两次连续升级、其余选词、隐私切换及普通与争锁上屏延迟。各组及回滚另授权。晋级前同一候选补常规质量与适用 macOS 恢复专项，单次完整验证授权覆盖同一修复闭环内的首跑→修复→复跑（目标变化另行授权）。
+3. 核实受管程序来源、新合成库与等价起点后，先在 TextEdit [实测 `lanlvzhou` 分段与取消](../runbooks/macos-inputmethodkit-development.md#受管版本输入准入)。旧批两次学习不跨批累计。
+4. 按[本机 A → B → C](../runbooks/macos-installer-user-domain-acceptance.md#本机开发连续升级)实测两次连续升级、其余选词、隐私切换及普通与争锁上屏延迟。各组及回滚另授权。晋级前同一候选补常规质量与适用 macOS 恢复专项，单次完整验证授权覆盖同一修复闭环内的首跑→修复→复跑（目标变化另行授权）。
 5. 过期选择被拒、有效提交不重复、隐私切换不学习且无持续卡顿时，记录收益与误伤，转 REV-09 的 Manager 导入、预览与错误提示。仅凭压力样本不启动排序器重写。
 
 ## 冻结基线与固定边界
 
-- P04 已完成 Debian 13 ARM64 Wayland/X11、多应用输入、隐私、同库学习、Manager、导入导出与重启验收；11-14 所有者批准退役 P04 专机，历史验收结论仍只适用于当时版本。P05 不复用其历史数据。
-- P05 首个载体固定为 Debian 13 ARM64 系统级本地单 package `.deb`，identity `debian-local-deb-v1`；不是公开 repository 或通用 Linux 包。layout 绑定 Manager、双 FFI、addon、RimeData/source/license、desktop/icon 与 product manifest，字体依赖发行版 `fonts-noto-cjk`/`fonts-dejavu-core`。
-- 五类 operation 默认对用户 XDG 零写入并保留数据；首批升降级只接受 ABI/schema/XDG/settings/privacy/Rime contract 相同的 artifact。v1 package 不含 RadishLex maintainer scripts，外部 scripts/triggers 不能代表产品 transaction completed。
-- `.deb` 实物、依赖、dpkg 状态、事务材料、固定执行器、静止和只读启动门禁的完整合同见[安装维护边界](../linux-installation-maintenance-boundary.md)。
-
-## 当前证据摘要
-
-- 固定包对在同一候选完成六步维护。S2 冷启动后的五步均在同一离线 boot 完成，七节点 XDG 指纹一致。移除与重装分别返回双端 `RemovedProgram`、`AllowedProduct`。13 项归档清单 `bd7c8d3a…df5d` 已复验。[六步实测](../devlogs/2026-W47.md#2026-11-22-连续-l6-六步实测)
-- 一次正常关机和一次冷启动后，离线 boot `0b73f8fd…2105d` 保持 `40-3 / completed / install / chain=6`。28 项文件、双端 `AllowedProduct`、20 项依赖、两种发行版字体和七节点 XDG 通过。归档 `58b41cae…dde2`。[冷启动对照](../devlogs/2026-W47.md#2026-11-22-连续-l6-冷启动对照与留存)
-- 独立 S2 副本在离线 boot `af171935…5296` 完成 `upgrade_quiesced / chain=2` 和单次生产 resume。仅一次 dpkg 升级，终态 `40-3 / completed / upgrade / chain=2`、28 项文件、双端 `AllowedProduct` 与 XDG 均通过。恢复归档 `9a7dc6e4…f530`，正常停机归档 `6a8280fc…19e4`。[恢复与停机](../devlogs/2026-W47.md#2026-11-22-upgrade_quiesced-恢复与停机)
-- `install_prepared` 的历史终态 `679b7e04…c544` 和 `install_artifacts_staged` 的历史终态 `7fcef38e…0e3d` 经审阅可引用于 `Prepared` 与 `ArtifactsStaged` 的共同安装恢复合同。实测来自旧 `38-1 → 38-2` 包对，新 `40-2 → 40-3` 的两项 install crash 未重放，旧原始归档本轮未逐件复算。[适用性审阅](../devlogs/2026-W47.md#2026-11-22-两个历史-crash-的适用性)
-- 前五批已退休 17 个 raw bundle。11 月 8 日另退休 4 份旧载体及 S2/S3 磁盘，保留快照配置、EFI、handoff、清单和失败证据。
-- 原入口中的精确证据流水已原样移入[本周周志的入口归档](../devlogs/2026-W36.md#2026-09-05入口历史证据归档)。这是文档迁移，不是现场复验；操作前仍需按 runbook 重新满足资格与授权。
+macOS 39/40 已[整体归档](../runbooks/macos-rev01-rev02-acceptance.md#2026-12-13-当前账户整体归档)。Linux P04 专机已退役，P05 不复用其历史数据。当前 Rime 锁不能配给冻结 Linux 旧包对。[历史证据摘要](../archive/linux-m5-evidence-notes.md)只按原版本和环境引用。
 
 ## 停止线
 
 - build 41 设备号变化，旧凭据缺历史卷身份。冻结候选、安装副本、合成库、附属文件及凭据，禁止回填、继续输入或清理。
 - 已退役 UTM VM、macOS 39/40 归档、IMK `target/` 留存临时目录及历史实机冻结证据账本（含全部目录哈希、R 锚点、墓碑 UUID、manifest 摘要与禁止复跑/恢复/复用/清理边界）见[已退役 UTM 与历史冻结证据账本](../archive/retired-utm-ledger.md)。
 - 未获后续单步授权不得在真实 guest 再运行产品 `dpkg`、写 `/usr`/`/var` 或用户 XDG、修改 Fcitx profile/autostart/systemd、启停 Manager/Fcitx/桌面会话，或执行 upgrade/repair/remove/rollback/reinstall。
-- 本机已停用 Windows / Linux UTM。
+- 本机已停用 Windows / Linux UTM，原生兼容验收等目标设备就绪。容器或模拟器使用前核对空间，退出或中止仅清理本轮获准的测试对象，保留共享资源、冻结证据与宿主原件。
 - 不发布 macOS build 38–41 或 Linux package，不推送、创建 tag/Release、修改远端设置，不并行推进 Android、Windows 或 iOS。
 - 输入热路径保持本地；P0 永不学习/同步，P1 原始事件只本地，P2 只允许端到端加密对象。
 
@@ -77,49 +61,25 @@ Windows / Linux 原生兼容验收等目标设备就绪。使用容器或模拟�
 
 ## 发布准备期的 Linux M5 交付收口
 
-本轮 macOS 输入与 Manager 达标，新 Debian 13 ARM64 环境与候选包对就绪后，按下表复验。遵守下文系统操作停止线，无需等[后续平台](../roadmap.md#后续平台与统一发布评审)完成。
+macOS 输入与 Manager 达标，新 Debian 13 ARM64 环境和候选包对就绪后，按 [M5 基线审计](../remediation/linux-m5-delivery-baseline-audit.md#40-4-退出评审材料)恢复验收。先复核 [source-first 合同](../remediation/linux-m5-source-first-contract.md)和[载体初态](../remediation/linux-m5-delivery-baseline-audit.md#下一轮最小实测范围)。
 
-11-28 `40-3 → 40-4` 真实输入准入通过。S `fa3b2c5`、R `1ac7e84`、T `1773cae`。精确 T 的可靠性专项 22/22 通过。[T 准入](../devlogs/2026-W48.md#2026-11-28-40-4-目标提交与包对准入) · [可靠性专项记录](../devlogs/2026-W48.md#2026-11-28-日终回顾与目标提交验证)
+1. `40-3 → 40-4` 的精确 T `1773cae` 已覆盖八个自动中断合同，独立 P05C 已实测。按[九项表](../remediation/linux-m5-delivery-baseline-audit.md#六步维护与三个代表恢复边界)补连续 L6、冷启动与修复版本三个代表恢复边界的适用证据。旧包对、单次升级及仓库 `41-1` 元数据不能补缺。
+2. [退出评审](../remediation/linux-m5-delivery-baseline-audit.md#p05c-与退出判定)核对独立 P05C 适用性和首次跨窗 13→16 触发未定、分步单选 16→17 的差异，排除严重缺陷后按[原出口](../roadmap.md#m5-收口范围)转入 Android。
 
-12-02 PR #14 门禁通过，两分支同步至 `2400e17`。12-03 精确 T 在 macOS 宿主复用已核验的产品和 Installer payload，`./scripts/check-repo.sh` 五个常规组件全部通过。[W49 常规复验记录](../devlogs/2026-W49.md#2026-12-03-精确-t-常规门禁通过)
-
-12-03 核验 ARM64 包对，通用 Debian 单次升级并复核 `40-4 / completed / upgrade / chain=3`。[实物核验](../devlogs/2026-W49.md#2026-12-03-40-4-arm64-离线装配与实物核验) · [终态补证](../devlogs/2026-W49.md#2026-12-03-40-4-安装终态只读补证)
-
-| 专题内顺位 | 发布准备期事项 | 完成条件 |
-| --- | --- | --- |
-| 1 | 补齐 `40-3 → 40-4` 维护实机证据 | 九项证据已核对。专题恢复时复核候选身份与宿主载体，再按批验证连续 L6 与代表恢复。[证据与下一批范围](../remediation/linux-m5-delivery-baseline-audit.md#40-4-退出评审材料) |
-| 2 | 形成 M5 退出结论 | 汇总维护证据、精确 T 门禁和独立 P05C。登记首次跨窗 13→16 触发点未定、分步单选 16→17，判定是否仍有严重缺陷。通过后按路线图转入 Android。[P05C 终态](../devlogs/2026-W49.md#d-批冷启动与最终停机) |
-
-旧包对的 40-2 seed 见[T 记录](../devlogs/2026-W46.md#2026-11-14-t40-3-日终回顾与批次结果)。[合同](../remediation/linux-m5-source-first-contract.md)与[前门](../runbooks/linux-source-first-assembly.md#v3-seed-只读前门)继续适用。
-
-出口沿[路线图](../roadmap.md#m5linux-fcitx5-离线输入与个人化产品)：固定 Debian13 ARM64 本地 `.deb`，当前输入/个人化/隐私/持久化通过，连续 L6、八个 crash 自动合同、三个代表实际恢复边界和独立 P05C 闭合。不增加全部 Linux 平台、macOS 遗留清零或公开发布为 M5 条件。
-
-后置其余五个真实 crash hardening、新 VM 管理/clone/迁移框架、Android/Windows/iOS、真实用户同步及无新热点的性能与 CI 优化。完整发布顺序不变。
+其余五个真实中断、VM 管理框架及没有新热点的 CI / 性能优化均后置。不扩大 Linux 发行范围，不附加 macOS 遗留清零或公开发布条件。
 
 ## Linux M5 系统操作停止线
 
-12-10 已退役本机五台 Windows / Linux UTM，包括第二轮首装专机。六份 L6 历史恢复磁盘已删除，配置、清单、日志及包对留存供核对。[首装记录](../devlogs/2026-W48.md#2026-11-28-40-3-第二轮离线首装取证)
+12-10 已退役本机五台 Windows / Linux UTM，包括第二轮首装专机。六份 L6 历史恢复磁盘已删除，配置、清单、日志及包对留存供核对。[最终退役记录](../devlogs/2026-W50.md#2026-12-10-本机-utm-与-l6-恢复磁盘退役)
 
 1. 留存的旧证据只用于历史审阅。迁移映射见 `datas/_organization/2026-11-01/`。旧 Move、adopt 和物化控制仅用于审阅历史，后续实机前门按新 source/pair 和实际载体重新建立。
 2. 新 Linux 机器到位后重新建立测试初态、确认载体身份及存储预算。
 3. 连续 L6 与独立 P05C 按序验收，实机操作和完整门禁按轮授权。
 
+<a id="阅读索引"></a>
+
 ## 验证入口
 
 - [PR #16](../devlogs/2026-W51.md) 的 CI 与宿主恢复专项通过，仅覆盖 `ac0f1f68`。[验证手册](../runbooks/repository-validation.md#ci-触发与聚合)
-
-旧 T `fa3b2c5` 的[验证记录](../devlogs/2026-W46.md#2026-11-14-t40-3-日终回顾与批次结果)仅覆盖 `40-3`。
-
-本机日常验证仍按 `AGENTS.md` 分层界定：格式化、文档/静态检查与受影响模块的定向单测可直接执行；跨语言门禁 `./scripts/check-repo.sh --component dev` 与全仓门禁 `./scripts/check-repo.sh` 须先取得当次授权（经 `./scripts/run-low-impact.sh` 启动）。发布准备期再按[仓库验证手册](../runbooks/repository-validation.md)与 [L6 验收矩阵](../runbooks/linux-l6-package-matrix.md)复核 Linux 包、启动和恢复专项。
-
-## 阅读索引
-
-- [Linux M5 交付基线审计](../remediation/linux-m5-delivery-baseline-audit.md)
-- [路线图](../roadmap.md)
-- [Linux 安装维护边界](../linux-installation-maintenance-boundary.md)
-- [Linux Fcitx5 平台边界](../linux-fcitx5-boundary.md)
-- [Linux Manager 本地验收边界](../linux-manager-local-acceptance.md)
-- [Linux L6 Debian package matrix runbook](../runbooks/linux-l6-package-matrix.md)
-- [Linux L6 收敛与本地资产生命周期](../runbooks/linux-l6-asset-lifecycle.md)
-- [Linux P05C 独立实机验收方案](../runbooks/linux-p05c-acceptance.md)
-- [本周周志](../devlogs/2026-W52.md)
+- 文档、静态检查和受影响模块定向测试可直接执行。跨语言 `--component dev`、全仓及完整专项验证须当次授权，经 `./scripts/run-low-impact.sh` 启动。授权覆盖同一目标的首跑、修复与复跑，目标改变重新确认。
+- 发布准备期另按 [L6 矩阵](../runbooks/linux-l6-package-matrix.md)与 [P05C 手册](../runbooks/linux-p05c-acceptance.md)逐步核验。详细进展见[本周周志](../devlogs/2026-W52.md)。

@@ -9,7 +9,7 @@
 3. 直接 push 到 `dev` 不触发 GitHub Actions。以 `dev` 为目标的 PR 触发 `Dev Checks`，以 `master` 为目标的 PR 触发完整 `PR Checks`。
 4. 以 `dev` 为目标的检查为协作反馈，不作为当前未保护 `dev` 的强制门禁。
 5. 阶段性稳定后，从 `dev` 发起到 `master` 的 Pull Request；聚合 `Candidate Quality` 和已解决会话共同构成合并门禁。
-6. PR 合并后，在下一批常规开发前把最新 `master` merge 回 `dev` 并推送，确认 `master` 是 `dev` 的祖先；该回同步 push 不触发 Actions。
+6. PR 合并后，立即按 [ADR 0001](../../docs/adr/0001-branch-and-pr-governance.md#阶段性-pr-闭环) 将最新 `master` 快进回流至 `dev`，获授权后推送并核对两端。该回流 push 不触发 Actions。
 7. 只有创建 `v*-dev`、`v*-test` 或 `v*-release` tag 时才触发 `Release Checks`。
 8. 管理员如需绕过规则，也只能通过 Pull Request，不开放直接 push。
 
@@ -20,8 +20,8 @@
 - 禁止删除分支。
 - 仅允许通过 Pull Request 合并。
 - 单人维护阶段不要求额外审批，但仍要求已解决会话。
-- 仅要求聚合检查 `Candidate Quality` 通过，并启用 strict/up-to-date policy。它汇总仓库规范、macOS 装配及合同、Linux/macOS Rust、Flutter Manager、Go 与适用的恢复专项。
-- `Repo Hygiene` 覆盖文本、文档、治理、相对链接、自检及 PR diff 空白。Ubuntu 在 Rust 作业内先跑合同，macOS 由独立前置作业负责装配和合同，再启动常规 Rust 与适用恢复专项。Go 与 Manager 各自负责语言质量。仅明确不适用的可靠性专项允许跳过，失败、取消和缺项均阻断。
+- 仅要求聚合检查 `Candidate Quality` 通过，并启用 strict/up-to-date policy。它要求影响判定和[共享质量工作流](../workflows/quality.yml)成功。
+- `Repo Hygiene` 覆盖文本、文档、治理、相对链接、自检及 PR diff 空白。Ubuntu 执行合同、常规 Rust、Go 和 Manager 检查，macOS runner 装配产品与 Installer payload。五项工作流组件出现缺失、失败、取消或跳过均阻断。恢复专项是否适用由 PR 摘要报告，结果在同一候选的本机记录中另验。
 - 允许 `merge` 与 `rebase` 两种合并方式，禁用 `squash`。
 - 管理员仅可通过 Pull Request 方式绕过规则，不开放直接 push。
 
@@ -32,7 +32,7 @@
 - 以 `dev` 为目标的 Pull Request 触发单作业 `Dev Checks`，使用 `./scripts/check-repo.sh --component dev` 提供日常反馈。
 - 因 `dev` 当前未保护，这些检查不会强制阻止合并；提交者仍须记录风险匹配的本地验证。
 - Agent 不因默认流程自动创建 `codex/*` 主题分支或额外 worktree。
-- 每次 `dev -> master` PR 合并后，必须把最新 `master` merge 回 `dev`；该回同步是阶段性 PR 的收尾，不是可选的反向功能流。
+- 每次 `dev -> master` PR 合并后，立即用 `--ff-only` 回流。模板虽允许 rebase merge，常规晋级须保留开发提交的祖先关系。不能快进时保留双方历史，停止并另行评审。
 - `dev` 是共享分支，回同步不使用 rebase 或 force push；完成后应确认 `git merge-base --is-ancestor origin/master dev` 返回成功。
 - 如后续进入多人并行开发，再评估是否对 `dev` 追加保护。
 
@@ -48,7 +48,7 @@
 
 `Dev Checks` 和 `PR Checks` 分别监听 `dev` 和 `master` 的 Pull Request，两者都在 PR base/head 范围检查差异空白。普通分支 push 和手动 dispatch 不触发 PR 工作流。
 
-原生 macOS 检查进入 macOS job；Ubuntu 不能代替该覆盖。发布 tag 只触发 `Release Checks`，共用质量工作流并强制可靠性专项，不重复触发 PR 工作流，也不替代真实发布资格。详见[门禁手册](../../docs/runbooks/repository-validation.md)。
+发布 tag 触发 `Release Checks`，复用共享质量工作流。macOS 原生检查及发布晋级前的恢复专项在本机单独留证。授权与复跑见[门禁手册](../../docs/runbooks/repository-validation.md#正式分层与授权)。
 
 ## 应用方式
 

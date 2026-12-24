@@ -1,3 +1,7 @@
+---
+maintenance: normative
+---
+
 # Linux M5 source-first 交付基线合同
 
 本文供 Linux 产品、构建和验收维护者审阅，定义新 source 的建立、`26.7.1+40-2 → 26.7.1+40-3` pair、证据连接与验证计划。合同于 2026-11-01 获批，`fde0ecb`/`8800142` 实现仓库准入、装配和 seed 归集，该批完整常规及 22 项可靠性已通过。11-07，`c038602` 的 ARM64 source handoff 完成独立产物核验；11-13 已完成真实 seed 封存、独立审阅及所有者确认，正式 review 与 baseline 在 R 固定。11-14，T 通过完整仓库验证，并完成真实 ARM64 pair 独立核验与回读。上游结论见[基线审计](linux-m5-delivery-baseline-audit.md)，执行优先级与冻结边界见 [current](../status/current.md)。本文不授权构建、账户/VM/网络/工具链操作、安装、清理、完整验收或发布。
@@ -7,7 +11,7 @@
 - 首个新 source 从 build40 的真实产品包及一次正常首次安装终态建立，不借用旧38包或手写 receipt。
 - target 只消费该精确 source，来自其后继 clean commit，保持完整同数据合同；默认保留用户 XDG、既有 production transaction/startup gate、receipt 编码与 FFI ABI 不变。
 - 不支持 `38 → 40` 跨 Rime 合同迁移，不改旧 pair/refresh/partial case，不把 macOS Q2/F0/W0 作为前置，不新增签名或远端策略服务。
-- 新 source seed 使用通过 fresh-absent 前门的获准 Debian13 ARM64 合成验收环境，优先复用通用 guest；“全新”约束本次安装/数据初态，不强制新建 VM。不扫描真实 home，不导入 P04/旧 snapshot 数据，不复用已冻结的 guest 或 operation。
+- 新 source seed 使用通过 fresh-absent 前门的获准 Debian13 ARM64 合成验收环境，须重新确认新载体身份及隔离条件；“全新”约束本次安装/数据初态，不强制新建 VM。不扫描真实 home，不导入 P04/旧 snapshot 数据，不复用已冻结的 guest 或 operation。
 
 原设计审阅基线为干净 `dev / 8ab4095`，只表示设计文档来源；实际为 S `c038602`、R `65a4147`、T `fa3b2c5`。
 
@@ -17,7 +21,7 @@
 
 后继 `40-3 → 40-4` 复用上述交付顺序。其 S 取自上一包对已核验的 target 交接原件，R 另行绑定该原包的首次安装 seed 和独立 review，T 还须包含普通用户启动修复。旧包对的清单与新 R 各自绑定自己的材料。[后继候选声明](../../packaging/linux/source-first-40-4-candidate.json) · [装配手册](../runbooks/linux-source-first-assembly.md#从冻结的-40-3-建立-40-4-候选)
 
-`upgrade_quiesced` 在新包对取得独立实机证据，旧载体保留退役和历史未完成记录。前两项历史 crash 只在[已审阅的适用域](../devlogs/2026-W47.md#2026-11-22-两个历史-crash-的适用性)引用。安装维护 XDG 零写入在 L6 取证，产品学习和删除写入在独立 P05C 取证。[恢复记录](../devlogs/2026-W47.md#2026-11-22-upgrade_quiesced-恢复与停机)
+`upgrade_quiesced` 在 `40-2 → 40-3` 取得独立实机证据，`40-3 → 40-4` 的适用证据仍按[九项审计](linux-m5-delivery-baseline-audit.md#六步维护与三个代表恢复边界)复核，旧载体保留退役和历史未完成记录。前两项历史 crash 只在[已审阅的适用域](../devlogs/2026-W47.md#2026-11-22-两个历史-crash-的适用性)引用。安装维护 XDG 零写入在 L6 取证，产品学习和删除写入在独立 P05C 取证。[恢复记录](../devlogs/2026-W47.md#2026-11-22-upgrade_quiesced-恢复与停机)
 
 退出仍需当前候选完整产品行为、连续维护链、八个自动 crash 合同、三个代表真实恢复边界与独立 P05C，具体按[路线图](../roadmap.md#m5linux-fcitx5-离线输入与个人化产品)。macOS 遗留、其余五个真实 crash、额外平台和公开发布不是本合同出口。新增任务限当前真实失败直接阻塞该出口；无此依据不扩张环境/验收框架。
 
@@ -121,7 +125,7 @@ source seed和新pair的portable JSON沿用canonical UTF-8 pretty JSON加末尾�
 
 证据清单记录输入前后identity/hash，闭合全部必需文件，不扫描未知根补齐成功材料。不在record保存输入内容、密钥、真实用户资料、raw operation ID、PID、proc/dpkg全文或构建路径。没有新增签名权威、策略新鲜度服务、Keychain或外部存储；审阅提交不能当作任何系统mutation授权。
 
-资源遵循[本机README](/Users/luobo/VirtualMachines/README.md)、现有managed预算及最多一台运行VM串行安排；干净基线只备份。目录整理后旧partial控制先审迁后路径/身份绑定，再逐步申请处理与后续disposable配额；seed guest的正常停止/证据冻结不自动允许退休，退休另批。保留seed证据与artifact后，未来验收可在另一fresh guest重新安装同一source包，不要求seed guest常驻注册；不得据此删除其原始材料。builder、seed、crash、连续L6、P05C角色逐项安排，不能默认多占guest或重用冻结/P04 guest。
+按[系统操作停止线](../status/current.md#linux-m5-系统操作停止线)重新核对新环境、离线依赖和存储预算。旧 UTM、partial、迁移映射和当时的配额只供追溯，禁止恢复或复用。builder、seed、crash、连续 L6、独立 P05C 逐项串行安排。保留 seed 证据与 artifact 后，可在另一合格环境经授权重新安装同一 source 包，不要求保留原 guest 注册。停止和冻结不授予清理权，不动 P04、旧现场及原始证据。
 
 ## 验证计划与准入产物
 

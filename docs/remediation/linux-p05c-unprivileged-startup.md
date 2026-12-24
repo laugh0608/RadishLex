@@ -1,10 +1,16 @@
+---
+maintenance: living
+status: partial
+statusNote: 普通账号启动修复已有 40-4 桌面证据，余下维护链与恢复验证由 M5 审计跟踪。
+---
+
 # Linux P05C 普通用户启动检查修复设计
 
-维护端核验私有恢复材料，普通桌面用户凭绑定终态的记录核验当前安装。Debian ARM64 容器已覆盖 Manager 和 Fcitx 的 Rust 启动判定。含修复的 `40-4` 已通过包对准入，普通账号的实际桌面结果待验。[实现与定向验证](../devlogs/2026-W48.md#2026-11-28-普通用户启动检查仓库实现) · [当前阻塞](../status/current.md#下一阶段linux-m5-交付收口)
+维护端核验私有恢复材料，普通桌面用户凭绑定终态的记录核验当前安装。Debian ARM64 容器已覆盖 Manager 和 Fcitx 的 Rust 启动判定。含修复的 `40-4` 已通过普通账号桌面与冷启动验收。[P05C 终态](../devlogs/2026-W49.md#d-批冷启动与最终停机) · [九项维护与恢复审计](linux-m5-delivery-baseline-audit.md#40-4-退出评审材料) · [实现与定向验证](../devlogs/2026-W48.md#2026-11-28-普通用户启动检查仓库实现) · [发布准备期顺位](../status/current.md#下一阶段linux-m5-交付收口)
 
 ## 阻塞发生在哪里
 
-11 月 27 日，普通用户已在聚焦的 Qt 字段切到 RadishLex，Fcitx5 在创建引擎前报告 `FailedClosed / PermissionDenied`。此前 B 批从 root 调用双端 FFI 得到 `AllowedProduct`。这两次观察的调用身份不同。Manager GUI 尚无本轮普通用户结果，日志也未记录首次拒绝访问的路径。[P05C 实机记录](../devlogs/2026-W48.md#2026-11-27-qt-普通字段无候选)
+11 月 27 日，普通用户已在聚焦的 Qt 字段切到 RadishLex，Fcitx5 在创建引擎前报告 `FailedClosed / PermissionDenied`。此前 B 批从 root 调用双端 FFI 得到 `AllowedProduct`。这两次观察的调用身份不同。当时尚无 Manager GUI 普通用户结果，日志也未记录首次拒绝访问的路径。[P05C 实机记录](../devlogs/2026-W48.md#2026-11-27-qt-普通字段无候选)
 
 | 启动时的读取 | 冻结的 `40-3` 行为 | 修复后职责 |
 | --- | --- | --- |
@@ -56,9 +62,9 @@
 
 冻结的 `40-2 → 40-3`、原执行器和既有证据保留原身份。新记录无法改变旧二进制中的读目录行为，单独刷新维护执行器也不能修复 Fcitx5 或 Manager。
 
-新包对以冻结的 `40-3` 原包和 evidence 作源。通用 Debian 的 `completed / upgrade / chain=2` 留作 P05C 升级起点，L6 留存的重装为 `completed / install / chain=6`。source-first 要求独立的 `not_installed → completed / install / chain=1`。首轮 seed 保留 9/12 的审阅结论。第二轮独立取证的 12 类材料全部通过审阅，所有者确认后由 R `1ac7e84` 固定。T `1773cae` 已用这些原件通过准入。[首轮审阅](../devlogs/2026-W48.md#2026-11-28-40-3-首装-seed-独立审阅) · [R 基线](../../packaging/linux/source-first-40-4-baseline.json) · [T 准入记录](../devlogs/2026-W48.md#2026-11-28-40-4-目标提交与包对准入)
+新包对以冻结的 `40-3` 原包和 evidence 作源。通用 Debian 的 `completed / upgrade / chain=2` 曾作为 P05C 升级起点，L6 留存的重装为 `completed / install / chain=6`。source-first 要求独立的 `not_installed → completed / install / chain=1`。首轮 seed 保留 9/12 的审阅结论。第二轮独立取证的 12 类材料全部通过审阅，所有者确认后由 R `1ac7e84` 固定。T `1773cae` 已用这些原件通过准入。[首轮审阅](../devlogs/2026-W48.md#2026-11-28-40-3-首装-seed-独立审阅) · [R 基线](../../packaging/linux/source-first-40-4-baseline.json) · [T 准入记录](../devlogs/2026-W48.md#2026-11-28-40-4-目标提交与包对准入)
 
-新包对准入通过后分别审批制品装配与实机升级。新维护端取得 guard，以旧 receipt、实际旧 source 包/evidence、私有 staging 和安装实物重新验证起点，沿正常升级追加新 operation。若从原 P05C 的 chain=2 接续，预期为同链追加至 `completed / upgrade / chain=3`。修复版本的双端与目标终态逐件取证后才进入 P05C。旧 receipt 继续使用原格式，桌面进程只读，放行依据始终来自受控系统安装。
+12 月 3 日，P05C 独立环境在原 `chain=2` 上完成一次实际升级，追加至 [`40-4 / completed / upgrade / chain=3`](../devlogs/2026-W49.md#2026-12-03-40-4-安装终态只读补证)。升级期间 XDG 指纹前后一致，写入计数为 `null`，不能推断零写入。原载体已退役。后续新环境中，维护端仍须取得 guard，以旧 receipt、实际旧 source 包/evidence、私有 staging 和安装实物重新验证起点。旧 receipt 继续使用原格式，桌面进程只读，放行依据始终来自受控系统安装。
 
 升级中断按同一 operation 恢复。若回到旧 source，记录实际 rollback/abort 结果，普通用户仍受旧 gate 限制。冻结包对的连续 L6、八个自动合同及代表 crash 各有既定适用域。[固定包对合同](linux-m5-source-first-contract.md) · [P05C 验收方案](../runbooks/linux-p05c-acceptance.md)
 
@@ -66,11 +72,11 @@
 | --- | --- |
 | 冻结包对的连续六步、冷启动、依赖、字体与 XDG | 保留为旧版本对照。新包对重新核验实际制品、依赖、字体、双 FFI、完整维护链与 XDG，并观察每个适用终态的启动记录出具、撤销或缺失 |
 | 八个自动 crash 合同、两个历史 install 中断及旧 `upgrade_quiesced` 恢复 | 旧结果可说明对应 checkpoint、暂存与原事务恢复行为。新代码改变了 prepare 前及 resume 后的处理，须在新候选验证八个自动合同，并为三个代表边界取得修复版本适用的恢复和终态证据。回到旧源时须记录旧 gate 的实际行为 |
-| P05C 旧 Qt 故障与本轮仓库非特权回归 | 用于复现条件和预期。新目标须以普通账号实际加载 Fcitx，观察 Qt 的预编辑、中文候选与 Esc 取消，再独立启动 Manager。其余 C/D 批仍按原矩阵验收 |
+| P05C 旧 Qt 故障与仓库非特权回归 | `40-4` 已由普通账号实测 Fcitx、Manager、C/D 批与冷启动。首次跨窗 `13→16` 触发未定，分步单选 `16→17`。跨窗差异和新候选适用性按 [M5 审计](linux-m5-delivery-baseline-audit.md#p05c-与退出判定)复核 |
 
 ## 实施与回归的验收条件
 
-下表定义整体验收范围。本轮已覆盖普通用户权限故障、终态补发与撤销、桌面读取中出现维护或文件替换的定向用例。实际通过项见[本周记录](../devlogs/2026-W48.md#2026-11-28-普通用户启动检查仓库实现)。逐操作中断与连续恢复、候选原生组件加载及真实桌面结果须分别取证。
+下表定义整体验收范围。仓库定向验证已覆盖普通用户权限故障、终态补发与撤销、桌面读取中出现维护或文件替换的定向用例。实际通过项见[W48 记录](../devlogs/2026-W48.md#2026-11-28-普通用户启动检查仓库实现)。原生加载与桌面结果只覆盖受测产品，仍须分别补齐适用的逐操作中断与连续维护证据。
 
 | 层次 | 必须取得的证据 |
 | --- | --- |

@@ -1,3 +1,7 @@
+---
+maintenance: normative
+---
+
 # RadishLex 同步密钥与设备生命周期设计
 
 本文档定义 RadishLex 进入真实同步前必须稳定的同步密钥、设备授权、恢复码、设备撤销、key epoch 和冲突边界。读者是后续实现 `ime-crypto`、`ime-sync`、Go sync server、管理 UI 同步页面和审阅隐私边界的开发者。本文不包含 Go server migration、Flutter 页面设计、平台输入法接入流程、生产恢复码代码或生产密钥存储实现；Go server API 与 storage 边界见 `docs/sync-server-api-storage.md`，生产恢复流程见 `docs/production-recovery-flow.md`，平台私钥存储 backend 边界见 `docs/adr/0004-platform-private-key-storage-backend.md`。
@@ -13,7 +17,7 @@
 - `ime-crypto` 已补 device key descriptor、device wrapping key / record、recovery material 和撤销后新 `key_epoch` 加密边界测试。
 - `ime-crypto` 已补恢复码 KDF 纯 Rust 模型与测试，覆盖 `RLX1` 格式、Argon2id profile、恢复 wrapping key、恢复记录 AAD 和错误恢复码失败。
 - `ime-sync` 已补 `SyncDomain`、`SyncDevice`、`DeviceJoinRequest`、`DeviceAuthorizationPackage`、`DeviceRevocationRecord` 和 `SyncObjectVersion` 草案模型。
-- `docs/adr/0002-recovery-code-kdf.md` 已固定恢复码 KDF 采用 Argon2id、`RLX1` 格式、恢复记录字段、失败限速和验证口径。
+- [ADR 0002](adr/0002-recovery-code-kdf.md) 已固定恢复码 KDF 采用 Argon2id、`RLX1` 格式、恢复记录字段、失败限速和验证口径。
 - `docs/adr/0003-device-signing-key-storage.md` 已固定设备签名、签名对象、私钥存储抽象、错误语义和验证口径。
 - `docs/production-recovery-flow.md` 已固定生产恢复记录创建、轮换、撤销、新设备恢复加入、全部设备丢失、失败限速和停止线。
 - `docs/adr/0004-platform-private-key-storage-backend.md` 已固定平台私钥存储 backend、capability metadata、FFI 边界、错误语义、迁移和停止线。
@@ -33,9 +37,9 @@
 
 - 不新增 CLI / FFI 明文同步 payload 入口。
 - 不把 P1 原始选择事件、负反馈明细、上下文统计或本地审计批次纳入同步对象。
-- 不推进真实设备配对成功路径；M1/M2 平台输入与本地 manager 可独立推进，但不得调用真实同步或把平台签名 backend 标记为生产可用。
+- 不开放真实设备配对和普通用户同步。单个平台 backend 取得产品资格不解除[用户入口限制](manager-sync-entry-boundary.md#当前结论)。
 
-当前部署子阶段以本地 Compose / HTTPS 与部署预演通过为退出证据；首个正式版本发布后、进入真实生产同步前，再按生产部署 runbook 补目标部署运行证据。普通 DPK P-256 当前 `compiled/available/can_create/can_sign=true`，但 `exportable=true` 使产品资格保持关闭。独立 Secure Enclave signing/key-agreement 已在一个受支持 macOS 设备取得独立 qualification lifecycle、denied、设备锁屏 locked、cleanup 与日志脱敏证据，按个人开发阶段的单平台主路径口径完成产品资格评审；真实 unsupported 环境改为有条件时补测，不开放真实用户同步。既有 Apple/Android Ed25519 失败结论继续有效。
+M3 部署子阶段以本地 Compose / HTTPS 与部署预演通过为退出证据；首个正式版本发布后、进入真实生产同步前，再按生产部署 runbook 补目标部署运行证据。普通 DPK P-256 当前 `compiled/available/can_create/can_sign=true`，但 `exportable=true` 使产品资格保持关闭。独立 Secure Enclave signing/key-agreement 已在一个受支持 macOS 设备取得独立 qualification lifecycle、denied、设备锁屏 locked、cleanup 与日志脱敏证据，按个人开发阶段的单平台主路径口径完成产品资格评审；真实 unsupported 环境改为有条件时补测，不开放真实用户同步。既有 Apple/Android Ed25519 失败结论继续有效。
 
 ## 设计目标
 
@@ -65,12 +69,12 @@
 
 - 按 `object_type + object_id + version + key_epoch` 从同步域材料派生。
 - 只用于加密一个对象版本的 payload。
-- 当前 `ime-crypto` 已有 object key descriptor 和 HKDF-SHA256 派生测试；后续要把 key epoch 与设备撤销流程绑定。
+- 当前 `ime-crypto` 已有 object key descriptor 和 HKDF-SHA256 派生测试。设备撤销和新 epoch 的关系见[服务端撤销合同](sync-server-api-storage.md#设备登记与授权)。
 
 `DeviceKeyPair`：
 
 - 设备加入同步域时生成的非对称密钥集合。
-- 后续应拆分为 `DeviceSigningKey` 与 `DeviceKeyAgreementKey`，签名 key 只签对象和设备操作，key agreement / wrapping key 只用于包装同步域材料。
+- 区分 `DeviceSigningKey` 与 `DeviceKeyAgreementKey`，签名 key 只签对象和设备操作，key agreement / wrapping key 只用于包装同步域材料。
 - 公钥可以登记到服务端；私钥只在设备本地保存。
 - 旧设备授权新设备时，使用新设备 key agreement 公钥包装同步密钥材料或设备包装密钥；签名 key 不参与加密。
 
@@ -110,7 +114,7 @@ created_at_ms
 - 当前与历史 epoch 都按独立 record 解封；当前 epoch 必须存在且 `active_key_id` 匹配 domain。撤销设备的 trusted profile 在材料读取前阻断，因此不得请求或解封新 epoch；已持有的历史材料不承诺技术追回。
 - locked、user-presence、denied、unavailable、unsupported、missing、corrupted 和 authentication failure 保持可区分的内部错误；编排层只映射为稳定脱敏分类，不拼接 key bytes、wrapped bytes、shared secret、nonce 或平台错误文本。
 
-产品资格必须走 `docs/runbooks/apple-secure-enclave-key-agreement-backend.md` 的独立 harness。其 lifecycle 以 fresh store 公钥一致、ECDH 成功、合成 wrapped epoch descriptor/master material 往返、精确删除和 fresh missing 为通过条件；denied、设备锁定态与 cleanup 必须在受支持设备独立取证，不能继承设备签名 backend 的结论。unsupported 场景与失败关闭实现继续保留，但无真实环境时允许延期补测。自动门禁只运行 status/gate-disabled 与合成测试，任何真实 item 操作都需要当次明确授权。
+产品资格必须走 [Secure Enclave 密钥协商验收手册](runbooks/apple-secure-enclave-key-agreement-backend.md) 的独立 harness。其 lifecycle 以 fresh store 公钥一致、ECDH 成功、合成 wrapped epoch descriptor/master material 往返、精确删除和 fresh missing 为通过条件；denied、设备锁定态与 cleanup 必须在受支持设备独立取证，不能继承设备签名 backend 的结论。unsupported 场景与失败关闭实现继续保留，但无真实环境时允许延期补测。自动门禁只运行 status/gate-disabled 与合成测试，任何真实 item 操作都需要当次明确授权。
 
 远端取得边界固定为精确 locator：`domain_id + recipient_device_id + key_epoch + wrapping_key_id`。Go metadata 必须持久化 record 创建时已签名绑定的 `recipient_key_agreement_key_id`，不能用读取时的设备目录值补写 AAD。客户端只能在已验证 lifecycle 给出 locator 后请求；HTTP transport 的设备声明必须等于 recipient，server storage 在读取 blob 前原子确认 recipient 仍为 active。单条 wrapped bytes 上限为 64 KiB；服务端响应通过长度/hash 检查后，Rust 仍要重新执行 schema、algorithm、AAD、hash 和 AEAD 验证。
 
@@ -132,7 +136,7 @@ created_at_ms
 
 - 从恢复码和恢复参数派生出的恢复材料。
 - 用于在没有旧设备可用时恢复同步域材料。
-- 恢复码 KDF 算法、参数、格式和恢复记录字段见 `docs/adr/0002-recovery-code-kdf.md`；本设计只固定同步域职责和设备生命周期约束。
+- 恢复码 KDF 算法、参数、格式和恢复记录字段见 [ADR 0002](adr/0002-recovery-code-kdf.md)；本设计只固定同步域职责和设备生命周期约束。
 - 新写入使用 `recovery-record-v2`：active signer 同时签入 predecessor、wrapped ciphertext hash 与 recovery-activation Ed25519 public key。activation private seed 从 recovery wrapping key 经独立 HKDF domain 派生，只短暂进入 Rust；服务端用公开 key 验证 recovered device 完整 profile 的 possession proof。
 - recovery record rotation 和 recovered device activation 都必须占用独立 lifecycle sequence。缺少 v2 activation key 的历史记录不能直接激活设备，bearer/header 或 record id 不能替代恢复码 possession proof。
 
@@ -221,7 +225,7 @@ Rust 与 Go 的包装记录边界：
 
 - 恢复码只能用于恢复同步域材料，不能作为服务端登录密码。
 - 恢复参数可以公开保存，但不得降低离线攻击成本到不可接受水平。
-- 恢复码 KDF 参数、格式、校验段和失败限速策略已由 `docs/adr/0002-recovery-code-kdf.md` 固定；生产恢复记录创建、轮换、撤销和新设备恢复加入见 `docs/production-recovery-flow.md`。Rust 与 Go 已覆盖 v2 activation public profile、签名 metadata、原子轮换、verified HTTP 读取、恢复解封、recovered-device possession proof、完整 active cohort epoch 分发、signed recovery record 撤销和 lifecycle/userdb 重启；管理 UI 仍未实现。
+- 恢复码 KDF 参数、格式、校验段和失败限速策略已由 [ADR 0002](adr/0002-recovery-code-kdf.md) 固定；生产恢复记录创建、轮换、撤销和新设备恢复加入见 `docs/production-recovery-flow.md`。Rust 与 Go 已覆盖 v2 activation public profile、签名 metadata、原子轮换、verified HTTP 读取、恢复解封、recovered-device possession proof、完整 active cohort epoch 分发、signed recovery record 撤销和 lifecycle/userdb 重启；管理 UI 仍未实现。
 
 ## 设备撤销与 key epoch
 
@@ -319,7 +323,7 @@ updated_at_ms
 4. 已在 `ime-sync` 测试 active / pending / revoked 设备状态转移、授权设备和接收设备都必须 active、撤销必须推进 key epoch、版本关系和 stale base version 检测边界。
 5. 已在 `ime-sync` 补客户端解密后合并模型和测试，覆盖 `dictionary.deleted_terms` tombstone 压过旧 user terms、旧 ranker weights、旧 epoch 上传和显式恢复语义；该合并模型本身不解析 payload JSON、不连接后端。
 6. 已在 `ime-sync` 补 `SyncEnvelopeAssembler`，固定 Rust 内部 P2 payload 到 envelope 的组装边界，覆盖 sync master 派生 object key、nonce 复用阻断、draft 派生和 Debug 明文阻断。
-7. 已补 `docs/adr/0002-recovery-code-kdf.md`，固定恢复码 Argon2id KDF、格式、恢复记录字段、失败限速和验证口径。
+7. 已补 [ADR 0002](adr/0002-recovery-code-kdf.md)，固定恢复码 Argon2id KDF、格式、恢复记录字段、失败限速和验证口径。
 8. 已按 ADR 落地恢复码 KDF 纯 Rust 模型与测试，覆盖 `RecoveryCode`、`RecoveryKdfProfile`、恢复 wrapping key 和 `RecoveryMaterial` 恢复记录加解密。
 9. 已落地 `recovery-record-v2`、Go schema v9 optimistic rotation/recovered-device activation/signed revocation、Rust trusted remote 验签读取和真实短生命周期 Go HTTP 解封、轮换、恢复激活、撤销与文件 userdb 重启证据；当前部署子阶段补本地 Compose / HTTPS 自动化证据，目标生产运行证据后移到首个正式版本发布后。
 9. 已补 `docs/adr/0003-device-signing-key-storage.md`，固定设备签名、签名对象、canonical bytes、私钥存储抽象、错误语义和验证口径。

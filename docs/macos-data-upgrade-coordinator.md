@@ -1,3 +1,7 @@
+---
+maintenance: normative
+---
+
 # macOS 数据升级协调器边界
 
 本文定义 RadishLex M4-P02 在 `application-support-v1` 布局内的数据升级协调器、SQLite migration、产品双端验证、receipt 和失败恢复边界。读者是 `ime-userdb`、macOS Manager、InputMethodKit、产品装配与后续安装载体的维护者。本文不包含真实用户目录操作步骤、安装器选型、Apple 签名凭据、公证流程或历史命令流水；真实安装与发布仍属于 M4-P03。
@@ -403,19 +407,7 @@ macOS adapter 只接受两个已经形成产品装配的根目录，不接受独
 
 ### 隔离产品协调资格
 
-产品协调资格 harness 只在 Cargo `qualification-harness` feature 下编译，不进入普通产品构建或安装载体。它仍执行与产品相同且受 manifest 绑定的 preflight/validation executable，唯一测试差异是为子进程设置固定 `CFFIXED_USER_HOME`，使 Foundation 用户域解析到合成 home。production runner 必须主动移除调用环境中的 `CFFIXED_USER_HOME`，不能继承或开放这项覆盖。
-
-合成 home 必须同时满足：
-
-- 位于当前系统 canonical temp root 之下，且 home 本身是非 symlink、当前进程可访问的 `0700` 目录；
-- 同级资格根存在内容精确为 `radishlex-upgrade-qualification-v1` 的固定 marker；
-- `Library/Application Support/RadishLex` 由 harness 以 `0700` 创建，所有数据库/settings 只使用合成内容；
-- 产品根、合成 home 和场景名只从仓库固定资格脚本传入测试进程，不形成产品 CLI、UI 参数或 receipt 字段；
-- 场景结束删除整个短生命周期资格根，不扫描或修改其他 temp 内容。
-
-资格脚本从同一次构建输出形成 target `26.7.1 (35)` 与 source qualification `26.6.1 (34)` 两份完整装配。source qualification 只改写两端 bundle 的版本/build 元数据并重新 ad-hoc 签名，再以固定测试 metadata 生成独立 manifest；其 helper/native code 与当前受测源码一致，userdb schema 仍为 9。它证明 source/target manifest 路由、真实双端打开、切换和原 inode 回滚，不冒充历史 schema 8 产品二进制。旧 schema migration 正确性继续由 `ime-userdb` 与协调核心的逐版本合成测试证明；未来真实跨发布升级还必须保留并验证实际 source release 装配。
-
-故障场景先让真实 helper 完成对应调用，再在 `UpgradeCoordinatorPort` 结果边界注入稳定 Manager/InputMethod failure、指定 checkpoint 静止丢失或一次 source evidence 不可得。这样既保留真实产品打开证据，也能确定性验证 `aborted_preserved`、最后已证明状态、`rollback_required` 和重启续跑；故障注入不能修改产品 helper、数据库正文或 receipt。
+仅 `qualification-harness` feature 可在仓库限定的独立合成 home 调用受 manifest 约束的 preflight 与 validation host。生产 runner 必须移除 `CFFIXED_USER_HOME`，禁止经产品 CLI、UI 或回执指定 home。独立临时根、标记、权限、无链接检查和清理范围见[自动隔离验证](#自动隔离验证)。此覆盖不能证明正常 GUI、IMK 会话或[实际前驱运行资格](remediation/macos-preparation-cancellation-compatibility.md#实际前驱资格矩阵)。
 
 ## 稳定错误分类
 
@@ -434,6 +426,14 @@ macOS adapter 只接受两个已经形成产品装配的根目录，不接受独
 ## 验证矩阵
 
 ### 自动隔离验证
+
+以下 home 约束用于 macOS 产品协调资格 harness。合成 home 必须同时满足：
+
+- 位于当前系统 canonical temp root 之下，且 home 本身是非 symlink、当前进程可访问的 `0700` 目录；
+- 同级资格根存在内容精确为 `radishlex-upgrade-qualification-v1` 的固定 marker；
+- `Library/Application Support/RadishLex` 由 harness 以 `0700` 创建，所有数据库/settings 只使用合成内容；
+- 产品根、合成 home 和场景名只从仓库固定资格脚本传入测试进程，不形成产品 CLI、UI 参数或 receipt 字段；
+- 场景结束删除整个短生命周期资格根，不扫描或修改其他 temp 内容。
 
 必须使用临时合成目录覆盖：
 
@@ -459,22 +459,11 @@ macOS adapter 只接受两个已经形成产品装配的根目录，不接受独
 - 产品 manifest 的版本、build 和 userdb schema 与 receipt 目标一致；
 - 没有启动 GUI、安装输入法、选择输入源或访问真实用户目录。
 
-真实 Application Support、真实进程停止、安装升级和回滚演练必须进入后续专用 runbook，并按仓库规则另行授权。
+真实 Application Support、真实进程停止、安装升级和回滚演练按[用户域手册](runbooks/macos-installer-user-domain-acceptance.md)逐项授权。
 
-## 实现顺序
+<a id="实现顺序"></a>
 
-1. 固定本文、状态机、receipt schema、错误枚举和负向解析测试；
-2. 在 `ime-userdb` 增加只读 inspection 与显式 migration/validation summary；
-3. 实现临时目录内的 receipt 原子持久化和跨进程 guard；
-4. 实现 settings 原样保留副本、SQLite 一致快照、空间预算、身份校验与故障注入文件系统端口；
-5. 从固定 snapshot 创建隔离 migration candidate，固化 standalone SQLite 与 receipt evidence；
-6. 已接入固定 macOS available-space、点时静止探针、双端 startup gate 和 Manager/InputMethod 候选 validation host；
-7. 已把双端验证结果以 `candidate_verified` 或端点 failure 原子持久化，并完成固定 backup、同文件系统双 rename、目录持久化与逐边界重启恢复；
-8. 已在最终固定路径完成双端验证、`post_switch_verified` / `completed` 和精确 rollback；
-9. 已补齐 settings/snapshot/candidate evidence-only 恢复，并实现同一 guard 下逐 checkpoint 复验静止的核心协调驱动；
-10. 已实现 macOS 固定 host adapter、source/target manifest 绑定、target Manager preflight 装配和 adapter contract；
-11. 已在隔离合成 Application Support 中以真实产品 helper 完成成功、双端失败、静止丢失、回滚和重启恢复协调资格；
-12. M4-P03 已选定安装载体并建立未安装 payload 装配说明；真实安装升级 runbook 要在外层程序事务、Installer 和授权实机入口完成后编写。
+[实施次序与资格样本](archive/macos-m4-p02-evidence.md#实现顺序)保留 M4-P02 当时的实现和故障注入记录。
 
 ## M4-P02 退出标准
 
@@ -489,11 +478,11 @@ M4-P02 只有同时满足以下条件才可退出：
 - 备份清理是有版本、receipt 与固定目标的后续动作，默认升级不删除恢复材料；
 - 全部证据来自隔离合成数据和产品 host，不触碰真实用户数据。
 
-截至 2026-07-25，上述条件已由核心 61 项测试、manifest-bound adapter contract 与真实双产品协调资格覆盖，M4-P02 对首个发布候选退出。资格 source 使用独立 `26.6.1 (34)` metadata、重新 ad-hoc 签名与 manifest，但因尚不存在上一版正式发布包，native code/schema 与 target 同源；这一限制不影响首发数据协调器退出，也不得被描述成历史二进制兼容证据。M4-P03 保留 source/target 程序版本回滚边界；从首个发布包形成后，后续版本必须用实际 source release 装配重跑跨发布资格。
+[M4-P02 退出记录](archive/macos-m4-p02-evidence.md#m4-p02-退出记录)限于首个候选的产品 host 和合成数据。同源码改版本的资格样本不能证明历史二进制兼容性。正式跨发布升级须保留实际上一发布装配，本机受管升级须独立验证每个精确前驱。
 
-稳定验证入口：
+完整专项须取得当次授权，按[验证手册](runbooks/repository-validation.md)经低影响入口运行。
 
 ```bash
-./scripts/check-macos-upgrade-coordinator.sh
-./scripts/check-macos-upgrade-product-coordination.sh
+./scripts/run-low-impact.sh ./scripts/check-macos-upgrade-coordinator.sh
+./scripts/run-low-impact.sh ./scripts/check-macos-upgrade-product-coordination.sh
 ```

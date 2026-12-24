@@ -15,11 +15,11 @@ M5-P02 已经建立真实 C++ 源码、CMake target、addon/input method metadat
 - P05A 新增独立 `system` profile：产品 addon 仍以 `$ORIGIN` 定位 sibling FFI，但 Rime shared data 固定为 `/usr/share/radishlex/rime`，metadata 使用 Linux product version；默认 staged profile 不变；
 - P05A 已从 committed `e1ce740` 的全新 Debian 13.6 ARM64 源码构建真实 Manager/addon，通过双 FFI、ELF/closure、RPATH、系统字体和无 repo/home/staging 路径的临时 rootfs 强门禁；
 - P05B 新增 Manager/Fcitx 共用只读 startup binding：`development-staged`/`debian-system-product` 编译身份分别只接受对应 allow，调用 startup ABI 前以 `dladdr`/canonical path 绑定精确 sibling FFI，Fcitx 另复验全部输入 FFI symbol origins；factory 在 Engine、input FFI、XDG、privacy 与 Rime 初始化前取得 move-only permit；
-- P05B 的 L6 format v1 与独立 acceptance compile identity 已固定八个确定 checkpoint、完整测试 process group 终止和 canonical 脱敏 evidence；该 controller 不进入 addon 或 production maintenance runtime，也尚未在真实 ARM64 guest 执行；
+- P05B 的 L6 format v1 与独立 acceptance compile identity 已固定八个确定 checkpoint、完整测试 process group 终止和 canonical 脱敏 evidence；该 controller 不进入 addon 或 production maintenance runtime，历史 ARM64 实机执行见 [40-2 → 40-3 升级恢复](../../docs/devlogs/2026-W47.md#2026-11-22-upgrade_quiesced-恢复与停机)；
 - `radishlex_runtime_probe` 在相同 Linux 环境先校验装配文件、symlink 和权限，再对 staged `radishlex.so` 执行 `dlopen(RTLD_NOW)`；
 - 当前 CMake/CTest 复验 application context、FFI projection、两种 startup 编译身份、XDG resolver、Manager runtime、privacy monitor、Fcitx candidate key，以及 staged/system runtime layout 共 10 项 contract。
 
-以上自动结果只证明 Linux ARM64 编译、装配和 headless native loader。M5-P03 另已在 Debian 13 ARM64 GNOME 中完成不写 `/usr` 的用户级开发装配，并取得 Wayland/X11、GTK/Qt/Electron/浏览器/终端、完整候选交互、切换/重启、进程级与整机离线、password/unknown/terminal/`Sensitive` 的人工证据。原生 Qt6 Wayland 只由明确的 Wayland QPA、Fcitx Qt6 input-context 与会话类型共同证明；FeatherPad 映射 `libQt6WaylandClient` 本身不作为 backend 证据。快速跨 X11→Wayland 会话的 daemon 自启动使用 Debian 官方 Fcitx5 desktop entry 的用户级副本闭合；这仍是开发装配，不证明发行安装、升级或移除。实时状态见 [`docs/status/current.md`](../../docs/status/current.md)，详细流水见本周周志。
+以上编译与加载自动检查只证明 Linux ARM64 编译、装配和 headless native loader。M5-P03 另已在 Debian 13 ARM64 GNOME 中完成不写 `/usr` 的用户级开发装配，并取得 Wayland/X11、GTK/Qt/Electron/浏览器/终端、完整候选交互、切换/重启、进程级与整机离线、password/unknown/terminal/`Sensitive` 的人工证据。原生 Qt6 Wayland 只由明确的 Wayland QPA、Fcitx Qt6 input-context 与会话类型共同证明；FeatherPad 映射 `libQt6WaylandClient` 本身不作为 backend 证据。快速跨 X11→Wayland 会话的 daemon 自启动使用 Debian 官方 Fcitx5 desktop entry 的用户级副本闭合；这仍是开发装配，不证明发行安装、升级或移除。实时状态见 [`docs/status/current.md`](../../docs/status/current.md)，后续产品实测见 [P05C 记录](../../docs/runbooks/linux-p05c-acceptance.md)。
 
 ## 组件结构
 
@@ -92,7 +92,7 @@ P05B 另在同一 cdylib/header 增加 `radishlex_linux_product_startup_gate` re
 
 - Linux install/data startup gate 不进入输入 session ABI；P05A 已实现版本化 metadata/rootfs identity，P05B 已实现独立 receipt/guard/fake dpkg 事务核心与 additive 只读 startup decision；
 - Linux Manager privacy 已固定为独立 XDG 文件，addon 变更感知与分类框架已落地；生产 allowlist 只包含经 Wayland/X11 评审的精确 `firefox-esr -> browser`；
-- 系统域路径与 product manifest 已由 P05A 实现；确定性 package、actual `.deb`/dependency/font/version relationship、恢复型 receipt/advisory guard、production observer/executor/mutable port、`/proc` 静止 parser、authorized CLI 与 startup dependency gate 已由 P05B 实现。v1 package 明确不携带 RadishLex 自有 maintainer scripts；真实 Linux process/dpkg、隔离 matrix 和系统安装尚未开始。
+- 系统域路径与 product manifest 已由 P05A 实现；确定性 package、actual `.deb`/dependency/font/version relationship、恢复型 receipt/advisory guard、production observer/executor/mutable port、`/proc` 静止 parser、authorized CLI 与 startup dependency gate 已由 P05B 实现。v1 package 明确不携带 RadishLex 自有 maintainer scripts；真实安装、连续维护与 `40-4` 桌面证据分版本核对，见 [M5 审计](../../docs/remediation/linux-m5-delivery-baseline-audit.md#40-4-退出评审材料)。
 
 在普通 context 无已评审生产身份时，addon 传 `context_known = 0`；Rust 因而使用 engine 顺序且不读写 userdb。当前只有精确 `firefox-esr` 映射为 `browser + context_known = 1`；路径、大小写、wrapper、其他 Firefox 候选和 unknown 仍失败关闭。Fcitx 明确提供 `Password`、`Sensitive` 或 `Terminal` capability 时先返回受控摘要且不读取 `program()`；Terminal 固定投影为 `terminal + context_known = 0`，不传 program name、窗口标题或正文。
 

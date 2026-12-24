@@ -1,8 +1,14 @@
+---
+maintenance: living
+status: partial
+statusNote: 已接入保存材料，实际前驱资格与最终释放仍关闭。
+---
+
 # macOS 准备中止的旧版本兼容补充设计
 
 状态：**2026-09-25 项目所有者已确认，授权继续仓库实现与隔离验证。** 本文补充[已批准的 WAL 源库准备设计](macos-wal-source-preparation-design.md)，只处理新 v1 handoff 前的主动取消。设计批准不代表整条取消链已实现；分步实施范围见下节，执行顺位以 [current](../status/current.md) 为准。
 
-截至 2026-10-12，取消核心/产品组合、静止与任务授权、只读 UI、取消 Executor，以及新准备/交接、同锁程序/data/终态接续与进展态恢复均已接线；完整 handoff/封存可通过接续 action `10` 重新授权。新准备/取消 dispatch、独立旧程序资格与 WAL/pager 内部断电仍开放，最终取消 marker 仍受资格约束，B 段未退出。各日期记录保留当时事实；继续保持现有账户与 Agent 会话，当前顺位见 [current](../status/current.md)，本批记录见 [W42](../devlogs/2026-W42.md)。
+本页供 Installer 与数据升级维护者审阅。动作 10–13 已接入，取消保存与最终释放分开判断。历史实施说明只适用于记录的批次，不延续原授权。参见[准备与取消保存产品动作](#2026-10-17准备与取消保存产品动作)、[旧版本评审归档](../archive/macos-source39-qualification-2026.md#取消兼容专题的历史评审摘录)。
 
 ## 本机连续升级的取消边界
 
@@ -28,7 +34,7 @@
 
 ### 旧程序资格与验证出口
 
-新的受管安装须为**实际前驱版本**保留最终签名的双程序、装配清单和对应 Installer。沿用[隔离矩阵](macos-source39-qualification-plan.md)的覆盖要求，重新证明正常双 gate、打开、学习、删除与 tombstone、设置、同步语义和重启，覆盖维护前后、三种旧终态、空或不同 data 前驱及重复取消。旧 39 的规划与冻结的 41 均不提供新版本资格。当前没有已证明的隔离环境，不复跑临时 HOME 实验，不新建账号。
+新的受管安装须为**实际前驱版本**保留最终签名的双程序、装配清单和对应 Installer。按[实际前驱资格矩阵](#实际前驱资格矩阵)，重新证明正常双 gate、打开、学习、删除与 tombstone、设置、同步语义和重启，覆盖维护前后、三种旧终态、空或不同 data 前驱及重复取消。旧 39 的规划与冻结的 41 均不提供新版本资格。当前没有已证明的隔离环境，不复跑临时 HOME 实验，不新建账号。
 
 生产目录为空，[策略来源与撤销](macos-cancellation-qualification-reader-contract.md#f0-信任来源核查与准入清单)未定。操作确认、历史签名摘要、PostSwitch、schema 相等及合成测试均不能签发资格。无快照路径的[源观察](macos-source-schema-observation-contract.md)仍有独立敏感数据边界。当前只批准离线编译、静态检查、维护前合成目录和字节的定向测试，覆盖中断、误报、身份漂移与占位冲突。真实程序、SQLite、完整门禁和现场动作另议。[实施与定向验证记录](../devlogs/2026-W51.md#2026-12-19-macos-取消保存与归档)。
 
@@ -204,30 +210,49 @@ Executor 已在旧 outer 活动槽未改变前独占保存 canonical 字节，�
 3. 在取消协调器中绑定上述资格覆盖的 source release/双程序身份，并每次 fresh 复核实际安装对象、schema、静止及源内容关系。没有对应 source 资格或无法验证当前对象就不移走最后 marker。程序副本资格不等于对真实用户库执行试开。
 4. 合成取消后再次完成准备→新 v1→真实数据终态释放，并复验前面所有取消证明、旧 receipt、保护快照 inode/字节不变；包括 v1→v2 索引接续、连续取消/释放以及版本、前驱和 proof 类型错误绑定。
 
-需先完成核心纯记录/实物证明与故障矩阵，再接真实 outer/Executor 和只读 UI，最后做独立程序副本资格。UI 在维护后提示“完成安全准备后取消”，中断/busy/不兼容均显示仍需恢复，不显示取消成功。新增 UI action 的映射依已批准合同另行固定，不能提前暴露未获资格的按钮。
+界面须明确提示保存后的阻断状态，不能显示取消已经完成。WAL/pager 内部断电、实际前驱资格与最终释放仍须分别取证。B 段仍未退出，REV-01 / REV-02 和冻结现场停止线保持。
 
-B 段仍未退出；本补充获确认也不等于产品已支持取消。真实源码/旧二进制若不能满足任一前置条件，应保留阻断并回报设计差异，不削弱 v1 gate。WAL/pager 内部真实断电资格、C–D 产品接线、REV-01/REV-02 和所有冻结现场停止线保持。
+### 实际前驱资格矩阵
+
+本节用于审查旧程序是否能在取消后的受管环境中正常运行。前驱取自本次原装配与安装回执，不得沿用 build 39 的结论。先按[原件留存要求](macos-restart-identity.md#每版要能找回哪份原件)固定完整身份，逐项通过 Q2 数据与会话隔离审查，另行授权后才可评估 Q3。缺少隔离机制时停止。
+
+必须在运行任何精确 source 副本之前同时证明：
+
+- 文件写入、偏好和所有业务路径仅落在私有合成根；不触及真实用户数据、冻结 bundle/receipt/staging，也不以链接或临时替换真实固定路径实现。
+- 原始 bundle ID、连接名、签名与程序内容保持；输入服务注册、LaunchServices、IMK 连接和客户端选择不会进入或改变当前工作会话。
+- Manager 与 InputMethod 能走正常 UI/客户端路径，实际完成打开、再学习和进程退出后重开；不能仅观察 PID、窗口、退出码或调用外置 FFI。
+- 失败后能停止本次实验自己的程序并保留材料，无需停止用户进程、切换登录、退出 Codex 或改动冻结现场。
+
+| 场景/维度 | 正向或负向要求 | 必需证据 |
+| --- | --- | --- |
+| 维护前取消与维护后完成等价收尾 | 无新 data receipt；原 outer 合法终态，已释放时活动 data 槽为空 | 两个原始程序的正常 gate、实际 runtime 打开、再学习和重新启动；维护前后逻辑内容对照 |
+| outer 三类旧终态 | `completed`、`aborted_preserved`、`rolled_back` 分别验证 | 受审合成 receipt，合法程序身份/root 绑定；不能伪造失败原因 |
+| 前驱组合 | 无 data 前驱、outer/data ID 不同、旧 v1/v2 历史、重复取消 | 新 reader 精确识别 lifecycle 与 legacy/data 前驱；原件与索引保持 |
+| 中间状态 | 准备 marker、取消 marker、部分封存、未知临时对象 | 原 source 按其旧合同拒绝不允许的活动状态，且拒绝前没有业务 DB 写入 |
+| 证明/索引错误 | 缺失、错 hash/inode、错 source/schema、错 proof/root、祖先漂移 | 新 Installer/issuer 拒绝；不要求旧 source 理解它从未支持的取消 proof 格式 |
+| 旧 runtime 数据语义 | 合成选词/WAL、新词学习、删除/tombstone、配置、同步投影 | 旧 runtime 正常读取/学习前后与重启后的语义断言；同步仅合成离线数据，不连接服务 |
+| 后续升级链 | 取消后再准备→新 v1→真实数据终态释放 | 先前取消证明、旧 receipt、保护快照与历史原件不被覆盖；不重用冻结 operation |
+
+先建立隔离的兼容性后置状态样本，验证精确旧程序能正常运行；此样本属于资格试验输入，**不是取消事务成功证据**。不能为了启动旧程序，先给真实取消协调器塞入合成合格 issuer 并释放 marker，再用启动成功反证 issuer 有效。随后才设计可信 issuer 将兼容性覆盖与本次完整 proof/family 关系关联，并在独立合成事务中验证最终释放。这两个阶段都不能代替真实用户操作的授权。
+
+#### 资格证据与失效条件
+
+每次运行应有独立 run ID 和不可覆盖的清单，至少含：
+
+- 仓库工具提交、source release/manifest、两个 bundle 与 dylib/资源树摘要、签名标识、CPU 架构、macOS build 和实际测试环境身份。
+- 实验根与程序/数据/历史槽的物理身份、owner/mode/link 校验；合成数据生成规则与 schema 的独立实测来源，不能从 target schema 猜 source schema。
+- 每行完整命令、实际启动路径/PID/阶段、前后 gate 结果、正常客户端操作证据、正常退出及新进程重开证据、有限且无真实用户内容的输出。
+- DB 学习前后逻辑摘要、tombstone 与配置/同步投影断言；原历史私有材料的 inode/hash 保留检查。合法学习改变 DB 字节，不用旧 DB 物理 hash 封死后续运行。
+- 当前 proof、source family/schema 与资格覆盖行的匹配规则、证据存放与信任来源。人工文本 `passed`、目录中的自报 JSON 或类型构造成功不能作为信任根。
+
+source/签名/架构/schema/OS 覆盖条件变化、缺行、证据被替换或不可验证均视为 unavailable。生产 issuer 的存储格式、可信生成/读取方式和有效期尚未批准，不在本批实现；逐检查点仍须 fresh 核验当前 proof、真实产品、静止、root 和最多 300 秒的内存任务授权。不能把长资格矩阵塞进这 300 秒任务内，也不能自动续权。
 
 ## 2026-10-05 资格前置审计与当前会话约束
 
-本轮只读盘点发现本地保留 build 35–40 的历史 release 装配。既有 `verify_historical_product_root` 对六份 release 的完整文件记录、版本、许可证和运行资源关系均通过；这不是旧程序运行资格。当前绑定的 source 39 原始 release 仍可定位，完整摘要与签名核对结果保存在 [W41](../devlogs/2026-W41.md)。35–38 的存在不能代替 source 39；同为 39 的普通装配与 release manifest 不同，也不得混用。原始 39/40 仍冻结，本轮没有复制或运行它们。
+<a id="已查明的执行约束"></a>
+<a id="当前会话约束与可继续范围"></a>
 
-### 已查明的执行约束
-
-- [旧 FFI 的外层 gate](../../crates/ime-ffi/src/product_install.rs) 从 `current_exe` 推导运行身份，要求进程位于固定用户域双 bundle 的 `Contents/MacOS`，再核验完整 tree 与签名。外置 probe 即使链接精确旧 dylib，也不能取得相同的正向运行身份；把 probe 插入 bundle 或重新签名会改变被验证对象。
-- [Manager 正常启动](../../apps/radishlex-manager/macos/Runner/AppDelegate.swift)和 [InputMethod 正常启动](../../platforms/macos-imk/Sources/main.m)均先执行 outer/data 两道 gate。InputMethod 随后创建 `IMKServer` 并进入 `NSApplication` 会话；仅重定向 Foundation home 不能证明 GUI/InputMethodKit 命名空间已隔离。
-- 既有 validation host 只验证指定 v1 candidate/PostSwitch 数据；包内 FFI smoke 可以补充存储与学习证据，二者都不替代原始双程序的正常 gate、打开、再学习和重启。只读校验或退出码不能直接生成 `CancellationSourceQualification`。
-
-### 当前会话约束与可继续范围
-
-项目所有者已明确拒绝新增 macOS 用户或切换登录账户：操作成本过高，且会打断当前 Agent 会话。原独立账户建议撤回，不再作为下一步或资格工作的必要环境条件；本轮没有创建账户、切换会话或制作程序副本。后续工作须保持当前账户和 Agent 会话连续。
-
-1. 仓库内继续推进合成数据的协调器回归、失败关闭检查及产品接线准备。真实旧程序资格尚缺时，最终 marker 与取消按钮继续阻断；这个运行资格缺口不阻止不依赖它的仓库工作。
-2. 在当前会话可执行的 headless 验证中，既有 validation host 与 FFI smoke 只能证明各自的数据验证/存储/学习范围；使用精确冻结程序或 dylib 的副本仍须单独明确范围。不得将临时 HOME、外置 probe、注入/补丁或重新签名当作原始双程序正常启动的等价证据。
-3. 原始双程序的正常 gate、打开、再学习、重启资格保留未完成。当前尚无经验证的无干扰执行方案，不自动在工作会话启动旧 InputMethod，也不将其他账户、虚拟机或新环境作为默认替代要求。后续若确需实机动作，应先形成保持当前 Agent 会话的具体方案，再明确目标、影响和授权。
-4. 原有资格矩阵、精确 source/schema/proof 绑定与证据失效条件保持。静态资产检查、合成结果和 headless 子项不得升级为完整生产资格；不能为了继续开发而增加默认合格提供者或减弱 gate。
-
-本轮落实的是资产定位与执行边界审计，以及按项目所有者要求撤回不合适的环境建议。没有新生产资格、dispatch/UI 或 B 段退出结论；冻结原件、真实数据和既有现场停止线保持，仓库实现授权继续有效。
+[原审计与会话限制](../archive/macos-source39-qualification-2026.md#2026-10-05-资格前置审计与当前会话约束)仅作追溯。原件已退役，保持当前账户和会话的决定仍适用。不得用临时 HOME、外置探针、改签或替换真实固定路径取得资格。
 
 ## 2026-10-17：准备与取消保存产品动作
 
@@ -241,7 +266,7 @@ B 段仍未退出；本补充获确认也不等于产品已支持取消。真实
 
 ## 2026-10-17：独立 source 39 资格方案复核
 
-项目所有者确认没有备用 Mac 或独立 macOS 环境，继续保持当前账户、Agent 会话和冻结现场。新增[资格执行方案与逐包授权清单](macos-source39-qualification-plan.md)，固定精确历史 source 身份、矩阵、证据与失效规则。单独授权的 A1 短命 Foundation 实验已经执行：仅设置 `CFFIXED_USER_HOME` 后 8 项路径仍位于真实用户域，按合同拒绝并保留材料，不复跑。当前变量方案不能提供数据隔离，也未证明正常 IMK/GUI 会话隔离；不进入复制/启动 source。随后按批准的[证据 reader 合同](macos-cancellation-qualification-reader-contract.md)实现只读核验及合成负向测试；生产目录为空，报告不生成资格对象。writer、生产 issuer 与最终入口仍须独立批准，最终 marker 保持阻断。
+[原评审与单次路径实验](../archive/macos-source39-qualification-2026.md#2026-10-17独立-source-39-资格方案复核)得到负向结果，授权已消费。当前复核按[实际前驱资格矩阵](#实际前驱资格矩阵)处理。
 
 ## 备选方案与取舍
 

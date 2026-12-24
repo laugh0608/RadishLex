@@ -1,3 +1,7 @@
+---
+maintenance: living
+---
+
 # RadishLex CLI 说明
 
 本文档面向本地复验 Rust core 与 engine adapter 的开发者，说明 `radishlex-ime-cli` 的命令、输出、错误和安全边界；不包含阶段路线、Rime 数据准备、平台安装、ranker 设计或同步协议。
@@ -181,11 +185,11 @@ commit_engine_index: <n>
 
 ### Rime 非选择快照
 
-`rime snapshot` 使用 fresh empty Rime user data 读取非选择候选快照，不调用候选选择 API；传入 `--rank-db` 时通过产品 `PersonalizedInputSession` 输出 display/engine index、最终分数和 explain。命令参数、fresh 目录约束、输出字段和证据组合规则见 [学习取证 CLI 参考](cli-learning-evidence.md)。
+`rime snapshot` 使用 fresh empty Rime user data 读取非选择候选快照，不调用候选选择 API；传入 `--rank-db` 时通过产品 `PersonalizedInputSession` 输出 display/engine index、最终分数和 explain。命令参数、fresh 目录约束和证据组合规则见 [Rime 快照参考](cli-learning-evidence.md#rime-snapshot)。
 
 ## dict 命令
 
-`dict` 命令用于管理本地 SQLite userdb 中的用户词条。所有子命令都必须显式传入 `--db <path>`，CLI 不会隐式读取系统输入法目录或真实 Rime 用户目录。
+`dict` 命令用于管理本地 SQLite userdb 中的用户词条。`dict inspect` 只读取文件，其余子命令必须显式传入 `--db <path>`，CLI 不会隐式读取系统输入法目录或真实 Rime 用户目录。
 
 添加词条：
 
@@ -253,7 +257,7 @@ cargo run -p radishlex-ime-cli -- \
   --file /tmp/radishlex-terms.tsv
 ```
 
-成功后输出格式版本、记录数、同步分级和兼容状态。当前只支持 `radishlex-user-terms-v1`，未来版本文件会返回明确的不兼容错误，不会被当成 v1 继续导入。
+检查时同时复核 [CLI 输入码限制](#输入限制)。成功后输出格式版本、记录数、同步分级、兼容状态和文件路径。当前只支持 `radishlex-user-terms-v1`，未来版本文件会返回明确的不兼容错误，不会被当成 v1 继续导入。
 
 导入用户词库：
 
@@ -265,7 +269,7 @@ cargo run -p radishlex-ime-cli -- \
   --dry-run
 ```
 
-预览输出不会写入词条或 `import_batches`，会返回 `dry_run: true`、`would_import`、`total`、`inserted`、`updated`、`skipped_deleted`、`skipped_duplicate`、`source` 和 `file`。
+预览复用实际导入的分类逻辑，不写入词条或 `import_batches`，会返回 `dry_run: true`、`would_import`、`total`、`inserted`、`updated`、`skipped_deleted`、`skipped_duplicate`、`source` 和 `file`。
 
 实际导入用户词库：
 
@@ -287,17 +291,9 @@ cargo run -p radishlex-ime-cli -- \
   --db /tmp/radishlex-userdb.sqlite
 ```
 
-输出每个批次的来源、导入数量、插入数量、更新数量、跳过数量、总记录数和创建时间；无批次时显示 `<none>`。
+输出每个批次的来源、导入数量、插入数量、更新数量、删除跳过数量、重复跳过数量、总记录数和创建时间；无批次时显示 `<none>`。
 
-导入导出格式为 UTF-8 TSV：
-
-```text
-# radishlex-user-terms-v1
-input_code	text	reading	source	weight	status
-luobo	萝卜	luo bo	manual_add	2	active
-```
-
-字段固定为 `input_code`、`text`、`reading`、`source`、`weight`、`status`。字段内 tab、换行、回车和反斜杠分别写作 `\t`、`\n`、`\r` 和 `\\`。
+导入导出共用[用户词库 TSV 格式](personalization-learning.md#用户词库导入导出格式)，见其中的版本头、六个字段、样例和转义规则。
 
 边界：
 
@@ -324,36 +320,9 @@ cargo run -p radishlex-ime-cli -- \
   --db /tmp/radishlex-userdb.sqlite
 ```
 
-输出：
+`learn status` 只输出聚合计数、最新活动时间和隐私边界标记，详见[学习状态输出](cli-learning-evidence.md#learn-status)。
 
-```text
-learning_status: ready
-schema_version: 4
-plaintext_payload: false
-p1_raw_details: false
-context_stats: false
-p2_learning:
-  active_user_terms: 1
-  suppressed_user_terms: 1
-  ranker_weights: 1
-  deleted_tombstones: 0
-p1_local_only:
-  selection_events: 1
-  negative_feedback: 1
-local_audit:
-  import_batches: 0
-latest_activity:
-  user_terms_updated_at_ms: <timestamp-or-none>
-  selection_event_at_ms: <timestamp-or-none>
-  negative_feedback_at_ms: <timestamp-or-none>
-  deleted_term_at_ms: <timestamp-or-none>
-  import_batch_at_ms: <timestamp-or-none>
-  overall_at_ms: <timestamp-or-none>
-```
-
-`learn status` 面向后续管理 UI 的学习状态概览，只输出聚合计数、最新活动时间和隐私边界标记。它不输出 P1 原始选择事件、负反馈 reason 明细、上下文分布、用户词明文或同步明文 payload。
-
-`learn case-status` 是面向合成学习用例的版本化精确审计视图。它在同一个 SQLite 读事务中返回全库聚合、目标 term、指定 context 的 ranker weight 和 tombstone，并明确省略 P1 原始行。字段和判定规则见 [学习取证 CLI 参考](cli-learning-evidence.md)。
+`learn case-status` 是面向合成学习用例的版本化精确审计视图。它在同一个 SQLite 读事务中返回全库聚合、目标 term、指定 context 的 ranker weight 和 tombstone，并明确省略 P1 原始行。字段和判定规则见[精确取证参考](cli-learning-evidence.md#learn-case-status)。
 
 记录一次候选选择：
 
@@ -474,7 +443,7 @@ cargo run -p radishlex-ime-cli -- \
 - `rime` 必须显式指定 `shared-data` 与 `user-data`，不应指向真实 Rime 用户目录。
 - `rime --rank-db` 必须显式指定隔离 userdb，建议使用 `/tmp` 下临时 SQLite 文件。
 - `rime snapshot` 每次可归属快照都必须使用新的 fresh empty user data；带 `--rank-db` 时数据库打开仍可能执行迁移和权限维护。
-- `dict`、`learn` 和 `rank explain` 必须显式指定隔离 `--db`；导入导出文件也应位于 `/tmp` 并只含合成数据。
+- 除只读文件的 `dict inspect` 外，`dict`、`learn`、`rank explain` 和 `sync preflight` 必须显式指定隔离 `--db`；导入导出文件也应位于 `/tmp` 并只含合成数据。
 - `learn status` 只输出聚合状态；`sync preflight` 只输出分类计数，二者均不暴露用户词或事件明文、上下文明细、payload、envelope、hash 或签名。
 - `learn case-status` 只用于合成用例的精确取证读模型，不作为 manager 产品接口，也不返回 P1 事件行。
 - `learn` 当前没有平台 secure text entry 信号输入，CLI smoke 只应使用合成词、虚构上下文和临时数据库。
@@ -488,7 +457,7 @@ cargo run -p radishlex-ime-cli -- \
 - `candidate index ... did not produce commit text`：先确认候选索引和是否仍处于分段 composition；候选受产品词典/schema 版本影响，启用 `--rank-db` 后也受 RadishLex 排序信号影响。Rime 自有学习已关闭，不能再用旧 Rime 学习状态解释候选变化。
 - `unknown key name: ...`：`--key` 只接受文档列出的命名键，例如 `page-down`、`page-up`、`arrow-down`、`arrow-up`。
 - `--context requires --rank-db for rime`：`rime --context` 只在 rank smoke 中有效，必须同时传入 `--rank-db`。
-- `missing --db`：`dict`、`learn` 或 `rank explain` 必须显式指定 SQLite 路径。
+- `missing --db`：使用 userdb 的 `dict`、`learn`、`rank explain` 或 `sync preflight` 必须显式指定 SQLite 路径。`dict inspect` 只接受文件路径。
 - `term is deleted; use explicit restore instead of add`：该身份已有 tombstone；确认是用户明确恢复意图后改用 `dict restore`，不要通过新增或导入绕过删除。
 - `invalid import_file`：导入文件需要符合 `radishlex-user-terms-v1` TSV，且词条状态只能是 `active` 或 `suppressed`。
 - `unknown negative feedback reason ...`：`learn suppress --reason` 只接受 `immediate_backspace`、`reselect_same_code`、`manual_suppress` 或 `manual_delete`。

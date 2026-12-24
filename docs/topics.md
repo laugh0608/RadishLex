@@ -43,30 +43,43 @@ maintenance: living
 | 加密同步与服务连接 | [Manager 同步入口](manager-sync-entry-boundary.md)、[恢复与设备授权](manager-recovery-device-auth-flow.md)、[同步产品状态](manager-sync-product-status.md)、[readiness 场景](manager-readiness-scenarios.md) | 原资格链和场景；局部 readiness 不能覆盖 current 的真实用户同步关闭状态 |
 | 安装、升级与产品载体 | [macOS 产品包](macos-product-package-boundary.md)、[程序安装事务](macos-installation-transaction.md)、[数据升级](macos-data-upgrade-coordinator.md)、[Installer](macos-installer-app-boundary.md)、[升级 FFI](ffi-product-upgrade-reference.md) | M4；原程序 / 数据 receipt、[产品装配](runbooks/macos-product-assembly.md)与[用户域验收](runbooks/macos-installer-user-domain-acceptance.md)，旧 39/40 冻结现场从 current 进入 |
 | 安装、升级与产品载体 | [Linux 安装维护](linux-installation-maintenance-boundary.md) | M5-P05A/B/C；[L6 matrix](runbooks/linux-l6-package-matrix.md)、[资产生命周期](runbooks/linux-l6-asset-lifecycle.md)、[独立 P05C](runbooks/linux-p05c-acceptance.md)与原 L1–L5 自动门禁 |
-| 质量、供应链与发布 | [验证分层](technical-plan.md#验证分层)、[里程碑证据规则](roadmap.md#里程碑证据规则)、[发布载体](runbooks/macos-release-carrier.md) | [门禁手册](runbooks/repository-validation.md)、来源 / 许可清单与各批周志；完整门禁仍按逐轮授权执行 |
-| 质量、供应链与发布 | [日常输入与管理体验](remediation/product-review-2026-09.md#日常输入与管理体验的后续计划) | 由 REV-04 和 REV-09 承接，输入引擎、个人化与 Manager 协同。[WowType 对标研究](reference/wowtype-input-experience.md)仅供参考 |
+| 质量、供应链与发布 | [验证分层](technical-plan.md#验证分层)、[里程碑证据规则](roadmap.md#里程碑证据规则)、[发布载体](runbooks/macos-release-carrier.md) | [门禁手册](runbooks/repository-validation.md)、来源 / 许可清单与各批周志；完整门禁遵循[授权范围](agent-collaboration.md#授权范围) |
+| 本地输入与引擎 | [日常输入与候选可达性](remediation/product-review-2026-09.md#rev-04-日常输入对照) | REV-03 / REV-04 与个人化、平台壳协作。真实上屏延迟与锁等待分列，逐例比较首选、可达性、分段、取消和误伤 |
+| 平台输入与管理体验 | [Manager 词库操作与偏好](remediation/product-review-2026-09.md#rev-09-词库操作与偏好) | REV-09 先验导入预览、跳过与失败恢复，再评估单词添加和偏好。[WowType](reference/wowtype-input-experience.md)仅作参考 |
+| 平台输入与管理体验 | [后续平台](roadmap.md#平台进入与退出) | M5 退出后逐端确认平台范围与证据，统一发布另行评审 |
 
-## 当前激活的整改与交付子专题
+<a id="当前激活的整改与交付子专题"></a>
 
-仅跟随 current 激活的材料；地图不额外激活历史整改。日常功能顺序见[当前判断](status/current.md#当前判断)。发布准备期的 Linux 验收顺序见[Linux M5 交付收口](status/current.md#下一阶段linux-m5-交付收口)，系统资源与冻结现场见其相邻停止线。
+## 当前执行专题
 
-| 主要归属 | 子专题 / 原来源 | 接续任务与关闭依据 |
+此处只列 [current 明确激活的入口](status/current.md#当前执行专题)。各项进度与先后只看[接下来的事项](status/current.md#接下来的事项)。
+
+| 归属 | 工作入口 | 交付与核验 |
 | --- | --- | --- |
-| 安装、升级与产品载体 | [M5 基线审计](remediation/linux-m5-delivery-baseline-audit.md)、[source-first 合同](remediation/linux-m5-source-first-contract.md) | B1–B6、S/R/T 与 V1–V5。装配与收证见 [source-first runbook](runbooks/linux-source-first-assembly.md)，实际执行顺位见 [current](status/current.md#下一阶段linux-m5-交付收口) |
-| 安装、升级与产品载体 | [载体、运行来源与恢复准入](remediation/macos-restart-identity.md#签名载体留存运行来源与恢复准入)、[macOS WAL 升级恢复](remediation/macos-wal-upgrade-recovery-2026-09.md)、[源库准备](remediation/macos-wal-source-preparation-design.md)、[取消兼容](remediation/macos-preparation-cancellation-compatibility.md) | [本机连续升级](roadmap.md#macos-本机连续升级)、受管首装、前驱材料和动作 10–13。旧程序资格、最终取消与[联合验收](runbooks/macos-rev01-rev02-acceptance.md)各自取证，不增加 Linux M5 退出条件 |
-| 安装、升级与产品载体 | [source39 资格](remediation/macos-source39-qualification-plan.md)、[schema 观察](remediation/macos-source-schema-observation-contract.md)、[资格 reader](remediation/macos-cancellation-qualification-reader-contract.md) | Q2、F0、W0、catalog / issuer 与真实程序资格各自满足原条件；合成结果和方案不能解除当前冻结现场与最终取消关闭状态 |
-| 质量、供应链与发布 | [产品审阅 REV](remediation/product-review-2026-09.md) | 跨输入、隐私、数据、安装和工具链的整合审阅；每项关闭条件在原专题，具体修复由对应能力主线承担，不复制第二张状态表 |
-| 质量、供应链与发布 | [CI 精简](remediation/ci-critical-path-optimization.md) | 以 PR #12 的测量为基线，验证 macOS 前置作业、长测试并行及覆盖对照 |
+| 安装、升级与产品载体 | [载体、运行来源与恢复](remediation/macos-restart-identity.md#签名载体留存运行来源与恢复准入) | [连续升级依赖表](roadmap.md#macos-本机连续升级)串起历史原件复验、修复与移除、实际进程、首装和[连续两轮升级](runbooks/macos-installer-user-domain-acceptance.md#本机开发连续升级) |
+| 安装、升级与产品载体 | [WAL 与升级恢复](remediation/macos-wal-upgrade-recovery-2026-09.md) | 新事务按准备、接续、取消保存和独立释放分别核对。旧 39/40 的实际中止只作原批次证据 |
+| 质量、供应链与发布 | [产品审阅 REV-01–10](remediation/product-review-2026-09.md) | 负责评测与证据汇总。输入与管理场景归上表各能力，平台实测从[受管版本准入](runbooks/macos-inputmethodkit-development.md#受管版本输入准入)进入 |
 
-M5 审计中旧 VM 数量、路径与 Move/adopt 候选是当时的资源输入；恢复系统工作前必须先读 current 的最新资源与路径绑定条件，不能直接按旧审计操作。平台恢复、VM、完整门禁、真实输入及发布都不是本页附带授权。
+## 依赖设计与待决策事项
+
+这些材料为对应任务提供约束，不单独排期。按需阅读，设计或合成结果均不能解除当前冻结和最终取消限制。
+
+| 依赖 | 来源和使用条件 |
+| --- | --- |
+| 源库与 WAL 中断 | [源库准备](remediation/macos-wal-source-preparation-design.md)规定双锁与事务交接。W0 先保留失败现场，再评估故障宿主，不从外围回调推断内部 I/O 已验 |
+| 取消兼容与实际前驱 | [取消边界](remediation/macos-preparation-cancellation-compatibility.md#旧程序资格与验证出口)与[最小资格矩阵](remediation/macos-preparation-cancellation-compatibility.md#实际前驱资格矩阵)。Q2 要求数据及会话隔离。版本号、旧装配及临时目录实验不能替代 |
+| 资格读取与策略来源 | [schema 观察](remediation/macos-source-schema-observation-contract.md)与[资格 reader](remediation/macos-cancellation-qualification-reader-contract.md#f0-信任来源核查与准入清单)分别约束观察范围、受信策略与撤销。F0 和生产资格必须独立成立 |
+| 隐私与数据 | REV-01 / 02 分平台复验。REV-05 区分删除偏好、原始事件保留与防复活。REV-07 在相关类型边界变化时评估 |
+| 工具链、环境与反馈 | REV-06 核对 MSRV 和依赖证据，REV-08 评估环境维护成本，REV-10 留待用户研究及许可范围决策。CI 变更先确认新热点 |
 
 <a id="近期工作的阅读链"></a>
 
 ## 发布准备期的 M5 阅读链
 
-1. source-first：current → 基线审计 B1 → source-first 的 S/R/T、首批范围和 V1/V2；装配/seed/target入口见runbook，V3–V5另有环境、材料审阅和运行前置，当前授权只读current。
-2. 构建与资源：current 的系统停止线 → B2/B3 → 源码锁、实际 L1–L5 与新 source 资格；不把旧 pair 声明或路径迁移当新 target 通过。
-3. M5 产品收口：source / pair 资格 → 代表 crash 与连续 L6 → 独立 P05C 实测当前产品隐私、学习、删除与重启 → M5 退出审阅。
-4. [macOS 本机连续升级](roadmap.md#macos-本机连续升级)按[当前顺位](status/current.md#接下来的事项)推进，源程序资格、WAL 恢复及输入复验独立于 Linux M5。同步开放和后续平台保留原进入条件。
+1. 从[当前状态](status/current.md#发布准备期的-linux-m5-交付收口)核对时机与[系统停止线](status/current.md#linux-m5-系统操作停止线)。禁止复用退役载体。
+2. 按 [M5 基线审计](remediation/linux-m5-delivery-baseline-audit.md#40-4-退出评审材料)核对 B1–B6 证据缺口。按 [source-first 合同](remediation/linux-m5-source-first-contract.md)和[装配手册](runbooks/linux-source-first-assembly.md)核对新环境、S/R/T、V1–V5 和实际包对。
+3. 逐项收齐连续 L6 和代表恢复证据，复核[普通账号启动](remediation/linux-p05c-unprivileged-startup.md)与独立 P05C 的版本适用性，再评审 M5 退出。不得用旧 root 探测替代普通用户启动。
+
+## 远期方向
 
 未来双语释义、自研 Rust Engine 与 Server Admin Console 继续使用路线图的 Future Topic 边界，临近实施再细化，不能从地图归组推导为当前开发任务。

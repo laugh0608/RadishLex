@@ -1,10 +1,14 @@
+---
+maintenance: living
+---
+
 # macOS 社区 ad-hoc DMG Runbook
 
 本文指导发布维护者构建、复验和分发 `community-adhoc-v1` macOS DMG，读者是没有加入 Apple Developer Program 的项目维护者与安装用户。本文不宣称 Apple 开发者身份、notarization、Gatekeeper 自动放行或恶意软件扫描，也不授权上传 Release、修改系统输入源或清理历史安装事务材料。
 
 ## 发布口径
 
-- 产品版本由仓库根 `version.json` 唯一确定，标准 tag 格式为 `v<product_version>-release`。当前候选与开放范围以 [current](../status/current.md)为准；本轮 build 39 只有本地 Installer，尚未制作 DMG，身份与待执行矩阵见[联合验收入口](macos-rev01-rev02-acceptance.md)。
+- 产品版本由仓库根 `version.json` 唯一确定，标准 tag 格式为 `v<product_version>-release`。候选与开放范围以 [current](../status/current.md#停止线) 为准。build 39 当时只有本地 Installer，未制作 DMG。39/40 及独立恢复安装器均已[退役](macos-rev01-rev02-acceptance.md#2026-12-13-当前账户整体归档)，41 保持冻结，均不得作为本机升级输入。
 - `ProductManifest.json` format v3 固定 `distribution_identity=community-adhoc-v1`。
 - Installer、Manager 与 InputMethod 使用严格 ad-hoc code signature。该签名用于检测包内意外变化和绑定事务 identity，不提供 Apple 认可的发布者认证。
 - DMG 不签名、不提交公证、不含 ticket。`notarize-macos-release-dmg.sh` 在当前模式必须稳定失败关闭。
@@ -110,7 +114,7 @@ Installer 只管理以下当前用户对象，不写 `/Applications` 或系统�
 
 `ReleaseIdentity.json` format v2 记录 target 与全部显式历史 source 的 Manager/InputMethod ad-hoc designated requirement 集合。集合必须有界、排序、无重复，且两端不能重叠；运行时仍逐项复验 manifest、完整 tree、bundle ID、strict ad-hoc identity 和 release 顺序。
 
-首发 `UpgradeSources` 为空。未来升级必须显式提供真实上一发布 assembly，不得用当前二进制改版本号伪造历史 source。identity、manifest、载体 evidence、receipt 或 startup gate 任一漂移都失败关闭，且不自动清理 staging、backup 或历史 operation。
+首发 `UpgradeSources` 为空。跨正式发布升级必须显式提供真实上一发布 assembly。[本机开发连续升级](macos-installer-user-domain-acceptance.md#本机开发连续升级)按受管版本的精确前驱取证。两者均不得用当前二进制改版本号伪造历史 source。identity、manifest、载体 evidence、receipt 或 startup gate 任一漂移都失败关闭，且不自动清理 staging、backup 或历史 operation。
 
 ## 未来 Developer ID 路径
 

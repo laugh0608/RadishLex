@@ -1,63 +1,38 @@
+---
+maintenance: living
+---
+
 # Linux P05C 独立实机验收方案
 
 本方案在 Debian 13 ARM64 的独立 guest 验收本地 `.deb` 的输入、隐私、个人化和持久化。原 A/B 批把通用 Debian 升至 `40-3`，C 批在普通用户启动时遇到权限错误。后继 `40-4` 完成实物核验与升级，并在同一通用 Debian 上完成 C/D 批。连续 L6 与代表 crash 的维护证据另行留存。[冷启动与最终停机实测](../devlogs/2026-W49.md#d-批冷启动与最终停机) · [B5/B6](../remediation/linux-m5-delivery-baseline-audit.md) · [Fcitx5 平台边界](../linux-fcitx5-boundary.md) · [Manager 同库验收](../linux-manager-local-acceptance.md)
 
+## 新候选的适用条件
+
+[12 月 10 日](../devlogs/2026-W50.md#2026-12-10-本机-utm-与-l6-恢复磁盘退役)已退役通用 Debian、第二轮首装专机及其余本机 UTM。原记录中的 UUID、路径、时间预算和命令只用于核对旧批次，禁止按原参数启动、复跑或重建。实机顺位及逐步授权见[系统操作停止线](../status/current.md#linux-m5-系统操作停止线)。
+
+1. 以 [M5 审计](../remediation/linux-m5-delivery-baseline-audit.md#p05c-与退出判定)判断旧证据对拟验候选的适用性。更换候选后单独审阅待验范围，不能从原包对直接推定。
+2. 使用与连续 L6 和恢复环境分离的 Debian 13 ARM64 guest。重新固定载体身份、隔离与资源预算、系统初态、包对和执行器、合成账号与独立回滚边界。任一前提不明即停。
+3. 分别核对升级终态、普通用户双端真实加载、Wayland/X11 输入与隐私、同库学习和删除、冷启动后的数据及候选。按组另行授权。维护时的 XDG 写入计数与输入后的学习增量独立记录。
+
+<a id="a只启动通用-debian-并复核资格"></a>
+
 ## 载体与固定输入
 
-- 首选通用 `Debian13-ARM64`，UUID `755199B1-1C18-4441-8A1E-D423C8DE0022`，实际载体 `/Users/luobo/VirtualMachines/utms/Debian13-ARM64.utm`。原 A 批前检确认当时五台 VM 全停，候选 `Network=[]`、无共享目录且共享剪贴板关闭，配置、EFI、qcow2 均为独立文件且零句柄。其 qcow2 无 backing file，与当时恢复专机磁盘的文件身份不同。A 批前的系统包为 `40-2`，B 批升级到 `40-3`。[通用 Debian 原始 seed 停机记录](../devlogs/2026-W46.md#2026-11-14-t40-3-日终回顾与批次结果)
-- 两轮首装专机只提供 source seed。首轮 `435CE261…8DFE` 已封存退役，第二轮 `2FA2135A…3093` 已正常停机，12 类材料全部通过独立审阅。两轮旧版启动门均由 root 调用。普通用户的桌面复验使用保留 B 批升级链的通用 Debian。[首轮审阅](../devlogs/2026-W48.md#2026-11-28-40-3-首装-seed-独立审阅) · [第二轮审阅](../devlogs/2026-W48.md#2026-11-28-第二轮首装-seed-独立审阅)
-- 原 A/B 批使用 S `c038602`、R `65a4147` 和 T `fa3b2c5`。固定 pair SHA-256 `671c9633848a1a27176f978bbf28d8ecccb4ed5b8b5bdd44a85794509482507c`，生产维护执行器 `5d6c220ee7e9e0a174bd5a038c42c5bd39ce6aa0fdba002983646bf519b6ae82`。宿主已复算 pair、执行器、双侧 `.deb` 和 evidence。下列 A/B 命令保留原批次参数。接续升级须以新包对实物及配套执行器重新核对来源、实际字节与 mode/link，并单独报批。S2 合成词库和既有账号的 XDG 不作为本轮测试输入。[原批次输入归档](/Users/luobo/VirtualMachines/datas/RadishLex/source-first/target-02-d-rebuild-01/readback/pair.evidence.json)
+先核对[首装采集与回读](linux-source-first-assembly.md#首装采集的三项复核)和[安装维护边界](../linux-installation-maintenance-boundary.md)。在每次操作前列出目标、精确命令、时长、影响及停止条件。仅按本次获准的环境和范围执行。旧批次命令见[原载体与审批记录](../archive/linux-p05c-host.md)，不作模板使用。
 
 ## 分批审批与命令
 
-### A　只启动通用 Debian 并复核资格
+### A　载体与只读前检
 
-预计 8–12 分钟。宿主先复核全部登记 VM 停机、UUID/路径、无共享、磁盘独立和文件零句柄。只有此批获准且前门通过，才执行下列唯一启动。启动会写入该机正常的 OS 日志、EFI 或磁盘状态；其余 VM 保持停机。
-
-```bash
-utmctl list
-utmctl start 755199B1-1C18-4441-8A1E-D423C8DE0022
-utmctl list
-```
-
-启动后只读前门用 guest agent 观察并核对以下命令的结果。启动当前 `40-2` 的 Manager 或选中 Fcitx 输入法不属于此批。agent 回读必须有可验证的有效载荷和同一 boot。若使用既有文件回读模式，临时报告仅写入本轮新建、root 私有的 `/run` 路径，双读比对后在宿主保存脱敏结果。旧回读根不复用，空回读或超时立即停下。
-
-```bash
-sha256sum /proc/sys/kernel/random/boot_id
-dpkg --print-architecture
-ip -brief link
-ip -4 route show table main
-ip -6 route show table main
-dpkg-query -W -f='${Package}\t${Version}\t${Status}\n' radishlex
-dpkg --audit
-dpkg --verify radishlex
-getent passwd radishlex-p05c
-getent group radishlex-p05c
-test ! -e /home/radishlex-p05c && test ! -L /home/radishlex-p05c
-```
-
-另核对 Debian 13、固定 source receipt 与 28 项文件、双端只读门禁、包管理静止、20 项依赖和发行版字体。只用已知路径和软件包清单核对显示管理器、Wayland/X11 会话、Fcitx5 前端和本地测试应用。合成账号、同名组及 home 必须均不存在。若已有开机启动的产品进程、运行属于其他用户的会话会影响升级资格、缺测试前端，或 trace 无法在合成账号内隔离，记录缺口并另行确定方案。缺失离线依赖单独报批，当前计划不启用网卡或下载软件。
+确认只启动本次指定的独立环境。记录系统和 boot 身份，验证离线、无共享、无未知进程或占用。核对包状态、安装与数据根、回执、guard、实际载荷、合成账号 XDG 基线与本次前驱关系。使用全新合成账号。回读须为同次调用的非空结构化结果，超时、返回空值或材料不一致均停止。
 
 ### B　固定目标包升级
 
-预计 15–25 分钟。先独立确认 A 的 boot、仅 loopback、R 的封存材料、actual pair、source completed receipt、staging 和进程静止。用经逐字节回读的私有输入，为这一批生成一个 guest 内 operation ID，执行一次下列命令。实际 guest 绝对路径、输入文件 mode/owner、执行器和证据摘要在本批审批时锁定。
-
-```bash
-"$verified_maintenance" start --authorized-system-mutation --preserve-user-data \
-  --operation-id "$operation_id" --kind upgrade \
-  --source-deb "$source_deb" --source-evidence "$source_evidence" \
-  --target-deb "$target_deb" --target-evidence "$target_evidence"
-```
-
-影响为通用 Debian 的系统包与维护 receipt/staging 由已核验的 `40-2` 前态推进至 `40-3`。核对单次 dpkg 升级、`completed / upgrade`、原链加一、28 项安装文件、双端 `AllowedProduct`、断网和合成账号 XDG 仍为空。以已批准产品检查方法核对两份实际安装 FFI 的 SQLite 3.51.3 source ID 与 T 归档，并检查已安装 Rime schema 的 `enable_user_dict: false`。版本检查基于具体载荷，SQLite 系统 CLI 版本另无资格意义。本批出现状态、哈希、进程或回读差异即停，保持证据，不追加修复或再次升级。
+以本轮核准的源包、目标、执行器、依赖与回退计划为准。单次维护后核对 dpkg、回执同链追加、实际安装、启动记录、断网和 XDG 保留。两份实际 FFI 均须核验 SQLite source ID，并检查 Rime schema 禁用自有学习。缺少写入计数时记录缺口，指纹相同不能补证零写入。独立 P05C 的单次升级不计入连续 L6。
 
 ### C　真实桌面与合成账号
 
-在通用 Debian 上接续 C 批前，核对已核验的 `40-4` 制品与实际安装、同链终态 receipt 及其绑定的启动核验记录。沿用原合成账号，先以该普通用户在 Wayland 的 Qt 普通字段输入 `nihao`，观察预编辑和中文候选，按 Esc 后两者消失且字段为空。再独立启动 Manager 并确认进入产品模式。两项均通过后继续下表。[启动修复的实机验收条件](../remediation/linux-p05c-unprivileged-startup.md#实施与回归的验收条件)
-
-预计 60–90 分钟，含人工输入。原 C 批已建好合成账号 `radishlex-p05c` 并准备 Fcitx profile。接续时复核账号、home 与 profile 身份，桌面登录及实测动作按本批审批。仅在这个账号打开 product Manager、输入法和离线夹具，保留正常桌面进程启动和实际 FFI 映射的证据。经本批批准才允许该账号的 Fcitx profile、设置和 XDG 发生测试写入，记录预期写入及 owner/mode。用本地空文档、合成词与离线 HTML 表单，由操作者实际输入。应用缺失或身份不符时标记对应测试阻塞。
-
-在 GNOME Wayland 上，先核对 `org.freedesktop.IBus` 的实际持有者。此前的 `fcitx5 --disable ibusfrontend` 用于保留发行版 IBus，覆盖了通过 Fcitx 模块直连的窗口。原生 `text-input-v3` 窗口则经 GNOME 的 IBus 接口输入。若需切换接口归属，先记录原服务、地址文件和分组，按本轮授权安排恢复。本次会话使用临时用户服务运行 `fcitx5 --enable ibusfrontend`。接管后核对 `org.fcitx.Fcitx5` 和 `org.freedesktop.IBus` 归属同一 Fcitx 进程、实载 `libibusfrontend.so` 以及普通字段的焦点；在原生窗口和一个直连窗口分别人工切换、选词并核对上屏。[窗口差异实测](../devlogs/2026-W49.md#不同窗口的输入法切换差异) · [接管及恢复输入的实测](../devlogs/2026-W49.md#gnome-会话输入接入修复)
+获准后先用普通账号复核 Wayland 的 Qt 普通字段预编辑、中文候选和 Esc 取消，独立启动 Manager。核对两端实际加载的产品与 FFI 身份。确认 GNOME 的 IBus 持有者、输入协议与实际聚焦前端，区分模块直连和原生窗口。真实交互由操作者完成。
 
 | 验收项 | 操作与通过条件 |
 | --- | --- |
@@ -70,7 +45,7 @@ REV-02 在注销前、双端退出后、新桌面登录后分别记录主库身�
 
 终端选词前后核对实际聚焦前端与能力位。对 GTK 直连窗口，记录终端服务与 Wayland compositor 的连接、前台程序的 PTY 和 GTK 输入模块。可仅观察合成账号总线的 `SetCapability` 调用，核对发送方和接收方 PID；再在候选出现时及上屏后读取 Fcitx 聚焦上下文的程序标识、前端、上下文身份摘要与掩码。Fcitx 5.1.12 的 `CapabilityFlag::Terminal` 位于第 32 位（从 0 起算）。`Terminal=1` 才覆盖显式终端分支。如果三个保护标志均为 0，且应用未命中学习名单，则按 unknown 记录选词前后的同库差值。恢复对照在已知可学习的普通字段单次选词，单独计数。[终端与未知上下文对照](../devlogs/2026-W49.md#终端与未知上下文的学习对照) · [发送与接收掩码实测](../devlogs/2026-W49.md#wayland-终端实际发送的能力位)
 
-通用 Debian 的 GTK3 直连已测得 `Terminal=0`。可在另行获准的私有嵌套 Wayland 会话中复用已安装的 GNOME Terminal，指定 GTK3 原生 Wayland 输入模块。先核实合成账号、compositor socket、终端进程和 PTY。把原 Fcitx 连到该 socket，读取实际聚焦的 `wayland_v2` 前端及 Terminal 位，再比较候选快照、排序读取和选词后的学习聚合。嵌套桌面正常退出后再核对外层焦点。[原生终端实测](../devlogs/2026-W49.md#密码未知应用与原生终端的读取对照)
+历史 Debian 的 GTK3 直连测得 `Terminal=0`。在新环境中如需独立观察，另行批准私有嵌套 Wayland 会话后可使用已安装的 GNOME Terminal，指定 GTK3 原生 Wayland 输入模块。先核实合成账号、compositor socket、终端进程和 PTY。把原 Fcitx 连到该 socket，读取实际聚焦的 `wayland_v2` 前端及 Terminal 位，再比较候选快照、排序读取和选词后的学习聚合。嵌套桌面正常退出后再核对外层焦点。[原生终端实测](../devlogs/2026-W49.md#密码未知应用与原生终端的读取对照)
 
 受保护输入的读取按候选重排路径计数。对实际映射的随包 FFI 核对 build ID、设备号和 inode，再由 ELF 的可执行段计算 `UserDb::ranking_signals` 的文件偏移。该入口读取用户词、排序权重和删除记录。主库打开通知能关联进程与文件，选择事件能反映写入，两者都无法单独判定是否读取了这些信号。[候选快照](../../crates/ime-runtime/src/session.rs) · [排序信号查询](../../crates/ime-userdb/src/store/ranking.rs)
 
@@ -90,14 +65,7 @@ REV-02 在注销前、双端退出后、新桌面登录后分别记录主库身�
 
 ### D　正常关机、冷启动和终态
 
-预计 15–25 分钟。先复核 C 批验收的目标包版本、同一运行 boot、终态 receipt 和合成数据的语义摘要。正常关机与稍后冷启动按获准批次分别各执行一次。关机后复核全部登记 VM 停机及目标文件零句柄。启动前重新复核停机与身份。
-
-```bash
-utmctl stop 755199B1-1C18-4441-8A1E-D423C8DE0022 --request
-utmctl list
-utmctl start 755199B1-1C18-4441-8A1E-D423C8DE0022
-utmctl list
-```
+按本轮设备、会话、停机与冷启动授权逐步操作。核对 C 批包版本、boot、回执和合成库摘要。不得用不同设备、旧磁盘或分散现场补齐重启对照。
 
 宿主发出正常关机请求后，以来宾停机和磁盘句柄释放为准。若 GNOME 仍在运行，先查关机任务和会话阻止请求。发现测试编辑器有未保存草稿时，由操作者决定保存位置和关闭方式。正常关闭后，核对阻止请求已解除，再按授权从来宾执行 `systemctl poweroff`。
 
@@ -105,4 +73,4 @@ utmctl list
 
 ## 归档与退出判定
 
-独立记录 guest/boot、固定输入、维护零写入、桌面行为矩阵、持久化和终态。未覆盖的应用、前端或输入路径注明原因和剩余影响。验收结论提交给 M5 退出评审，核对 T 的八个 crash 自动合同、连续 L6 与三个代表恢复边界、适用门禁和仍开放的严重缺陷。需要重跑完整可靠性或全仓门禁时，单独报命令、耗时与资源影响。[当前状态](../status/current.md#下一阶段linux-m5-交付收口)
+独立记录 guest/boot、固定输入、维护零写入、桌面行为矩阵、持久化和终态。未覆盖的应用、前端或输入路径注明原因和剩余影响。验收结论提交给 M5 退出评审，核对 T 的八个 crash 自动合同、连续 L6 与三个代表恢复边界、适用门禁和仍开放的严重缺陷。需要重跑完整可靠性或全仓门禁时，单独报命令、耗时与资源影响。[当前状态](../status/current.md#下一阶段linux-m5-交付收口) `40-4` 的冷启动终态承接升级回执，不能代替 L6 重装后的冷启动。

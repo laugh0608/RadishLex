@@ -1,3 +1,7 @@
+---
+maintenance: normative
+---
+
 # Linux 安装维护边界
 
 本文定义 M5-P05 的 Linux 产品安装域、Debian 载体、固定布局、版本身份、安装维护事务、数据保留、失败关闭、自动门禁与实机授权边界，读者是 `packaging/linux/`、Linux 平台适配层、安装协调器和发布验证入口的维护者。本文不提供可直接执行的系统安装命令，不定义公开发布流程，也不把 P05A rootfs 装配称为 package 安装成功；Fcitx 运行职责见 [Linux Fcitx5 平台边界](linux-fcitx5-boundary.md)，M5-P04 冻结证据见 [Linux Manager 本地验收边界](linux-manager-local-acceptance.md)。
@@ -6,7 +10,7 @@
 
 M5-P05A 已完成 metadata/rootfs、双 addon 构建身份与 Debian 13 ARM64 载荷门禁。P05B 已具备确定性 `.deb`、实际包关系、恢复事务、固定 dpkg 执行、共用只读 startup gate 和八个自动 crash 合同。
 
-当前包对的连续 L6、冷启动和 `upgrade_quiesced` 实机恢复见[取证记录](devlogs/2026-W47.md#2026-11-22-连续-l6-冷启动对照与留存)。前两个代表 crash 的适用范围见[审阅](devlogs/2026-W47.md#2026-11-22-两个历史-crash-的适用性)。实际产品会话由[独立 P05C](runbooks/linux-p05c-acceptance.md)验收。冻结资产和接续授权以[当前状态](status/current.md)为准。
+历史 `40-2 → 40-3` 包对的连续 L6、冷启动和 `upgrade_quiesced` 实机恢复见[取证记录](devlogs/2026-W47.md#2026-11-22-连续-l6-冷启动对照与留存)。前两个代表 crash 的适用范围见[审阅](devlogs/2026-W47.md#2026-11-22-两个历史-crash-的适用性)。`40-4` 的[独立 P05C](runbooks/linux-p05c-acceptance.md)桌面和冷启动已验。修复版连续维护链与代表恢复证据按[九项审计](remediation/linux-m5-delivery-baseline-audit.md#六步维护与三个代表恢复边界)另行核对。冻结资产和接续授权以[当前状态](status/current.md)为准。
 
 - 首个完整产品安装载体固定为 Debian 13 ARM64 的单一系统级本地 `.deb`，package 名固定为 `radishlex`；它是未发布的本地验收载体，不是 apt repository、正式 Release 或通用 Linux 安装包。
 - Fcitx addon、两份产品 FFI、Manager bundle、锁定 RimeData、desktop entry、图标和产品 manifest 由同一个 package 绑定；不拆成可独立漂移的 Manager/addon 包。
@@ -17,7 +21,7 @@ M5-P05A 已完成 metadata/rootfs、双 addon 构建身份与 Debian 13 ARM64 �
 - 首批 upgrade 与 release rollback 只允许数据 contract 完全相同的 source/target；userdb schema、XDG layout、settings/privacy format、Rime schema 与 RimeData identity 任一变化都在系统 mutation 前失败关闭，等待独立的 Linux 用户态数据协调设计。
 - v1 package 不携带 RadishLex 自有 `preinst`/`postinst`/`prerm`/`postrm`、`config`、`templates`、`conffiles` 或 `triggers`；外部 dependency 的 scripts/triggers 只作为 dpkg lifecycle observation，不能写产品 receipt 或冒充事务完成。
 
-M5-P04 最终同库状态继续冻结为 user terms 2、selection events 5、suppressed 0、deleted 1、import batches 2。既有 guest staging、backup、userdb、导入导出文件与临时服务不属于 P05 安装源、回滚源或清理目标。
+M5-P04 最终同库状态继续冻结为 user terms 2、selection events 5、suppressed 0、deleted 1、import batches 2。P04 载体已退役。其历史 staging、backup、userdb、导入导出文件与临时服务不属于 P05 安装源、回滚源或清理目标。
 
 ## 新 source-first 交付链
 
@@ -308,9 +312,11 @@ production build 不得把“receipt 缺失”解释为首次启动成功，也�
 - Manager runner 在设置 `umask(0077)` 后、创建 Flutter application/engine 前调用；Fcitx factory 在构造 `Engine` 前取得 move-only startup permit，因此 Engine constructor 内的 input FFI、XDG、privacy 与 Rime 初始化均晚于 gate。共用 C++ binding 在调用 startup ABI 前用 `dladdr` 与 canonical path 验证 startup/error symbols 确实来自当前 component 的精确 sibling FFI；Fcitx 还验证全部输入热路径 FFI symbol origin，拒绝 `LD_LIBRARY_PATH`、preload 或其他 loader interposition。
 - `radishlex_linux_product_startup_gate` 使用独立 request/result v1，携带编译 build identity、component 与由 host 从已加载 executable/shared object 取得的 canonical component path；它是 additive Linux startup ABI，输入 session/key ABI contract 仍为 v9。
 
-仓库合同覆盖 receipt absent/terminal/nonterminal、advisory guard、receipt/stage tmp、completed remove、半配置状态、exact current slots、actual `.deb`/manifest/dependency/version relationship、startup/relationship 共用 canonical product/build/positive-revision 规则、fixed dpkg argv/env/timeout/diagnostics、fake executor、`/proc` maps parser、opaque CLI authorization、Manager/Fcitx component scope、双 FFI equivalence、symbol-origin、开发/产品身份隔离、只读目录指纹与调用顺序；acceptance 专项再覆盖八个确定 checkpoint、compile identity、授权参数、完整 process group 终止顺序、无残留 dpkg child 和 canonical evidence redaction。真实 L6 已覆盖六类分散operation、terminal startup与XDG零漂移；首个crash只证明checkpoint和缺陷下失败关闭，不是恢复通过证据。
+仓库合同覆盖 receipt absent/terminal/nonterminal、advisory guard、receipt/stage tmp、completed remove、半配置状态、exact current slots、actual `.deb`/manifest/dependency/version relationship、startup/relationship 共用 canonical product/build/positive-revision 规则、fixed dpkg argv/env/timeout/diagnostics、fake executor、`/proc` maps parser、opaque CLI authorization、Manager/Fcitx component scope、双 FFI equivalence、symbol-origin、开发/产品身份隔离、只读目录指纹与调用顺序；acceptance 专项再覆盖八个确定 checkpoint、compile identity、授权参数、完整 process group 终止顺序、无残留 dpkg child 和 canonical evidence redaction。早期各步分散实测了终态启动和 XDG 零漂移。首次 `80e49ce` 的 `install_prepared` 仅证实到达中断点并失败关闭。修复后的独立 `d75818f-v3` 已恢复到终态（`679b7e04…c544`），只按[原包对共同合同](devlogs/2026-W47.md#2026-11-22-两个历史-crash-的适用性)引用。新版本适用性按[九项表](remediation/linux-m5-delivery-baseline-audit.md#六步维护与三个代表恢复边界)复核。
 
 ## 自动门禁
+
+本节涉及旧包对和 UTM 的操作记录仅供历史核对。[本机 UTM 已退役](devlogs/2026-W50.md#2026-12-10-本机-utm-与-l6-恢复磁盘退役)，禁止照旧记录启动、恢复、克隆或清理。
 
 M5-P05 最终需要以下分层证据：
 
@@ -326,13 +332,17 @@ M5-P05 最终需要以下分层证据：
 
 容器或隔离 rootfs 可以执行 package mutation contract，但不能证明桌面 menu、真实 Fcitx daemon、Wayland/X11、用户 profile、重启或数据保留实机体验。真实系统目录、服务与输入法配置仍只由授权实机批次证明。
 
-P05A 已在 2026-08-06 使用 committed `e1ce740` 的全新源码通过 Debian 13.6 ARM64 L1-L3 rootfs/载荷层：真实 Manager bundle、product-profile addon、双 FFI、ARM64 ELF、RPATH、依赖闭包、ABI symbol、系统字体解析、构建路径与临时 rootfs manifest 均通过。首次真实构建暴露的 Rust/Cargo/C++ 路径泄漏和调用方 `umask=0002` 漂移已在门禁层修复，权限规则未放宽。授权安装的 `fonts-noto-cjk` 只是目标环境 hard dependency，不是 RadishLex package 安装事实。
+### 载体与诊断
+
+初版 rootfs 的实测范围及未覆盖项见[初版载荷实测](archive/linux-installation-history.md#初版载荷实测)。
 
 P05B 载体子批以 `ce74981` 固定 `debian-local-deb-v1`。ar 成员只允许 `debian-binary`、`control.tar`、`data.tar` 且顺序固定。control/data 使用无压缩 canonical USTAR、epoch 0 和固定 root owner/mode。`md5sums` 用于 dpkg 兼容清单，产品和 evidence 身份使用 SHA-256。`dpkg-shlibdeps` 在临时 Debian package tree 扫描全部六个 ELF，必须输出单一已解析依赖行。
 
 当前诊断门禁独立核对私有 ELF、双 FFI 摘要、loader owner 和 diversion，并匹配精确告警数量。FFI 无 `DT_SONAME` 时预期零条 FFI 告警，SONAME 为固定 FFI 文件名时预期两条，其他 SONAME 或无法读取动态段时拒绝。Flutter 与 `libc6` usrmerge 的固定诊断按原数量校验。扫描禁用 `--ignore-missing-info`，也不接受伪造的公共 shlibs mapping。
 
-同一真实 rootfs 连续两次构建的 `.deb` 与 evidence 均逐字节一致；package SHA-256 为 `b56ba9494e715df847a778a59a09bea2ccef091ce023a596849c13c9f1db27cd`，evidence SHA-256 为 `858fe66515f41b20b29b023c53970a7cb23219575fb077aba2107db3eb045fba`，product manifest SHA-256 仍为 `41b5d98ce0bc77ad2b2138737b5891a7d862c28edec5d7ae603618492a34a6de`。`dpkg-deb` 结构检查通过，guest package database 明确为 `not-installed`。该证据补齐载体输出与 L1-L3 交叉身份，不创建 receipt，不进入 L4-L6，也不证明系统安装。
+旧版确定性构建的对照见[重复构建与载体摘要](archive/linux-installation-history.md#重复构建与载体摘要)。
+
+### 事务与维护入口
 
 P05B transaction 子批已建立独立 Rust crate `platforms/linux-product/`。它没有复用 macOS 双 `.app` rename，只复用 operation identity、append-only receipt、独占 guard、终态与失败关闭原则；Linux 侧显式投影 Not-Installed、Config-Files、Installed、Unpacked、Half-Configured、Half-Installed 与 trigger 状态。收据使用 canonical JSON、固定 root identity、最多 128 项 operation chain、稳定 failure、source/target proof 和不自动清理的私有 staging；只有终态才能追加下一 operation。
 
@@ -344,71 +354,27 @@ P05B transaction 子批已建立独立 Rust crate `platforms/linux-product/`。�
 
 privileged host 只暴露不可直接构造的 `LinuxMaintenanceCommand`。CLI 的 `start`/`resume` 同时要求 `--authorized-system-mutation`、`--preserve-user-data`、小写 32 hex operation ID；start 还要求 operation kind 对应的 root-owned canonical package/evidence pair，evidence 必须与 `.deb` 同目录同名。host 先从 actual package 推导身份与版本关系，再 bootstrap fixed state、取得 advisory guard、写 prepared receipt、复制私有 staging并进入 coordinator；resume 必须与现有 receipt operation ID 精确相同。输出只含稳定 outcome/error/failure code，不含路径、hash、dpkg 原文或用户数据。该 CLI 不是公开 installer，也不会被仓库门禁实际运行。
 
+### 跨重启恢复与状态判定
+
 跨重启恢复不得依赖已经消失的 `/run` 测试 secret，也不得把 raw operation ID 送回宿主。控制只能在完整验证持久 receipt、唯一 operation chain、私有 staging、fresh boot、guard/startup、package/dpkg、XDG/process/network 后，从 receipt 在 guest 内存中取得 operation ID；固定 transient run root 必须原先 absent，再以 create-new `root:root 0700`目录和`0600` single-link secret重建。进入 production `resume`前必须再次验证同一 receipt/staging、secret hash、boot与静止条件；只允许一次 resume及一次postflight。production调用一旦开始而terminal证据缺失或漂移，状态必须记为不确定且不得自动retry、cleanup、stop或quit；调用前失败则保留`artifacts_staged`与现场。transient secret只可由后续独立授权的现场收口处理，不能为了重试而自动删除。
 
 跨重启completed判定必须分开两种boot身份：冻结canonical case的`terminal-postflight.boot_id_sha256`来自原mutation preflight，继续绑定checkpoint/prior boot；执行postflight的current fresh boot由外层driver在读取completed artifacts前后分别从`/proc/sys/kernel/random/boot_id`复验。外层不得为了复用旧validator而改写冻结driver的全局boot常量，也不得把接受prior字段写成放宽current boot验证。历史真实交付driver由冻结readback、固定size/SHA-256和manifest绑定，successor driver则由当前clean committed HEAD绑定，两者不得互相替代。
 
 调用后状态不确定且现场已全停时，新的只读状态观察只能重新绑定冻结结果、source/target、全停inventory与同一transaction身份，再在单次启动后的fresh boot上分类。只有receipt、完整terminal postflight、当前package/dpkg、startup、guard、XDG/process/network及prior/current boot合同全部精确一致时才可交付`completed`；只有原`artifacts_staged` receipt/staging/package/dpkg基线、重启后guard absent、MaintenanceRequired startup与系统静止全部精确一致时才可交付`artifacts_staged`。两者必须互斥，任何未知receipt、证据缺失、双回读或身份漂移均为`state-indeterminate`，不得fallback、resume、retry、repair、cleanup或自动stop；终态stop继续是独立授权的系统动作。
 
-宿主静止门不得把所有`qemu-system-*` accounting name直接视为UTM进程：Android Emulator等独立QEMU不属于UTM注册VM。阻塞集合只接受UTM专属`UTM`、`utmctl`、`QEMUHelper`、`QEMULauncher`角色，并将排除的generic QEMU以PID、accounting name、role和uid的脱敏结构写入证据；UTM inventory、target EFI/qcow2句柄、同PID与无活动`utmctl`仍须独立闭合，不能用排除规则绕过。
+宿主须独立验证清单、进程角色和目标磁盘句柄。通用 QEMU 名称不能单独证明某个 guest 正在运行或已停止。首次只读探针在约定等待后仍缺结果时，原 attempt 和 guest 根立即冻结，不得补拉或重跑。后续消歧须独立获准，以全新宿主 attempt 重新绑定双侧输入、同一活动 PID、EFI 与磁盘双句柄及无活动控制命令，再对既有结果稳定双读并核对 phase。缺失或漂移时继续失败关闭，不得启动、推入或执行新探针、写包或自动停机。
 
-单次guest只读probe的transport exit 0与marker存在不能替代结果证据。若固定settle后首次result readback仍缺失，原attempt与guest根立即冻结，不得补拉或重跑probe；后续只能用全新host attempt重新绑定source/target、同一live PID/双句柄与无活动`utmctl`，再对既有result做稳定双读并读取既有phase。结果或phase仍缺失、两次payload漂移、live身份漂移均继续失败关闭，且该消歧不得携带inventory/start、push/exec、resume、dpkg mutation、retry、repair、cleanup或自动stop。
+终态停机须另行授权，重验完成证据、输入、基线和清单。仅目标运行时连续验证进程及句柄，至多请求一次正常停机。全停时禁止重复请求。最终清单、进程静止、零句柄和载体身份须一致。任一不符保留 `state-indeterminate`，禁止强停、补救或清理。旧控制细节见[宿主与结果回读](archive/linux-installation-history.md#宿主与结果回读)。
 
-已由稳定双结果与completed phase闭合的现场，只能经独立授权的terminal stop控制结束host runtime。控制先递归绑定completed manifest、source/target与旧baseline，再以一次preflight inventory要求仅target started或全部stopped；started分支必须把当前PID和EFI/qcow2双句柄连续绑定后，至多发送一次`utmctl stop UUID --request`，stopped分支不得重复stop。随后只允许有界host process/lsof静止观察、一次terminal inventory、无UTM backend/target句柄与target固定身份复核。清单、命令返回、句柄、backend或后置身份任一不一致都保持`state-indeterminate`；不得使用status/start、guest/file transport、resume/dpkg、retry/repair/cleanup、force/kill或quit补救。
+### 启动与实机矩阵
 
 L5 当前由 `./scripts/check-linux-startup-gate.sh` 闭合仓库内只读 decision 与初始化顺序合同：Rust fake/system-port 测试覆盖状态矩阵、终态记录绑定、真实格式的 synthetic Manager bundle/Fcitx component scope、双 FFI equivalence 与目录零写入；C++ contract 分别编译 `development-staged`、`debian-system-product` 两种身份并拒绝交叉 allow，另以编译和源码合同固定 sibling symbol-origin 校验先于 gate 调用；源码顺序门禁固定 Manager 的 `umask -> gate -> Flutter` 与 Fcitx 的 `gate -> Engine/input FFI/XDG/Rime`。动态 preload/错误 sibling 拒绝仍须在新的 Linux payload 中复验；该 L5 不等于全 package runtime inventory、ARM64 product payload、Debian package lifecycle 或真实桌面启动证据。
 
 L6 输入合同由 `packaging/linux/l6-matrix.json`、`scripts/linux-product/l6_contract.py` 与 `./scripts/check-linux-l6-contract.sh` 固定：profile 为 `debian13-arm64-ephemeral-v1`，专用用户为 `radishlex-l6`；source/target 必须来自不同 commit 的相邻 Debian revision并保持 product/build/data contract相同；主序列固定 install→upgrade→repair→rollback→remove→reinstall，另有八个完成/回退 crash checkpoint。probe 同时覆盖 actual dependency、字体 family/glyph/owner、Manager/Fcitx startup 正负向、XDG fingerprint、dpkg/procfs 与完整 inventory。该门禁只验证 matrix、不运行 controller或连接 guest，也不证明 L6 已执行；详细步骤见 [Linux L6 Debian package matrix runbook](runbooks/linux-l6-package-matrix.md)。
 
-release-pair 输入合同由 `packaging/linux/l6-release-pair.json` 固定 source commit `55351f2`/revision 1、target clean descendant/revision 2、相同 ABI/schema/XDG/settings/privacy/Rime contract 和两个 executable build profile。source 现精确绑定 S2 terminal package/evidence `09ed1228…bec`/`fe3d6297…cf94` 的文件名、size、SHA-256 与 `prior-terminal-installed-artifact-v1` policy；`scripts/build-linux-l6-release-pair.sh` 不再构建 source，只接受这两个 frozen input、一个 canonical clean target root 与 absent output。`l6_source_anchor.py` 在 target build 前验证 canonical evidence、single-link/mode/identity，做 exclusive copy 与 file/directory `fsync`；target 再构建真实 payload/`.deb`、production maintenance、actual-package verifier 与 compile-isolated acceptance ELF。record 前重新验证 Git commit、谱系和 clean 工作树，target production Rust verifier 逐侧解析 actual package；Python 再校验相邻版本、AArch64 loader、mode/link/markers、canonical envelope 与发布后完整重哈希。21 项行为测试和 6 项源码合同测试拒绝同版本 source 重建、evidence 漂移与 source build 回退。前四套 record/handoff 只作失败或 mismatch 取证，第五套 `d2661cc0…ed15` 绑定 rolled-back 现场；修复 target `80e49ce` 的第六套 record `cda70afa…659b` 已完成同一真实链验证。startup共享目录修复后的target `d75818f`又形成record `c74fac12…9849`：source仍为`09ed1228…bec`，target package/evidence为`4dd00540…dcec`/`9e646c86…3f17`，双production verifier、宿主verifier与no-replace原子发布均通过。
+新交付链按[实际 S/R/T](#新-source-first-交付链)和[L6 包对核验](runbooks/linux-l6-package-matrix.md#3-release-pair-冻结)检查提交谱系、原始包与 evidence、执行器身份、完整清单和实际数据合同。不得重建原件、热替换失败现场或将旧 maintenance refresh 接入新链。历史包对、旧快照和维护 ELF 的固定关系见[旧包对与维护合同](archive/linux-installation-history.md#旧包对与维护合同)。
 
-从未注册且不可改写的S2建立独立crash target时，不得注册或复制source config，也不得复用已冻结的crash/transaction terminal充当clone来源。必须先以独立授权形成专用registration-only壳及单成员manifest，固定registered name/UUID/package、`Network=[]`、从未进入guest、零句柄与canonical全停inventory；壳体和S2还必须位于同一APFS设备。若UTM create把部分壳固定写入默认storage，该位置不能成为clone source；只能先通过UTM原生UI Move迁入operator asset root，并在Move前后重新绑定stopped UUID、默认/目标路径互斥、config/EFI/qcow2身份、全停inventory和零句柄，外部路径确认后才可单次update并冻结壳体证据。不得用手工移动、SDEF export/import、全局storage修改或未定义CLI参数替代。clone阶段重新绑定clean committed HEAD、case/source/壳体身份和target absent，只允许一次`utmctl clone`，再以target-local incoming和APFS clonefile分别物化S2的EFI/qcow2、逐项hash后原子替换；source config不进入target。clone前拒绝应保持target absent，clone后任一部分物化、identity/config/inventory漂移或命令异常都视为`state-indeterminate`，不得自动delete、retry、rollback或start。
-
-package 冻结后的维护 ELF 不得通过改写上述 pair、重建同版本 `.deb` 或向 guest 热替换来承载。`packaging/linux/l6-maintenance-refresh.json` 因此另立 `debian13-arm64-maintenance-refresh-v1`：根锚点是第六套 canonical record `cda70afa…659b`，并再次固定 target package/evidence `b211d940…d09c`/`2a1132c6…0e1b`、target commit `80e49ce`、旧 production ELF `b060c240…7d81`；required repair fix ancestor现为`698fe1f`。builder 只接受这三份 `0644` single-link frozen input、包含该修复且 product metadata 与 `80e49ce` 逐字段相同的 clean descendant root，以及 absent output；它断网构建 `--no-default-features` production maintenance 与临时 actual-package verifier，不构建 Manager/addon/rootfs/`.deb`，也不产出 acceptance executable。record 绑定旧 pair 内 target 的 size/hash/dependency/manifest、refresh commit、Debian 13 ARM64 build environment 与新 ELF identity/size/hash，并要求新旧 ELF 不同。staging 以 `O_EXCL`/file+directory `fsync` 写入，完整 inventory 和 production Rust verifier通过后以同文件系统 no-replace rename、父目录 `fsync`、发布后重验；26 项行为/源码合同测试拒绝 anchor、metadata、ancestry、architecture、loader、mode/link/hash、inventory、redaction和发布顺序漂移。仓库门禁本身不读取真实 handoff或启动guest；既有`b891ed1` record/ELF `4b41d1c0…fb2cd`/`9a657510…54585`只作旧合同下的历史取证。新`823afca` handoff record/ELF/archive/local evidence为`b3852845…a146`/`1f37b6f9…cca7`/`e917f1a9…6ad7`/`e581dec4…315f`，guest/host verifier与固定mode/link/hash均通过；target package/evidence未改写，builder package/state absent且未运行dpkg、maintenance或acceptance。
-
-独立clone `394217A7…B6FB`已从未改写S3建立并完成该handoff的断网只读preflight：启动前EFI/qcow2等于S3且config为`Network=[]`；运行态仅loopback且IPv4/IPv6 main route为空。input switch先逐哈希保留第六套旧pair，再只投影production maintenance、旧base record和既有target package/evidence；acceptance/source均absent。预检不调用`dpkg`，而以`dpkg-query`、直接status/config/log哈希、空updates目录和`/var/lib/dpkg/info` MD5 inventory复验installed payload，并闭合receipt/operation count 2、依赖/字体、manifest/双FFI、startup正负向、XDG与进程映射。host manifest/guest archive为`878056b2…32f4`/`79cdf8d6…e406`；关机盘为`818d8725…7425`/`a73a3266…9155`/`111aaf09…8a6`，十三台VM全停。该证据只授权输入准备与只读观察，不是repair、package mutation或operation创建证据。
-
-后续单步授权先复验该preflight、十三台只运行目标clone与运行态断网，再形成mutation preflight `9d379758…acca`；此时receipt仍为upgrade completed、operation count 2，maintenance/operation/dpkg mutation均未开始。guest随后生成唯一operation ID，宿主只保存hash `9a701cf3…ae0`，不可重复wrapper只调用一次production maintenance：exit 0、stderr空、stdout为`maintenance_outcome=completed`。新receipt `4e23198c…133b`为`repair/same_release/completed`、chain 3、target proof installed、failure null、manual recovery false；dpkg log从882,804增长到884,456 bytes，受限delta `cca2898e…178`明确记录同版`38-2` upgrade/configure/installed，而dpkg status与installed payload MD5 inventory保持不变。strict postflight `bce81a6e…f165`再次通过20项依赖、字体、manifest/双FFI、startup正负向、XDG fingerprint、WAL/SHM/profile absence、进程映射与断网。guest archive/host manifest `4e46a101…608b`/`116e3f06…5e90f`已冻结；正常关机后clone config/EFI/qcow2为`818d8725…7425`/`3b117def…8f0`/`79adac93…03f6`，qcow2复算一致且零句柄，S3三项未漂移，十三台VM全停。该clone已是terminal repair现场，不得resume、重试、再次调用或复用。
-
-随后从S3对应registered terminal建立首台rollback clone `9FE6265D…AE28`。启动前EFI/qcow2精确等于S3，config去除Name/UUID后语义相同且`Network=[]`；文件回读证据`a18e1ab9…217f`证明仅loopback、IPv4/IPv6 main route为空、target package/receipt baseline和产品/dpkg进程静止。宿主当前release-pair verifier再次通过record `cda70afa…659b`，source/target package/evidence仍为`09ed1228…bec`/`fe3d6297…cf94`与`b211d940…d09c`/`2a1132c6…0e1b`。
-
-完整只读preflight脚本与startup probe在guest/host逐字节相同，但guest-agent只返回exit 0和空stdout/stderr，预定结果文件不存在；按既有返回码不可信边界不计为通过，也未原地重试或诊断。failed-closed host manifest为`6b7ac641…a51d`；正常关机后config/EFI/qcow2为`fdfc0502…23a5`/`a73a3266…9155`/`2b323e27…bb4a`，qcow2复算一致、clone/S3零句柄、S3身份未漂移且十四台VM全停。已冻结证据无法证明guest内精确失败谓词；旧第六套证据明确记录guest-agent push初始mode为`0666`，而本次startup probe要求`0600`但没有先归一化，因此它只构成高概率触发点。确定的控制缺口是失败分支没有持久化phase与terminal result。
-
-该首台clone的UTM注册项与package随后在明确清理授权下删除，host证据目录及manifest保持`6b7ac641…a51d`，不得用证据目录替代registered VM身份。第二台独立clone `BFB3EF09…2720`从同一未改写S3建立，启动前EFI/qcow2与S3相同、config仅Name/UUID不同且`Network=[]`；文件回读`d7bac2bc…6bd`再次证明Debian 13 ARM64、仅loopback、IPv4/IPv6 main route为空、target package/receipt与产品/dpkg进程静止，宿主canonical pair复验仍通过。
-
-第二台先创建私有传输根，随即因脚本要求目录`stat -c '%a|%U|%G|%h'`精确等于`700|root|root|1`而返回`transfer_setup_error=root-identity`。正式只读preflight脚本未传入、未执行，attempt marker、operation ID、maintenance/acceptance、`dpkg`和rollback均未发生；没有自动修复、重试或guest诊断。目录link count为1是高概率控制缺陷，但实际guest `stat`未冻结，故不能改写成确定根因、guest身份漂移或产品/package失败。host manifest `40dab9b…680e`与关机盘`5258c84a…005`/`a73a3266…9155`/`1d20869b…57b`已冻结；S3三项未漂移、clone/S3零句柄，十四台VM全停。
-
-第三台独立clone `EFD15599-7177-4D55-BF17-173EE1F0BBDD`从同一未改写S3对应registered terminal建立。启动前config `6295c4ed…29ae`去除Name/UUID后与S3语义相同，EFI/qcow2精确等于S3且`Network=[]`；只启动该clone。文件回读网络证据`42e7da47…f454`固定Debian 13 ARM64、仅`lo`、IPv4/IPv6 main route为空、target package/receipt与产品/dpkg进程静止。
-
-传输setup只验证root-owned `0700`真实directory且非symlink；startup probe和正式脚本经不可信push后受控归一化为root-owned `0600` single-link regular file，host/incoming/final guest副本逐字节相同。正式脚本只执行一次，以`O_EXCL`落attempt并到达`postflight`；回读terminal `64f1b1ab…8ee`为`passed/postflight/reason=none`，完整证据`4edcbb6b…9f2`闭合canonical pair、source/target artifact、package `38-2`、upgrade completed receipt、20项依赖、字体、startup正负向、XDG `f3df287f…b86b`、WAL/SHM/profile absence、operation count 2、进程/映射与loopback-only网络。existing operation ID只读取hash，新operation ID未创建；maintenance/acceptance、`/usr/bin/dpkg`、package mutation、rollback、Manager/Fcitx与用户XDG写入均未发生。
-
-正常request关机后clone config/EFI/qcow2为`6295c4ed…29ae`/`a73a3266…9155`/`34733d78…3b10`，qcow2复算一致且clone/S3零句柄；S3三项保持原值，十五台VM全停。host证据目录`RadishLex-L6-Rollback-Preflight-0611b86-Passed`为`0700`、文件为`0600`，manifest `0b71c24b…3073`覆盖其余26项。该结果只闭合rollback前只读资格，不是rollback operation或package mutation证据。
-
-后续单步授权从clean `2b6a6ee`、origin/dev ahead 13、上述preflight manifest与十五台VM全停开始；只启动`EFD15599…BBDD`。本次boot先以文件回读证据`629680f8…37d6`固定Debian 13 ARM64、仅`lo`、IPv4/IPv6 main route为空、`38-2` package、upgrade completed receipt、operation count 2及产品/dpkg进程静止。传输根继续只对目录验证mode/owner/group/type/non-symlink，startup、one-shot、postflight与mutation preflight经逐字节回读后归一化为root-owned `0600` single-link；正式mutation preflight `3c4894fa…6320`重新闭合canonical pair、source/target artifact、package/receipt、direct dpkg database与MD5 inventory、20项依赖、字体、startup正负向、XDG `f3df287f…b86b`、WAL/SHM/profile absence、进程/映射及断网。此时没有新operation ID、maintenance/acceptance调用、dpkg mutation或用户XDG写入。
-
-guest随后生成唯一32 hex operation ID，宿主只保存hash `663623bc…c8b1`；不可重复wrapper只调用一次pair内production maintenance `b060c240…7d81`。rollback参数把当前target `38-2` package/evidence作为operation source，把冻结source `38-1` package/evidence作为operation target；exit 0、stderr空、stdout精确为`maintenance_outcome=completed`。新receipt `b97c7580…664d`、6,947 bytes，语义为`rollback/target_older/completed`、chain 3、source proof null、target proof installed、failure null、manual recovery false。package回到`26.7.1+38-1`，dpkg status为`33c4973d…cff1`；log从882,804增长到884,456 bytes，1,652-byte delta `6b4e8f39…6721`明确记录`38-2 → 38-1`的unpack/configure/installed与发行版trigger lifecycle，source MD5 inventory `f6afcfb7…a50`完整校验通过。
-
-strict postflight `62e17a05…0427`再次通过source manifest `b1322933…467b`、双FFI `d845abfe…6a74`、依赖/字体、startup正负向、XDG固定指纹、WAL/SHM/profile absence、进程/映射和loopback-only；没有运行acceptance、启动Manager/Fcitx或写用户XDG。guest archive `879ab337…2b7e`为71,680 bytes、16项且不含raw operation ID；host证据目录`RadishLex-L6-Rollback-80e49ce`从absent staging发布，manifest `fef4ea32…851d`覆盖其余37项。正常request关机后clone config/EFI/qcow2为`6295c4ed…29ae`/`3b117def…a8f0`/`9a28509a…995a`，qcow2两次复算一致、clone/S3零句柄；S3三项保持`00bac87d…6456`/`0846b1d3…9741`/`6b22499b…b137`，十五台VM全停。该clone现为冻结terminal rollback现场，不resume、重试、再次调用、清理或直接复用；后续连续链只在新授权下从其stopped registered terminal建立独立remove clone。
-
-后续单步授权从clean `f8db10b`、origin/dev ahead 14、rollback manifest `fef4ea32…851d`与十五台VM全停开始。plain `utmctl clone`从`EFD15599…BBDD`的stopped registered terminal建立独立remove clone `5EA2BAA2-B9A1-46CC-B496-B37826DD27A2`；启动前config `92568d22…626a`去除Name/UUID后与source语义相同，EFI/qcow2精确等于source且`Network=[]`。只启动该clone后，文件回读网络证据`a21afee8…6c3d`固定Debian 13 ARM64、仅`lo`、IPv4/IPv6 main route为空、source `38-1` package、rollback completed receipt与产品/dpkg进程静止。
-
-私有`/run`控制根只验证root-owned `0700` directory/non-symlink；startup/preflight的guest push初始mode为`0666`，经回读逐字节一致后归一化为root-owned `0600` single-link。唯一正式attempt terminal `bc65fdb0…fcbc`为`passed/postflight/reason=none`；证据`35f58ca3…ed12`闭合canonical pair/source artifact、installed `38-1`与MD5 inventory、rollback receipt chain 3、20项依赖、字体、source manifest/双FFI、startup正负向、XDG `f3df287f…b86b`、WAL/SHM/profile absence、进程/映射与断网。没有创建新operation ID或运行maintenance/acceptance、`/usr/bin/dpkg`、remove、Manager/Fcitx及用户XDG写入。guest archive/host manifest为`14506554…d676`/`ade5743b…9dd8`；正常request关机后clone config/EFI/qcow2为`92568d22…626a`/`4b6292f0…d726`/`91db6f02…6bab`，qcow2复算一致。v3/S3未漂移、三盘零句柄且十六台VM全停；该clone只在新的单步授权下继续真实remove operation。
-
-后续单步授权从clean `3eda15c`、remove preflight manifest `ade5743b…9dd8`逐项通过、十六台VM全停及三盘零句柄开始。只启动`5EA2BAA2…27A2`，直接文件回读再次固定`Network=[]`、仅`lo`与IPv4/IPv6 main route为空；mutation preflight `0be5e2a8…7f8d`闭合canonical pair、source/target artifact、installed `38-1`、rollback receipt chain 3、direct dpkg database/MD5 inventory、20项依赖、字体、manifest/双FFI、startup、XDG、进程与断网。此时没有新operation ID、maintenance/acceptance调用、dpkg mutation或XDG写入。
-
-guest随后生成唯一operation ID，宿主只保存hash `93fc5b83…ef3d`；one-shot只调用一次production remove，exit 0、stderr空、stdout精确为`maintenance_outcome=completed`，没有retry、resume、acceptance或手工dpkg。receipt `770a27b7…b40e`为`remove/not_applicable/completed`、chain 4、staged source only、target proof not-installed、failure null、manual recovery false。dpkg status为`2c31c35c…e572`，1,508-byte delta `c5dd0066…3ad4`记录installed→remove→half-configured→half-installed→config-files→not-installed及发行版trigger lifecycle；28项payload、完整product tree与dpkg info均absent，依赖和字体保持。
-
-Manager/Fcitx startup均返回`FailedClosed + RemovedProgram + completed`，XDG指纹保持`f3df287f…b86b`，WAL/SHM/profile absent，产品映射、dpkg进程和双main route为空。postflight v1把同hash FFI复制到`noexec`的`/run`，`ctypes`无法映射并留下失败result/stderr；改在可执行的`/var/tmp`承载相同探针后，terminal evidence `eef62072…e80d`通过，期间没有重跑maintenance。guest archive `529ee42c…9b8e`保留失败与成功控制且不含raw operation ID、raw receipt、完整dpkg status/log。host manifest `be498439…97a1`覆盖其余36项；宿主冻结脚本的内嵌`utmctl list`曾退出134并留下零长度文件，后用plain direct枚举的同一十六台stopped清单替换并在host summary中记录，未改变guest或transaction。正常关机后clone config/EFI/qcow2为`92568d22…626a`/`abea62d2…c8fc`/`ad8a6c6b…55fa`，qcow2复算一致；v3/S3未漂移、三盘零句柄且十六台VM全停。该clone现为冻结remove terminal，不resume、重试、再次调用、清理或直接复用；后续只在新授权下从它建立独立reinstall clone并先做只读preflight。
-
-后续单步授权从clean `bbf1e48`、remove manifest `be498439…97a1`逐项通过、十六台VM全停与三盘零句柄开始。plain `utmctl clone`从stopped remove terminal建立独立reinstall clone `E671DB9C-5E2C-447B-9425-8D91D2CFD465`；默认sandbox内三次clone调用均exit 134且未产生资产，获授权后以同一plain命令成功建立。启动前EFI/qcow2与source精确相同，config去除Name/UUID后语义相同且`Network=[]`；运行态仅该clone启动、仅`lo`且IPv4/IPv6 main route为空。
-
-网络探针`42feb8e7…604a`与唯一正式attempt的terminal `2858f0ed…562f`均经guest文件回读；后者为`passed/postflight/reason=none`。完整证据`8ed9d43a…86b25`闭合canonical pair与target artifact、package not-installed、28项payload/product tree/dpkg info全absent、remove receipt `770a27b7…b40e` chain 4、direct dpkg status/log、20项依赖、字体、`RemovedProgram` startup、XDG `f3df287f…b86b`、WAL/SHM/profile absence、进程/映射与断网；operation count保持4，未创建新operation ID或执行maintenance/acceptance、`/usr/bin/dpkg`、reinstall及用户XDG写入。guest archive/host manifest为`31855e48…80782`/`a98dbec6…5006a`；正常关机后clone config/EFI/qcow2为`db1e59ae…13b90`/`d9bd0aa3…97463`/`cdf0ee06…72dd`，qcow2两次复算一致。remove、rollback v3与S3未漂移，四盘零句柄，十七台VM全停。该clone现只冻结reinstall前只读资格，真实`reinstall_target`仍须新的单步授权。
-
-真实reinstall从clean `c5b6631`、上述host manifest、十七台VM全停及四盘零句柄开始，只启动`E671DB9C…D465`。network/transfer/mutation-preflight `11c00403…be2`/`db9b3c59…3e50`/`fca225a7…3a01`固定同一boot仅`lo`、双main route为空、控制文件root-owned `0600` single-link，并重新闭合package absent、remove receipt chain 4、pair/target artifact、依赖/字体、`RemovedProgram` startup、XDG与进程静止；通过前未创建新operation ID或执行maintenance/dpkg。
-
-guest随后生成唯一operation ID，宿主只保存hash `fafb05ad…79c8`；one-shot只调用一次production `reinstall_target`，exit 0、stderr空、stdout精确为`maintenance_outcome=completed`，没有retry、resume、acceptance或手工dpkg。receipt `3eb44171…e274c`、3,926 bytes，为`install/not_applicable/completed`、chain 5、staged target only、target proof installed、failure null、manual recovery false。target `38-2` dpkg status为`c09365b3…cece`；1,512-byte delta `b0338d25…116a`只含absent→target install/configure/installed与发行版triggers，target MD5 inventory `bc36eff3…71f1`的28项完整通过。
-
-strict postflight `b4bf57ba…09f93`闭合target manifest/双FFI、依赖/字体、startup正负向、XDG `f3df287f…b86b`零漂移、WAL/SHM/profile absence、进程/映射与断网。guest archive `4ea296fa…fd3ba`为81,920 bytes、19项且不含raw operation ID/receipt/status/full log；host manifest `54f1e952…6685`覆盖其余34项。正常request关机后clone config/EFI/qcow2为`db1e59ae…13b90`/`76753750…a1c3`/`feb2ba7e…aaa5`，qcow2两次复算一致；remove、rollback v3与S3未漂移，四盘零句柄且十七台VM全停。该clone为冻结reinstall terminal，不resume、重试、再次调用、清理、恢复或复用。
+[独立修复与回滚](archive/linux-installation-history.md#独立修复与回滚)及[移除与重装](archive/linux-installation-history.md#独立移除与重装)只证明各自现场。连续主序列须以同一 guest 的逐步记录证明。
 
 后续所有L6只读probe必须把guest-agent传入文件视为不可信mode：先创建私有`0700`传输根，目录只验证root owner/group、精确mode、真实directory且非symlink，不套用普通文件single-link条件；再以受控复制/安装把输入归一化为root-owned `0600` single-link regular file，并复验size/hash后使用。正式检查开始前须以`O_EXCL`创建attempt marker；在pair、artifact、package、dependency/font、receipt、startup、XDG、process与postflight前更新固定phase，并在成功或任一失败退出时原子写root-owned `0600` terminal result。宿主必须回拉并逐字节验真attempt/result；结果缺失归类为transport-inconclusive并失败关闭，不得自动修复或复用同一clone。
 
@@ -416,33 +382,7 @@ checkpoint/evidence controller 归属独立 `platforms/linux-l6-acceptance/` cra
 
 controller 为 worker 创建独立 process group，命中 checkpoint 后以固定 `/usr/bin/kill` 对完整 group 发送 `SIGKILL`，等待 worker signal 终止，再连续扫描 `/proc/*/stat`，只有 group member 为零且无 `dpkg` child 才生成 `radishlex-linux-l6-checkpoint-evidence-v1`。envelope 使用 canonical JSON、deny-unknown fields，只保存 matrix/build/scenario/checkpoint、repository/guest/snapshot identity、operation ID SHA-256、授权/fault/termination 分类与 expected terminal；不保存 operation ID 原值、PID、artifact/staging 路径、proc maps/dpkg stdout/stderr 或用户数据。controller 仍不替换 `/usr/bin/dpkg`、不使用 shell/`PATH`/`--force-*`，实际运行继续需要 crash 与 system mutation 两层明确授权。
 
-首个`install_prepared`实机case在独立v2 clone只执行一次controller，operation ID宿主只存hash `9429b171…9145a`，checkpoint与process-group终止通过且没有dpkg child。crash-state首次探针因`/run`为`noexec`失败；将同hash probe复制到`/var/tmp`后未重跑transaction，Manager/Fcitx仍返回`FailedClosed/GuardInvalid`。独立证据固定guard为`root:root 0600`零长度单链接文件，父目录为canonical `root:root 01777 /run/lock`，故根因是startup只读validator遗漏store已接受的共享父目录合同。case未resume、未调用dpkg，也未生成成功crash-state/postflight。
-
-`a6622d4`把父目录权限判定收敛为store/startup共用纯策略：非world-writable仍按既有规则接受；world-writable只接受root-owned精确`01777`，guard自身的owner/mode/type/link/size检查不放宽。startup回归接受`0755`、`0775`、`01777`并拒绝`0777`、`01703`、`01733`、`01757`，保持只读且不调用package/component observer。默认119项与L6-feature 124项Linux product测试、acceptance 10项及clippy/controller合同通过。
-
-修复target `d75818f`的新pair只在唯一离线ARM64 builder中构建一次。外层网卡down、双main route为空；user/network namespace内loopback down、零路由且`CARGO_NET_OFFLINE=true`，Cargo/pub/Flutter冻结cache前后稳定。record `c74fac12…9849`、canonical USTAR `bbc96507…b4db`和八文件mode/link/hash经guest Python、双production Rust及宿主Python verifier一致通过，再从absent incoming以内核级no-replace rename发布`RadishLex-L6-Handoff-d75818f`。builder package/state始终absent，未运行maintenance/acceptance/dpkg；关机盘已冻结。
-
-新pair首台retry `45D8205F…F2B4`因host inventory未按canonical sort且case误写build-environment文件名，在input switch前失败。第二台`0BB24317…307C`使用修正版transfer闭合断网与input switch，但preflight把fresh absent错误预期成remove-terminal `RemovedProgram/Completed`；target startup gate实际对Manager/Fcitx均返回`FailedClosed/ReceiptMissing/no receipt`，与源码合同一致。failure manifest `66212f2c…a8a3e`绑定实际tuple、phase failure与guest state；mutation preflight evidence、operation ID、state、checkpoint、guard及transaction均absent。两台正常关机后，完整临时证据已归档到持久host root，manifest为`ae4d1da2…ab8d`/`d99cbfad…324c`。随后在精确授权下连同旧network与rollback transfer失败clone一起由plain `utmctl delete`移除；cleanup manifest `e1930d6c…41f7c`证明四个package absent、其余注册项无差异且十七台VM全部stopped。
-
-离线guest-case合同闭合后，第三台clean retry `3EC83EB9…593B9`在单独clone-only授权下从未改写DependencyFrozen盘创建，借用冻结reinstall terminal的注册壳但不复用其磁盘。config/EFI/qcow2为`62040cc9…eb9`/`0b797641…418`/`4967234b…b18`，`Network=[]`，qcow2复算一致且source/registration/clone文件零句柄。clone-only manifest `13f2e3e9…954a2`覆盖17→18注册清单、最终config与三次冻结器尝试；前两次均在正式目录原子发布前因宿主验证器兼容性失败关闭并完整记录。
-
-后续单步授权只启动该clone；启动前全量重算source/clone磁盘并确认十八台全停，启动后第一项guest命令只关闭非loopback接口并原子生成root-owned `0600`证据。首次与独立第二次file pull均为`711f850c…b9d15`，固定Debian 13 ARM64、仅`lo`、IPv4/IPv6 main route为空；host manifest `4b7081d5…7291`覆盖启动前后/独立postverify清单、observer诊断与双重回读。随后同一boot内用canonical bundle `7e52f445…dd7a`原子切入12项input；fresh-absent双preflight `24724002…f9807`/`0ee3d34c…2fb0`均得到`ReceiptMissing`。再经独立授权只调用一次controller；checkpoint/crash-state `3fd5df67…4a70`/`e18bde6c…8719`证明process group已SIGKILL且成员0、无dpkg child，receipt为prepared，status/log未变，startup为`ActiveGuard`，manifest `a36b0cbc…8396`覆盖73项。最后一次独立授权只执行一次production exact resume；terminal postflight/postverify `5319db07…52a0`/`001b5be1…e2cc`证明source `38-1` installed、receipt `5277acb3…207f` completed、guard absent、`AllowedProduct`、XDG零写入与断网稳定。host manifest `679b7e04…c544`覆盖117项。正常停止后关机manifest `036bace8…f3b8`固定十八台all-stopped、config/EFI/qcow2 `62040cc9…eb9`/`f762ee52…e76`/`95e89df3…cb69`、双重qcow2与零句柄；该clone不得重启或复用。
-
-第二个case仅在clone-only授权内创建`B0B826F6…87B3`。控制从十八台all-stopped、冻结handoff/terminal manifest与未改写DependencyFrozen开始，只调用一次plain clone，借用reinstall注册壳后把新clone EFI/qcow2固定为DependencyFrozen字节。启动前config/EFI/qcow2为`038274cb…af32`/`0b797641…418`/`4967234b…b18`、`Network=[]`，clone-only manifest为`ce430efb…aeb8`。
-
-首次start批次从clean `58e33af`和十九台all-stopped开始，控制入口只有一次start、status/list、第一项guest断网exec与file pull。`utmctl start`在事件层报告OSStatus `-1712`，后续status始终为stopped，控制以`clone-did-not-start`退出；因此没有到达guest exec、证据pull、input或operation ID。不得把该通用错误直接归因为bookmark、注册或磁盘问题。失败后config/EFI/qcow2仍为启动前字节，qcow2双重复算一致、source/clone零句柄、十九台全stopped；manifest `34c0918d…c8d8`从absent incoming不可覆盖发布。
-
-新的repository-only `l6_utm_start_once.py`只允许plain `utmctl` list/status/start，要求双显式授权并绑定clean head、executed-control固定路径/regular single-link identity、失败manifest逐项identity/hash、精确VM数、全停清单与target stopped。它只调用一次start，将命令exit/timeout及64KiB有界stdout/stderr前缀、完整size/hash、每次status和terminal list分别以exclusive `0600` JSON写入absent `0700`根并`fsync`，最后生成manifest。status和清单同时确认仅target started才返回0；始终未started且terminal全停返回10，前置拒绝返回11，其余状态返回12。任何终态都不自动stop/retry，不进入guest、传input或生成operation ID。八项合成测试与L6默认门禁已通过，真实失败manifest的7个条目也通过新验证器；这不构成再次start授权。
-
-获准的真实单次调用从clean `053018d`与十九台all-stopped开始，唯一start在90秒内无stdout/stderr并timeout；后续60次status与terminal list均确认目标及其余十八台stopped，控制按合同返回10，没有进入guest断网分支。失败后config/EFI/qcow2仍为`038274cb…af32`/`0b797641…418`/`4967234b…b18`，qcow2双重复算一致且source/clone零句柄；完整轮询与postverify由manifest `337007ff…7ebbb`不可覆盖冻结。离线差分确认目标config除Name/UUID外与已成功启动的第三台clone及reinstall壳逐字段相同，Registry可见结构也一致；限定统一日志只看到获准AppleEvent与status查询，没有可归因的UTM/QEMU内部根因。不得第三次start、修补或复用该clone；后续只可经新授权从DependencyFrozen建立另一台独立clean clone，clone-only与启动/断网继续分批。
-
-后续v2 clone-only从clean `992a307`、上述失败manifest、十九台all-stopped与冻结DependencyFrozen开始，控制只发出一次plain clone。该进程exit 0但stderr精确为OSStatus `-1712`；terminal list仍与preclone相同，目标注册与`.utm` package均absent，因此后置数量检查拒绝继续，未替换磁盘、启动或进入guest。source、reinstall注册壳与旧clone三域磁盘hash/零句柄复验通过，失败manifest `65160b12…c1859`从absent incoming不可覆盖发布。不得把exit 0当作clone成功，也不得沿用本批授权retry、重启UTM或删除既有现场。
-
-新的repository-only `l6_utm_clone_once.py`只允许PATH中的plain `utmctl` list/clone，要求clone与禁止自动retry/delete/start两项显式授权，并绑定clean 40位head、executed-control固定路径/regular single-link identity、前序manifest逐项identity/hash、canonical全停清单、精确VM数、registered source及目标name/package absent。它只调用一次clone，将命令exit/timeout、64KiB有界stdout/stderr前缀、完整size/hash、pre/terminal list及目标package状态分别以exclusive `0600` JSON写入absent `0700`根并`fsync`，最后生成manifest。只有命令exit 0、未timeout、stderr空、既有清单不漂移、唯一新增UUID/name stopped且精确`.utm`目录存在才返回0；命令确定结束且注册/package均无变化返回10，前置拒绝返回11，timeout、registry/package单侧、数量/名称漂移和其他不确定状态返回12。任何终态都不自动retry/delete/start，不进入guest、传input、替换磁盘或生成operation ID。十一项合成测试与L6默认门禁已通过；这不构成真实clone授权。
-
-取得新clone授权后，实机前按UTM官方CLI把名称参数修正为`utmctl clone UUID --name NAME`并提交`b86d72f`，修正前未发出真实clone。唯一调用绑定clean `b86d72f`、`65160b12…c1859`、十九台canonical all-stopped清单和冻结registered source；exit 0、空stderr、唯一新增UUID `5B19AEF1…7DAB` stopped与精确package共同返回created，manifest `7ce53048…e5b7`逐项通过。随后只对该新package原子换入未改写DependencyFrozen EFI/qcow2；prepared manifest `b065c7ac…32db`固定config/EFI/qcow2 `d04b00e1…1ff4`/`0b797641…1418`/`4967234b…4b18`、`Network=[]`、双重qcow2、source/registration/target零句柄及二十台前后同清单，独立复核再次通过。后续唯一start仍在90秒后timeout，60次status与terminal list均为二十台全stopped；start/failure/postverify manifest `870f56dd…f3a5`/`59c62c14…bba05`/`8e3d5ced…8386`证明没有进入guest且磁盘未变。v7完整诊断manifest `206aa335…7b56c`进一步固定：UTM收到唯一start AppleEvent后约351ms触发`[self canBecomeMainWindow]`断言和`NSInternalInconsistencyException`，没有对应reply或QEMU事件。该clone仍冻结，不得原地start或把`--hide`当成已验证修复。
-
-新的repository-only `l6_utm_launch_transport_v2.py`、通用bindings与prepared bindings模块只承载全新target的启动transport，不替换clone或物化事务。控制强绑定clean head、前序诊断与prepared manifest语义、唯一target与authoritative package路径、UTM bundle identity和committed AppleScript identity；live清单只能在冻结集合上新增该唯一stopped target。它先确认UTM/utmctl/QEMUHelper/QEMULauncher/qemu相关进程为0，再以`O_NOFOLLOW` descriptor重算live config/EFI/qcow2并要求owner、mode、single-link、inode、size与prepared SHA-256相符；只读调用plain list/status后重复target校验，两次身份逐字段一致，随后最终进程零门通过才可进入transport。唯一mutation命令是`/usr/bin/osascript`执行固定的先`activate`后UUID start，明确不调用plain `utmctl start`或`--hide`。命令结果、逐次status、terminal清单与backend进程交叉决定0/10/11/12，任何终态都不自动quit/stop/retry/delete或进入guest；真实执行结果、后续guest证据与当前停止线只在`current`和L6 runbook维护。
+历史上的 [`install_prepared` 与共享锁](archive/linux-installation-history.md#首次安装与共享锁)和[第二个场景的载体控制](archive/linux-installation-history.md#第二个场景与载体控制)分别记录了 guard 误判与启动异常。新证据必须保留校验失败的原判定，按[实机输入与恢复判据](runbooks/linux-l6-package-matrix.md#实机输入与恢复判据)核对各前态。
 
 `./scripts/check-linux-l6-controller.sh` 编译 production feature 边界与独立 acceptance crate，并运行八点中断/恢复、无重复 mutation、target validation acceptance rejection、参数授权、进程组顺序、无 dpkg child、canonical/redaction 与源码边界正负向测试。它只使用 fake port/backend 和临时目录，不运行 acceptance/maintenance executable，不写 fixed evidence root，也不证明 Linux process group 或 dpkg lifecycle 已实测。
 
@@ -460,9 +400,9 @@ P05A 的门禁覆盖目标布局。P05B 的 package relationship、事务、star
 
 ## 实机授权边界
 
-无需实机授权即可执行：
+以下操作不需要实机授权，仍遵循[协作规则](agent-collaboration.md#授权范围)关于完整验证、依赖、资源和冻结证据的限制。
 
-- 读取规范、生成 metadata、在仓库临时目录或容器内构建 rootfs/package；
+- 读取规范、生成 metadata、在仓库临时目录或获准的隔离容器内构建 rootfs/package；
 - 对合成 package、合成 XDG 根和合成 receipt 运行自动 contract；
 - 只读检查本地 artifact 与 Git 状态。
 
@@ -472,10 +412,10 @@ P05A 的门禁覆盖目标布局。P05B 的 package relationship、事务、star
 - 启动、停止、重启 Fcitx/Manager、修改 systemd/user service 或 desktop session；
 - 通过 Fcitx 配置工具添加/移除输入法、切换 source、注销或重启；
 - 对真实系统执行 repair、remove、rollback 或任何故障注入；
-- 清理 P04 guest staging、backup、userdb、导入导出文件、临时服务或旧 operation 材料；
+- 处理本轮可清理的临时数据，禁止操作冻结证据和历史 P04 资产；
 - 上传 package、推送远端、创建 tag/Release、repository metadata 或签名。
 
-首个实机环境必须使用 P04 guest 的独立 clone/snapshot 或另一台 Debian 13 ARM64 guest，并使用新的合成 XDG 数据。AI 只做已授权的构建、系统写入与只读监视；用户负责关闭应用、手动配置/切换输入法和实体输入。每次只推进一组可回退步骤，任何显示、receipt、package state 或数据身份冲突都先停止并保留现场。
+在新 Debian 13 ARM64 设备上重新建立合格初态，使用新合成 XDG 数据。连续 L6 和独立 P05C 分别使用已核验的隔离 guest。禁止恢复、克隆或复用 P04 及其他退役载体。AI 只做已授权的构建、系统写入与只读监视。用户负责关闭应用、手动配置或切换输入法和实体输入。每次只推进一组可回退步骤，任何显示、receipt、package state 或数据身份冲突都先停止并保留现场。
 
 ## M5-P05 退出标准
 

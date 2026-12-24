@@ -1,10 +1,14 @@
+---
+maintenance: living
+---
+
 # 平台私钥 Backend 策略
 
 本文档整理 RadishLex 设备签名私钥 backend 的当前证据、决策顺序、继续调查条件和停止线。读者是后续实现平台 backend、管理 UI 同步设备页、评估签名算法演进和审阅隐私边界的开发者。本文不替代 ADR 0003 至 ADR 0006，也不包含 Android、Apple、Windows 或 Linux 的逐步 smoke 操作。
 
 ## 当前结论
 
-M2 已于 2026-07-18 关闭，RadishLex 当前进入 M3。ADR 0006 已接受 `ecdsa-p256-sha256-v1` 作为与 `ed25519-v1` 共存的生产候选 profile；Rust/Go 验签、历史 metadata migration、共享跨语言 vectors 与独立 Apple backend 已在仓库内落地。Apple P-256 基础生命周期 gated smoke 已取得真实证据，但当前证据仍不足以解除生产门禁：
+[M3 的历史退出](devlogs/2026-W30.md#批次结论与后续风险)覆盖受控资格验证。ADR 0006 已接受 `ecdsa-p256-sha256-v1` 作为与 `ed25519-v1` 共存的生产候选 profile；Rust/Go 验签、历史 metadata migration、共享跨语言 vectors 与独立 Apple backend 已在仓库内落地。Apple P-256 基础生命周期 gated smoke 已取得真实证据，各 backend 的产品资格及用户开放条件分别判断：
 
 - `test-memory-v1` 只用于测试和 fixture，不能进入生产同步。
 - `unavailable` 是默认失败 backend，不允许静默回退。
@@ -14,7 +18,7 @@ M2 已于 2026-07-18 关闭，RadishLex 当前进入 M3。ADR 0006 已接受 `ec
 - `android-keystore-v1` 已有 Kotlin / Gradle harness、JNI glue、gated smoke 和 provider diagnostics；Pixel 9 Pro API 35 AVD 与 Pixel 10 Pro API 37 AVD 均返回 `unsupported_signature_algorithm`。
 - `windows-cng-v1`、`linux-secret-service-v1` 仍只是能力边界标识，未进入实现。
 
-没有新的 Android 真机或不同系统镜像时，不应继续把“真机矩阵”作为当日硬阻塞。普通 DPK P-256 的评审结论是“软件运行时可用、生产资格拒绝”。独立 Secure Enclave P-256 已完成 lifecycle、denied、真实设备锁屏 locked 与 cleanup，按个人开发阶段“一类平台一条真实主路径”完成产品资格评审。开发者当前没有真实无 Secure Enclave 目标，unsupported 作为兼容性证据延期补测，不降低当前资格字段，也不得被伪造。当前部署子阶段以本地 HTTPS 通过为准；发布级目标部署运行证据后移到首个正式版本发布后、启用真实生产同步前。
+没有新的 Android 真机或不同系统镜像时，不应继续把“真机矩阵”作为当日硬阻塞。普通 DPK P-256 的评审结论是“软件运行时可用、生产资格拒绝”。独立 Secure Enclave P-256 已完成 lifecycle、denied、真实设备锁屏 locked 与 cleanup，按个人开发阶段“一类平台一条真实主路径”完成产品资格评审。开发者当前没有真实无 Secure Enclave 目标，unsupported 作为兼容性证据延期补测，不降低当前资格字段，也不得被伪造。M3 部署子阶段已验证本地 HTTPS。发布级目标部署运行证据后移到首个正式版本发布后、启用真实生产同步前。
 
 ## 策略目标
 
@@ -31,7 +35,7 @@ M2 已于 2026-07-18 关闭，RadishLex 当前进入 M3。ADR 0006 已接受 `ec
 | `test-memory-v1` | 测试可用，生产禁止 | Rust 单元测试、integration test 和签名对象 fixture 已覆盖 | 继续只用于测试，不进入 UI / 生产配置 |
 | `unavailable` | 默认明确失败 | Rust capability / status / error 测试已覆盖 | 继续作为能力缺失时的失败路径 |
 | `apple-keychain-v1` | 生产不可用 | feature-gated backend 编译通过，真实 smoke 在 Ed25519 创建阶段失败 | 单独补 Apple 原生非导出 Ed25519 支持矩阵，或另起 backend / 算法 ADR |
-| `apple-keychain-p256-v1` | DPK 软件运行时可用，生产资格拒绝 | provisioning-backed manager 产品进程已完成创建、重载、签名、Rust/Go 验签、删除、missing 和 cleanup；capability 为 `exportable=true` | 保留为软件保护证据与失败关闭实现，不接真实同步；另建 Secure Enclave backend |
+| `apple-keychain-p256-v1` | DPK 软件运行时可用，生产资格拒绝 | provisioning-backed manager 产品进程已完成创建、重载、签名、Rust/Go 验签、删除、missing 和 cleanup；capability 为 `exportable=true` | 保留为软件保护证据与失败关闭实现，不接真实同步。Secure Enclave 单独取证 |
 | `apple-secure-enclave-p256-v1` | 受支持 macOS 产品资格通过；user sync 关闭 | qualification lifecycle、不可导出、hardware-backed、ad-hoc denied、设备锁屏 `locked/-25308` 与解锁 cleanup/missing 全部通过 | 有合适环境时补 unsupported；user presence/backup migration 继续独立关闭 |
 | `android-keystore-v1` | 生产不可用 | Android target build、Gradle harness、API 35 / API 37 AVD diagnostics 和 smoke 记录 | 有新 Android 真机 / OEM / system image 时先跑 diagnostics，再按结果决定 smoke |
 | `windows-cng-v1` | 未实现 | 仅有 ADR 0004 backend id | 进入 Windows 主线前补 CNG 签名能力 spike / runbook |
@@ -45,7 +49,7 @@ M2 已于 2026-07-18 关闭，RadishLex 当前进入 M3。ADR 0006 已接受 `ec
 2. 对 Ed25519 设备继续使用原 profile；普通 DPK 与 Secure Enclave P-256 分别使用独立 backend/key identity，任一路径失败都不得尝试另一算法或 backend。
 3. 平台失败时记录 API / OS 版本、固定错误分类、cleanup 和日志脱敏结果，不记录 key、signature 或 canonical bytes。
 4. 不降级到软件 seed、普通文件、SQLite、SharedPreferences、generic password item 或 `test-memory-v1`。
-5. 编译和运行时证据只改变对应能力字段；只有产品环境 smoke 与 capability 评审满足生产合格条件，才允许设置 `product_qualified=true`。真实用户同步还受独立 M3 gate 约束。
+5. 编译和运行时证据只改变对应能力字段；只有产品环境 smoke 与 capability 评审满足生产合格条件，才允许设置 `product_qualified=true`。真实用户同步还受[独立用户入口门禁](manager-sync-entry-boundary.md#当前结论) 约束。
 
 这意味着 `apple-keychain-v1` 和 `android-keystore-v1` 都不能因为当前 blocker 而偷偷变成“平台保存 seed，Rust 取出 seed 签名”的方案。那是另一类 backend，风险和 UI 说明都不同。
 
@@ -135,16 +139,13 @@ M2 已于 2026-07-18 关闭，RadishLex 当前进入 M3。ADR 0006 已接受 `ec
 - 当前没有新 Android 真机或 Apple 平台调查条件。
 - 仍希望推进与平台硬件证据独立的 Rust 编排和本地联调能力。
 
-可推进内容：
+关闭态可复验以下链路，各项验证仍遵循[仓库门禁与授权范围](runbooks/repository-validation.md)。
 
-- 使用本地 Docker / 本地 HTTPS 复验 sync server 到达性、bearer token 失败响应、密文对象路径和日志脱敏。
-- 先按 `docs/sync-orchestration.md` 固定 Rust 状态机、discovery cursor、transaction、持久化 outbox、取消/重启和 409 重新发现语义。
-- 在 `ime-sync` / `ime-userdb` / `ime-crypto` 内使用测试 backend、合成 P2 和短生命周期服务实现可恢复 `sync_once`；不接真实产品签名路径。
-- 在 manager 中实现 sync entry state helper / UI gate，只展示本地联调来源、阻塞原因和下一步，不上传真实用户 P2 数据。
-- 为 settings draft、backend gate、部署证据来源、恢复码状态和设备授权状态补 Dart helper / widget / 诊断脱敏测试。
-- 保持正式发布前再补真实证书 / 域名 / 外部反代、目标数据目录备份恢复、升级回滚和日志策略复验。
+- 本地 Compose / HTTPS 覆盖服务到达性、bearer token 失败响应、密文对象路径和日志脱敏。
+- [Rust 编排](sync-orchestration.md)覆盖 discovery cursor、原子事务、持久化 outbox、取消、重启及 409 重新发现。合成 P2 资格运行使用隔离的测试 backend，不接入真实产品签名路径。
+- Manager 分别验证设置草案、backend 状态、部署证据来源、恢复与授权的不可用原因，以及资格运行的命令、清理和诊断脱敏。
 
-该路径不解除平台私钥 backend 门禁，也不解除真实用户同步开放门禁；它用于避免产品开发被外部硬件或发布级部署环境长期阻塞。Rust service 稳定前不新增 FFI/Dart 执行命令，backend 产品资格通过前不接真实产品签名路径。
+平台私钥资格与用户开放各自取证。首个正式版本发布后、启用真实生产同步前，再按[生产部署手册](runbooks/sync-server-production-deployment.md)复核真实域名、证书、外部反代、备份恢复、升级回滚和日志策略。
 
 ## 当前不做
 
@@ -158,14 +159,14 @@ M2 已于 2026-07-18 关闭，RadishLex 当前进入 M3。ADR 0006 已接受 `ec
 
 ## M3 推进项
 
-在只有当前 Mac 设备、没有额外 Android 真机时，按以下顺序推进：
+以下按实施先后列出 M3 的历史验证范围，当前阶段与顺位见[当前状态](status/current.md)。
 
 1. 已完成 ADR 0006、算法无关 Rust/Go verifier、显式 Go metadata migration 与共享跨语言负向 vectors；`ed25519-v1` 保持兼容。
 2. 已完成独立 `apple-keychain-p256-v1` repository spike 与双层门禁；普通测试不访问系统 Keychain。
 3. 已在独立授权后完成 ad-hoc denied 与 provisioning-backed manager 产品 DPK 生命周期；native 内完成创建、重载、签名、Rust/Go 验签、删除、missing、失败关闭、cleanup 和固定摘要。Dart 不绑定该 ABI，InputMethodKit 不接入同步密钥职责。
 4. 已完成普通 DPK capability 评审：P-256 key 标记 `exportable=true`，编译/运行时字段如实开放，`product_qualified` 与用户同步 gate 关闭；该基础签名成功没有被用于推导 Secure Enclave、hardware-backed、user presence 或 backup migration。后续独立 Secure Enclave 产品生命周期仅按自身证据开放 `hardware_backed`。
 5. 已补 Secure Enclave 独立 backend ADR/runbook，并沿 crypto、FFI、manager native 完成 repository 接线、qualification lifecycle、capability 重冻结、ad-hoc denied、真实设备锁屏 locked 与 cleanup；不回退普通 DPK 或 test memory。受支持 macOS 主路径的产品资格已通过。
-6. 当前无真实 unsupported 目标，故将该证据改为延期兼容性补测，不再作为外部硬阻塞。Rust service 已稳定，下一顺位可进入本地 HTTPS、合成 P2 和显式资格门控制约束的 `ManagerBridge` 执行链；恢复码、设备授权、撤销和普通用户同步入口继续关闭到 M3 全部退出证据成立。
+6. 没有真实 unsupported 目标，保留延期兼容性补测。受控的 [ManagerBridge 资格执行](manager-sync-entry-boundary.md#已完成批次manager-本地-https-同步资格执行)已在本地 HTTPS 和隔离合成 P2 上完成。首个正式版本继续关闭普通用户同步、恢复码、设备授权和撤销入口。
 
 ## 验证口径
 

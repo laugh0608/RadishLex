@@ -1,3 +1,7 @@
+---
+maintenance: normative
+---
+
 # ADR 0001: `dev` / `master` 分支拓扑与 PR 闭环
 
 本文档用于固定 RadishLex 的长期分支职责、阶段性 PR 方向和合并后的回同步要求，读者是维护者、审阅者与自动化协作者。本文不规定具体功能批次、发布版本号、GitHub 权限账号或临时冲突处理流水；当前产品阶段见 `docs/status/current.md`，远端保护模板见 `.github/rulesets/`。
@@ -30,13 +34,11 @@ RadishLex 使用 `dev` 承载常态开发，使用 `master` 承载阶段性稳�
 
 ### 阶段性 PR 闭环
 
-每次 `dev -> master` PR 合并后，必须在开始下一批常规开发前完成以下动作：
+合并前核对候选提交、两端分支位置和回流路径。常规晋级使用保留 `dev` 原提交的 merge commit，禁用 squash。远端模板允许的方法不保证都能快进回流。
 
-1. 刷新远端 `master` 与 `dev` 引用。
-2. 在 `dev` 上合并最新 `master`，保留 master 合并结果的祖先关系。
-3. 解决冲突并执行与冲突范围匹配的验证；无内容冲突时至少复核分支状态和拓扑。
-4. 将完成回同步的 `dev` 推送到远端。
-5. 确认 `origin/master` 已成为 `dev` / `origin/dev` 的祖先，再开始下一批常规提交。
+1. PR 合并后立即刷新两端引用，核对本地工作区、`dev`、`origin/dev` 及实际合并结果。未经授权不执行远端写入。
+2. 确认两端开发分支没有未纳入主线的提交后，在 `dev` 上用 `git merge --ff-only origin/master` 快进。出现分叉、合并结果不符或并行提交时停下，保留两侧历史并单独评审。
+3. 在授权范围内推送 `dev`，刷新后核对回流时两端指向同一提交。若远端又有变动，重新核对，禁止强推。
 
 推荐的拓扑验证是：
 
@@ -49,11 +51,8 @@ git rev-list --left-right --count origin/master...dev
 
 ### 回同步方式
 
-- 当前 `dev` 是共享常态分支，回同步默认使用 merge，不对已推送的 `dev` 做 rebase 或 force push。
-- 回同步只负责把已经进入稳定主线的历史带回 `dev`，不夹带新的功能修改或无关重构。
-- 当前 `dev` 未启用强制保护时，可以在本地合并 `origin/master` 后推送 `dev`；如果未来 `dev` 启用保护，则改用 `master -> dev` 同步 PR，但闭环要求不变。
-- 不因完成 `dev -> master` PR 删除长期 `dev` 分支。
-- 若 master PR 使用 rebase merge，回同步仍然必须执行，因为 master 上的稳定提交 hash 与 dev 原提交不同。
+- 保留长期 `dev`，不夹带功能修改，不在回流时自行制造合并提交、rebase 共享历史或 force push。
+- 若采用了会改写提交身份的合并方式、紧急修复导致分叉或保护规则改变，先记录两侧独有提交和阻塞原因。另行确认处理方案、验证及授权后才能继续。
 
 ### 自动化触发策略
 
@@ -61,12 +60,12 @@ git rev-list --left-right --count origin/master...dev
 - 以 `dev` 为目标的 Pull Request 触发 `Dev Checks`，使用与本地共用的日常入口提供协作反馈。以 `master` 为目标的 Pull Request 触发完整 `PR Checks`，由 ruleset 配置 strict required checks。
 - `master` 禁止直接 push，只能通过聚合 `Candidate Quality` 和会话解决门禁的 Pull Request 进入；单人维护阶段不要求额外审批，合并后的 `master` push 不重复触发 `PR Checks`。
 - `Release Checks` 只监听 `v*-dev`、`v*-test` 与 `v*-release` tag。普通分支 push、非发布 tag 和 PR 不触发发布工作流。
-- 准备阶段性 `dev -> master` PR 时，本地先执行与风险匹配的静态检查、定向测试和可执行的平台补充，记录精确 revision 与未执行项。正式合并由该 PR 常规质量及所有适用可靠性专项共同阻断，不再无条件要求本地完整一轮后远端重复完整一轮。完整本地门禁或专项仍须逐轮授权；远端合成检查不替代真实资格，详见[门禁手册](../runbooks/repository-validation.md)。
+- 准备阶段性 `dev -> master` PR 时，本地先执行与风险匹配的静态检查、定向测试和可执行的平台补充，记录精确 revision 与未执行项。晋级前同时核对远端聚合与同一候选适用的本机专项记录。PR 摘要仅标记本机恢复专项是否适用，远端绿灯不证明本机专项通过。完整本地门禁或专项按[授权范围](../agent-collaboration.md#授权范围)执行。远端合成检查不替代真实资格，详见[门禁手册](../runbooks/repository-validation.md)。
 
 ### 紧急修复与冲突
 
 - 紧急修复通过专用分支向 `master` 提交 PR 后，同样必须立即回同步到 `dev`。
-- 回同步出现冲突时，在 `dev` 上显式解决并验证，不通过覆盖 master、丢弃一侧历史或 force push 隐藏冲突。
+- 回同步出现冲突时，按上述分叉流程停下并核对，不覆盖或丢弃一侧历史。
 - 未完成回同步时，不把下一次 `dev -> master` PR 视为已准备完成；应先恢复 `master` 是 `dev` 祖先的拓扑。
 
 ## 后果
@@ -81,7 +80,7 @@ git rev-list --left-right --count origin/master...dev
 
 代价：
 
-- 每次阶段性 PR 合并后会多一个明确的回同步动作，通常也会保留一个 merge commit。
+- 每次阶段性 PR 合并后会多一个明确的回同步动作，主线保留 PR 合并记录，正常快进不产生额外提交。
 - 合并完成不能视为本轮 Git 收尾；必须继续完成 dev 推送和祖先关系复核。
 - 如果未来启用 dev 保护，回同步需要额外的同步 PR 与 required checks。
 - `dev` 直接 push 不获得远端检查反馈，因此直接提交者必须承担本地验证责任；如希望强制所有开发者通过检查，需要另行启用 `dev` 保护。

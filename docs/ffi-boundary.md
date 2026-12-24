@@ -1,3 +1,7 @@
+---
+maintenance: normative
+---
+
 # RadishLex FFI 边界
 
 本文档定义 `ime-ffi` 的 ABI 职责、数据所有权、错误语义和平台壳停止线，读者是实现 C ABI、Flutter bridge、Swift/Kotlin/C++ 调用层和平台输入法薄壳的开发者。本文不包含当前批次状态、具体平台输入法注册流程、TSF / InputMethodKit / Fcitx5 API 调用细节、Flutter 页面设计或移动端键盘 UI；实时进度见 `docs/status/current.md`。
@@ -281,6 +285,20 @@ M5-P02 首批审计确认 Fcitx5 addon 可以直接复用 ABI v9，不增加平�
 
 因此 snapshot 不需要增加 Fcitx page、candidate object 或窗口引用。Linux XDG resolver、Fcitx capability 到 `LearningContext` 的映射和开发构建属于平台层职责，不扩展 Rust ABI。当前普通非 terminal context 没有可靠分类信号时传 `context_known = 0`，不会以 program name 或窗口文本补足。Debian 13 ARM64 构建还确认 Rime C header 的 `char` 指针不能在 Rust adapter 中硬编码为 `i8`；buffer 和 helper 统一使用 `std::ffi::c_char`，由目标平台决定 signedness。P05B 的 Linux startup ABI 是产品进程启动控制面，不是上述 Fcitx 输入模型扩展。它使用同一 `ime-ffi` cdylib/header 以避免 Manager 与 addon 分叉安装判断，binding 还把 product/input symbols 绑定到精确 sibling FFI；request/result 自带 v1 身份，自动门禁分别编译 development/system C++ contract。维护端从私有暂存的实际包出具绑定终态的记录。startup Rust 实现在签发 permit 前核验该记录、当前依赖和组件。v1 package 不携带 RadishLex 自有 maintainer scripts。历史安装后只读 gate 与当前包内动态链接的验证范围见 [Fcitx5 构建边界](linux-fcitx5-boundary.md#native-libraryrimedata-与构建)。
 
+### 平台调用与引擎选择
+
+`radishlex_session_push_key` 与 `radishlex_session_push_key_event` 保留为兼容和测试入口；真实平台壳必须使用 `radishlex_session_handle_key_event`。当前 normalized key event 使用数值常量承载字符键、命名键、修饰键、按下 / 释放阶段和平台不可识别键，避免让无效 enum discriminant 在 FFI 边界形成未定义行为。
+
+Engine adapter 选择规则：
+
+- `radishlex_session_new` 等价于创建 demo engine session。
+- `radishlex_session_new_with_options` 接收带 `version` 的 `RadishLexSessionOptions`，当前只允许 `RADISHLEX_ENGINE_KIND_DEMO`。
+- `RADISHLEX_ENGINE_KIND_RIME` 已保留为稳定 kind，但当前返回 `InvalidState`；真实 Rime adapter 不通过该通用 options 入口传路径。
+- `radishlex_session_new_rime` 是 Rime 专用构造入口，负责校验 `RadishLexRimeSessionOptions`；默认构建下返回 `InvalidState`，`native-rime` feature 下创建真实 Rime session。
+- `radishlex_rime_runtime_shutdown` 是进程 teardown 入口；默认构建下返回 `InvalidState`，native 构建下只在零活动 Rime session 时 finalize，重复 shutdown 返回成功。
+- 未知 options version 或未知 engine kind 返回 `InvalidArgument`。
+- 平台端不能直接创建或持有 Rime session、Rime candidate 指针或底层 native handle。
+
 ### Snapshot 与 candidate view
 
 `RadishLexCandidateView`：
@@ -307,86 +325,6 @@ system = 4
 
 `index` 是本次 snapshot 的 display index。引擎候选的 `engine_index` 是 runtime 固化的页内原始索引。显式启用召回的会话保留所有引擎候选，在合格首屏末尾追加至多一项。平台从 `radishlex_snapshot_candidate_count` 读取实际展示数，五项引擎页可返回六项。此时第六项的 `index` 为 `5`。召回候选的 `source` 为 `user_dictionary`，`engine_index` 为 `SIZE_MAX`，表示无引擎索引。平台按会话合同回传 display index，保持索引的 Rust 映射。`reading_present` 和 `annotation_present` 用于区分“字段不存在”和“存在但为空字符串”。candidate view 中所有 string view 都借用自 `RadishLexSnapshot*`。snapshot 个人化状态固定区分 `not_enabled`、`ready`、`policy_blocked`、`storage_unavailable`、`read_failed` 和 `rank_failed`：legacy/demo/Rime session 使用 `not_enabled`，personalized session 使用其余状态；平台只显示受控状态，不记录候选或数据库路径。
 
-### Learning status summary
-
-`RadishLexLearningStatusSummary`：
-
-```text
-schema_version: i64
-plaintext_payload: u8
-p1_raw_details: u8
-context_stats: u8
-active_user_terms: usize
-suppressed_user_terms: usize
-ranker_weights: usize
-deleted_term_tombstones: usize
-selection_events: usize
-negative_feedback: usize
-import_batches: usize
-latest_user_term_updated_at_ms: i64
-latest_user_term_updated_at_present: u8
-latest_selection_event_at_ms: i64
-latest_selection_event_at_present: u8
-latest_negative_feedback_at_ms: i64
-latest_negative_feedback_at_present: u8
-latest_deleted_term_at_ms: i64
-latest_deleted_term_at_present: u8
-latest_import_batch_at_ms: i64
-latest_import_batch_at_present: u8
-latest_activity_at_ms: i64
-latest_activity_at_present: u8
-```
-
-`plaintext_payload`、`p1_raw_details` 和 `context_stats` 当前固定为 `0`，表示该入口不生成明文同步 payload、不导出 P1 原始事件明细、不返回上下文分布统计。`*_present` 字段用于区分对应 latest timestamp 不存在和存在但值为 `0`。
-
-### Sync preflight summary
-
-`RadishLexSyncPreflightSummary`：
-
-```text
-schema_version: i64
-plaintext_payload: u8
-syncable_user_terms: usize
-syncable_ranker_weights: usize
-syncable_deleted_terms: usize
-local_selection_events: usize
-local_negative_feedback: usize
-local_import_batches: usize
-```
-
-`plaintext_payload` 当前固定为 `0`，表示没有生成明文同步 payload，也没有连接远端服务。`syncable_*` 是后续可进入加密对象的 P2 计数，`local_*` 是不得直接同步的 P1 或本地审计计数。
-
-Rust 内部的 `UserDb::p2_plaintext_payloads()`、`ime-sync::SyncEnvelopeAssembler`、`ime-crypto::EncryptedObjectEnvelope` 和 `ime-sync::EncryptedSyncObjectDraft` 当前只用于 crate 内测试与 Rust 内部组装边界。FFI 不导出这些对象，也不导出 payload bytes、密文、hash、签名、key id 或上传草案。
-
-### Rank explain view
-
-`RadishLexRankExplainView` 字段：`input_code`、`candidate_text`、`reading`、`reading_present`、`context_kind`、`original_index`、`final_score`、`engine_order_factor`、`user_term_boost`、`frequency_boost`、`recency_boost`、`context_boost`、`negative_feedback_penalty`、`suppressed_penalty`、`deleted_penalty`。
-规则：
-
-- `radishlex_userdb_rank_explain_new` 必须显式传入 UTF-8 SQLite 路径、输入码、候选文本、可选 reading 和可选 context kind。
-- 输入码和候选文本不能为空；reading 为空或空白时按无 reading 处理，context kind 为空或空白时按 `general`。
-- 该入口只对单个候选返回稳定贡献项摘要，用 userdb 中匹配的用户词条、ranker weight 和删除 tombstone 调用 `ime-ranker`；不返回选择事件明细、负反馈 reason 明细、上下文统计分布、SQLite connection、statement、row 指针或同步 payload。
-- 返回的 `RadishLexRankExplain*` 由 `radishlex_userdb_rank_explain_free` 释放；`radishlex_userdb_rank_explain_view` 返回的 string view 借用自该 handle，平台端必须在释放前复制。
-- `final_score` 是 `ime-ranker` 对该候选的当前解释分数；平台 UI 可以展示摘要，但不得把这些字段作为输入热路径之外的业务真相源。
-
-### Userdb dictionary views
-
-user term、deleted tombstone、dictionary inspect/export/import 与 import batch 的字段级结构、数值常量和本地审计语义统一见 [FFI Dictionary Reference](ffi-dictionary-reference.md)。本文件只保留所有权、隐私和跨平台通用边界。
-
-ABI v5 的 `import_batch_id` 只关联最近一次真实写入词条的本地导入批次，不进入 P2 payload；所有 term/deleted/batch string view 都借用自对应 owned list handle，平台绑定必须复制字段后再释放 handle。
-
-`radishlex_session_push_key` 与 `radishlex_session_push_key_event` 保留为兼容和测试入口；真实平台壳必须使用 `radishlex_session_handle_key_event`。当前 normalized key event 使用数值常量承载字符键、命名键、修饰键、按下 / 释放阶段和平台不可识别键，避免让无效 enum discriminant 在 FFI 边界形成未定义行为。
-
-Engine adapter 选择规则：
-
-- `radishlex_session_new` 等价于创建 demo engine session。
-- `radishlex_session_new_with_options` 接收带 `version` 的 `RadishLexSessionOptions`，当前只允许 `RADISHLEX_ENGINE_KIND_DEMO`。
-- `RADISHLEX_ENGINE_KIND_RIME` 已保留为稳定 kind，但当前返回 `InvalidState`；真实 Rime adapter 不通过该通用 options 入口传路径。
-- `radishlex_session_new_rime` 是 Rime 专用构造入口，负责校验 `RadishLexRimeSessionOptions`；默认构建下返回 `InvalidState`，`native-rime` feature 下创建真实 Rime session。
-- `radishlex_rime_runtime_shutdown` 是进程 teardown 入口；默认构建下返回 `InvalidState`，native 构建下只在零活动 Rime session 时 finalize，重复 shutdown 返回成功。
-- 未知 options version 或未知 engine kind 返回 `InvalidArgument`。
-- 平台端不能直接创建或持有 Rime session、Rime candidate 指针或底层 native handle。
-
 结构化 snapshot 规则：
 
 - `radishlex_session_snapshot_new` 返回 `RadishLexSnapshot*`，由 `radishlex_snapshot_free` 释放。
@@ -395,30 +333,23 @@ Engine adapter 选择规则：
 - `radishlex_snapshot_candidate` 通过输出参数返回单个 `RadishLexCandidateView`，候选越界或输出指针为空时返回 `InvalidArgument`。
 - `radishlex_session_snapshot` 保留为调试用文本 buffer，不作为后续平台壳读取 composition / candidate 的主入口。
 
-Userdb 状态入口规则：
+### Learning status summary
 
-- `radishlex_userdb_learning_status` 必须显式传入 UTF-8 SQLite 路径，函数只在调用期间打开数据库并运行 migration / learning status 聚合查询。
-- learning status 返回结构只包含 schema version、用户词条状态计数、ranker weight 计数、deleted tombstone 计数、P1 本地事件计数、本地审计计数、latest timestamp 和 `plaintext_payload / p1_raw_details / context_stats = false`。
-- learning status 不返回用户词明文、选择事件明细、负反馈 reason 明细、上下文统计、导入批次内容、同步 payload、SQLite connection、statement 或 row 指针。
-- `radishlex_userdb_sync_preflight` 必须显式传入 UTF-8 SQLite 路径，函数只在调用期间打开数据库并运行 migration / preflight 计数。
-- 返回结构只包含 schema version、P2 可同步对象计数、P1 本地事件计数、本地审计计数和 `plaintext_payload = false`。
-- 函数不返回用户词明文、选择事件明细、负反馈明细、导入批次内容、同步 payload、SQLite connection、statement 或 row 指针。
-- 该入口不连接 Go server，不执行加密、hash、签名、上传下载或冲突合并，也不暴露 Rust 内部 P2 plaintext payload 迭代器或 envelope / draft 类型。
-- `radishlex_userdb_rank_explain_new` / `radishlex_userdb_rank_explain_view` 只返回单候选 ranker explain 摘要；view 字符串借用自 explain handle，平台绑定层必须复制后再释放 handle。
-- rank explain 摘要允许包含候选文本和 reading，因为它面向用户正在管理的本地词条；不得扩展为 P1 原始事件明细、上下文分布、同步 payload 或 ranker 内部可变对象导出。
+[学习状态字段与查询规则](ffi-dictionary-reference.md#learning-status-summary)只允许聚合计数、最新活动时间和边界标记。不得返回 P1 原始事件或词条文本。
 
-Userdb 词条管理入口规则：
+### Sync preflight summary
 
-- `radishlex_userdb_add_term`、`radishlex_userdb_delete_term` 和 `radishlex_userdb_restore_term` 必须显式传入 UTF-8 SQLite 路径、输入码、词条文本和可选 reading。
-- `radishlex_userdb_add_term` 只新增或更新未删除词条，不能清除 tombstone 或隐式解除 suppress；`radishlex_userdb_restore_term` 是唯一显式恢复动作，必须沿用 userdb 的严格新版本与原子清除 tombstone 语义。
-- 这些入口只表达用户明确管理的 P2 词条操作，不记录 P1 selection event、negative feedback 或上下文统计。
-- `radishlex_userdb_delete_term` 必须沿用 userdb tombstone 语义，后续旧权重或普通导入不得立即复活该词条。
-- `radishlex_userdb_terms_new` 返回只读 `RadishLexUserTermList*`，由 `radishlex_userdb_terms_free` 释放。
-- `radishlex_userdb_terms_get` 返回的 string view 借用自 term list handle，平台端只能在 list 释放前读取，不得缓存指针。
-- term list 只列出当前 active / suppressed 用户词条。
-- `radishlex_userdb_deleted_terms_new` 返回只读 `RadishLexDeletedTermList*`，由 `radishlex_userdb_deleted_terms_free` 释放；`count/get` 的 view 借用自该 handle，平台端必须复制 input code、text、reading、deleted timestamp 和 reason 后再释放。
-- deleted list 只提供 explicit restore 所需的 P2 identity 与删除摘要，不提供 P1 原始 selection/negative event、上下文、SQL row ID 或内部 tombstone version；普通导入、学习和新增不得据此隐式调用 restore。
-- dictionary file 入口同样只处理用户明确管理的 P2 词条，不记录 P1 selection event、negative feedback 或上下文统计。
+[同步前置检查字段](ffi-dictionary-reference.md#sync-preflight-summary)仅提供数据分类计数，不生成明文 payload 或连接远端服务。
+
+### Rank explain view
+
+[排序解释字段与调用规则](ffi-dictionary-reference.md#rank-explain-view)限定单个候选。string view 借用自 explain handle，调用方必须在释放前复制。
+
+### Userdb dictionary views
+
+user term、deleted tombstone、dictionary inspect/export/import 与 import batch 的字段级结构、数值常量和本地审计语义统一见 [FFI Dictionary Reference](ffi-dictionary-reference.md)。本文件只保留所有权、隐私和跨平台通用边界。
+
+ABI v5 的 `import_batch_id` 只关联最近一次真实写入词条的本地导入批次，不进入 P2 payload；所有 term/deleted/batch string view 都借用自对应 owned list handle，平台绑定必须复制字段后再释放 handle。
 
 ## 所有权与生命周期
 

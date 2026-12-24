@@ -1,3 +1,7 @@
+---
+maintenance: normative
+---
+
 # ADR 0009: 第二真实平台选择 Linux Fcitx5
 
 本文固定 RadishLex 在 macOS 参考产品冻结后的第二真实平台选择、进入顺序和发布关系，读者是平台壳、Rust FFI、Flutter Manager、产品装配与验证维护者。本文不包含 Fcitx5 API 逐函数说明、发行版打包命令、界面稿、实机流水或 Android/Windows/iOS 的具体实现设计；Linux 运行边界见 [Linux Fcitx5 平台边界](../linux-fcitx5-boundary.md)。
@@ -54,7 +58,7 @@ Fcitx5 官方项目与开发入口：
 计划内真实平台顺序固定为：
 
 1. macOS InputMethodKit：冻结参考产品与回归基线；
-2. Linux Fcitx5：当前主线；
+2. Linux Fcitx5（作出本决策时的主线，后续排期见[当前状态](../status/current.md#当前判断)）；
 3. Android `InputMethodService`；
 4. Windows TSF；
 5. iOS Keyboard Extension。

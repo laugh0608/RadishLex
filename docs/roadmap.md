@@ -129,12 +129,14 @@ M2 是首个本地个人化 MVP。它不要求远端同步已经开放。
 退出标准：
 
 - 任意记录顺序得到相同结果，合并满足交换律、结合律和幂等性。
-- 两个真实客户端从空状态完成授权、上传、发现、下载、验签、解密、合并和受控重试。
+- 两个真实客户端从空状态完成授权、上传、发现、下载、验签、解密、合并和受控重试。评审须列明客户端实现、实例隔离方式、数据来源、服务环境和实际走过的路径。
 - 旧设备不能复活删除数据，被撤销设备不能获得新 epoch 数据。
 - HTTPS、认证、请求/响应上限、慢连接、错误 TLS、限速绕过和日志脱敏通过负向测试。
 - manager 不持久化 recovery code、token、wrapped material、signature bytes 或 payload bytes。
 - Manager 通过真实 Rust bridge 完成本地 HTTPS 合成 P2 资格执行，覆盖单次运行所有权、并发拒绝、取消、超时、错误脱敏和进程重启；资格入口与普通用户同步入口必须有明确产品区隔。
 - 至少一个受支持 macOS 设备上的真实产品 bundle 已完成 signing 与 key-agreement 的独立生命周期、锁定失败关闭、清理和日志脱敏评审；无 Secure Enclave 环境的 `unsupported` 属于发布兼容性补测，不再作为个人开发阶段退出前置条件。
+
+[历史退出记录](devlogs/2026-W30.md#批次结论与后续风险)覆盖受控双客户端链路、真实 Manager bridge、本地 HTTPS 与隔离合成 P2。设备资格和平台私钥另有独立证据。不能将不同批次拼成两个独立生产安装之间的真实用户同步，后续产品验收仍须补实际目标证据。
 
 M3 的部署子阶段以短生命周期本地 Compose、Caddy internal TLS、bearer 认证负向响应、权限、备份恢复和日志脱敏通过为退出证据。首个正式版本保持真实用户同步关闭；真实域名、公开 CA 证书、目标生产备份恢复与升级回滚在该版本发布后、准备启用生产同步前单独验收，不能用本地证据冒充。
 
@@ -144,7 +146,7 @@ M3 开发期间，真实用户同步在退出标准全部满足前保持关闭�
 
 2026-10-12 新增[客户端连接规划](client-server-connection-plan.md)。该目标承接 M3 的密文同步基础，由后续同步产品批次交付 Manager 运行时服务器选择、兼容发现、实例 / 同步域隔离、旧草案迁移与同一产品包双目标验收；官方托管所需用户隔离及运营另行确认。历史 M3 退出不代表这些新增要求已经完成。
 
-真实用户同步继续按 production gate 和目标部署证据开放；不以本次规划解锁首个正式版本，也不改变 current 中的平台维护顺位。
+首版保持关闭。后续按[连接验收标准](client-server-connection-plan.md#验收标准)分别评估自部署与官方服务，只有两侧均取得独立目标证据，才能认定同包双目标交付完成。
 
 ## M4：产品发布候选
 
@@ -174,19 +176,26 @@ M3 开发期间，真实用户同步在退出标准全部满足前保持关闭�
 - distribution identity、双 bundle/Installer identity、DMG SHA-256 evidence 和用户安装提示精确绑定同一发布候选；社区模式不得宣称 Developer ID、公证或 Gatekeeper 自动通过。
 - 发布候选通过自动门禁、安装 smoke 和非敏感日常输入复验。
 
+升级后数据保持仍是验收要求。build 38 的实机结论只覆盖单版本，升级相关的仓库合同与合成结果不能代替成功升级。下述本机连续链与[跨正式发布升级](runbooks/macos-installer-user-domain-acceptance.md)分别取证。
+
 ### macOS 本机连续升级
 
-2026-12-19 起，本机开发复用独立 Installer 和既有双层事务。[升级准入](macos-installer-app-boundary.md#新准备-executor-任务入口)、[程序切换恢复](macos-installation-transaction.md)、v1 严格身份和双锁已有分批验证。[取消保存与归档](remediation/macos-preparation-cancellation-compatibility.md#本机连续升级的取消边界)已加固，旧程序独立资格和最终释放仍缺。已评审[新版身份基线与兼容策略](remediation/macos-restart-identity.md#受管首装的信任与兼容评审)，v1 首装和原装配重装已定向验证。当前缺少独立证明最新安装代次的机制，设备号漂移仍阻断。[签名载体留存、运行来源与恢复准入](remediation/macos-restart-identity.md#签名载体留存运行来源与恢复准入)已评审。Manager 正常启动在两层门禁通过后才初始化 Flutter，已有源码和合成验证，实机待验。
+M4 的[单版本产品验收](runbooks/macos-release-carrier.md)限 build 38 的当次范围。本机开发使用独立 Installer、既有程序与数据双层事务以及本地签名载体。按以下依赖为同一受管环境分别取得证据。进度与授权边界见 [current](status/current.md#接下来的事项)。
 
-历史载体须独立核对原件及内嵌装配。普通修复与移除仍需在首次状态写入前核对原装配，社区包仍缺实际进程核验。后续补齐旧程序正常运行资格、取消改名后的中断判定、回滚及 WAL 内部故障验证，按[源库准备专题](remediation/macos-wal-source-preparation-design.md)分别复核会话隔离（Q2）、策略来源（F0）和故障现场保留（W0）。完善 Installer 交互。使用本地安装包，在线检查、下载和公开分发后置。[当前顺位与停止线](status/current.md#接下来的事项)
+| 子任务 | 准入与交付 | 验收依据 |
+| --- | --- | --- |
+| 留存与跨版本复验 | 每版独立留存最终签名 Product、清单、Installer 和载体证据。仓库升至 B 后仍能核验 A，拒绝缺件、换壳和混用 | [预期值、内外身份与反例](remediation/macos-restart-identity.md#历史载体跨版本复验的设计任务) |
+| 修复与移除 | 首次写入前绑定原 Installer、实际程序与对应装配，异常时保留现场 | [操作与恢复判据](remediation/macos-restart-identity.md#恢复前逐项判断) |
+| 社区签名运行来源 | 受管版本输入前，另核社区签名、实际进程、输入源与回滚范围，不套用开发证书 | [真实进程](remediation/macos-restart-identity.md#正常启动与实际进程) |
+| 首装 A | 证明空基线，Installer 独占建根，按回执核实归属后另建合成库。已有根缺回执即停。完成双端启动和首组输入观察 | [首装及原装配重装](macos-installation-transaction.md#首装与保留数据重装) · [受管输入准入](runbooks/macos-inputmethodkit-development.md#受管版本输入准入) |
+| A → B → C | 三个不同开发成果。A 全新首装无前驱，B 携带精确 A，C 携带精确 B。首轮核对设置、词库、学习、删除与双端启动，第二轮新增合成学习后复核历史和增量 | [同一环境连续两轮](runbooks/macos-installer-user-domain-acceptance.md#本机开发连续升级) |
+| 中断、取消与回滚 | 重启、程序切换、WAL 故障及中断按操作独立取证。取消请求保存与最终释放分开验收，缺实际前驱资格时保持阻断 | [源库准备](remediation/macos-wal-source-preparation-design.md#本机连续升级的准备与恢复) · [取消合同](remediation/macos-preparation-cancellation-compatibility.md#本机连续升级的取消边界) |
 
-首个受管版本从可证明的空基线首装。已有数据根缺回执时停止，即使根为空也保留。安装器独占创建根并完成首装后，按本次回执核对对象归属，再建立独立合成词库。[移除后重装](macos-installation-transaction.md#首装与保留数据重装)须使用原装配并核对两份程序备份，更新仍走升级。开发签名的 build 41 仅作保留，旧库和旧凭据不导入。受管版本实机输入前需单独确认社区签名的运行来源核验与回滚范围。
-
-以三个不同开发成果连续升两次。每次保留最终签名的 Product、清单及对应 Installer，下一版显式携带精确前驱。第一轮核对设置、词库、学习、删除语义与双端启动，第二轮先新增合成学习，再核对上轮历史接续和新增数据。另验重启、中断、取消及回滚。单版本修复、合成旧版及分散证据均不计为真实连续升级。[实机验收](runbooks/macos-installer-user-domain-acceptance.md#e-升级故障恢复与回滚)
+单版本修复、同源码改号、合成旧版与分散现场均不能替代连续升级。保留数据重装只用原装配和精确双备份。在线检查、下载及公开分发后置。[跨正式发布升级](runbooks/macos-installer-user-domain-acceptance.md#e-升级故障恢复与回滚)仍要求真实上一发布产物及正式载体证据。Installer 交互须如实表达可执行动作、阻断和材料保留。
 
 ## M5：Linux Fcitx5 离线输入与个人化产品
 
-2026-12-08 调整开发排期。优先在本机 macOS 完善安装升级、输入、个人化和管理功能。发布准备从[Linux M5 剩余验收](status/current.md#发布准备期的-linux-m5-交付收口)开始。M5 退出后才按[后续平台顺序](#后续平台与统一发布评审)推进，五端达到各自出口后再统一评审公开发布。各平台原交付范围与退出标准保持不变。
+发布准备从[Linux M5 剩余验收](status/current.md#发布准备期的-linux-m5-交付收口)开始。M5 退出后才按[后续平台顺序](#后续平台与统一发布评审)推进，五端达到各自出口后再统一评审公开发布。各平台原交付范围与退出标准保持不变。
 
 第二平台选择已通过 [ADR 0009](adr/0009-second-platform-linux-fcitx5.md) 固定为 Linux Fcitx5。macOS `26.7.1 (38)` 作为冻结参考产品保留；公开发布、Git tag 和正式发布版之间的升级证据延期。本机开发版本之间的连续升级独立推进，不增加 M5 退出条件。
 
@@ -231,7 +240,7 @@ M3 开发期间，真实用户同步在退出标准全部满足前保持关闭�
 - Debian 13 ARM64 的安装、同数据 contract 升级、修复、rollback、默认程序移除和 reinstall 具有自动门禁与独立实机证据。
 - 默认 remove/purge 不遍历 home、不删除用户 XDG 数据；package 不自动改 Fcitx profile、autostart、输入源或桌面会话。
 - Manager 与 Fcitx panel 的中文、Latin 和数字字体依赖可复验；首个 Debian profile 使用发行版硬依赖，不把系统字体偶然 fallback 写成产品证据。
-- L6 必须在一台新guest的同一连续session复验六类operation、已连接的startup dependency、发行版字体family/glyph/owner、真实process/package-manager lifecycle、XDG保留、断网与reboot；八个crash checkpoint均须通过自动合同，真实crash证据至少覆盖`install_prepared`、`install_artifacts_staged`和`upgrade_quiesced`三个不同恢复边界。其余五个真实crash属于后续hardening，不阻塞M5退出。
+- L6 必须在一台新 guest 的同一连续会话复验[六步主序列](runbooks/linux-l6-package-matrix.md)（[五类 operation](../platforms/linux-product/src/model.rs)，首装与重装均为 `install`）、已连接的startup dependency、发行版字体family/glyph/owner、真实process/package-manager lifecycle、XDG保留、断网与reboot；八个crash checkpoint均须通过自动合同，真实crash证据至少覆盖`install_prepared`、`install_artifacts_staged`和`upgrade_quiesced`三个不同恢复边界。其余五个真实crash属于后续hardening，不阻塞M5退出。
 - macOS 冻结参考基线与仓库门禁继续通过，真实用户同步继续关闭。
 
 完整运行边界见 [Linux Fcitx5 平台边界](linux-fcitx5-boundary.md)，安装维护边界见 [Linux 安装维护边界](linux-installation-maintenance-boundary.md)。
@@ -246,7 +255,23 @@ M3 开发期间，真实用户同步在退出标准全部满足前保持关闭�
 
 M5 退出后依次推进 Android `InputMethodService`、Windows TSF 和 iOS Keyboard Extension；不得并行展开多条真实平台主线。每个平台都必须复用 Rust core、userdb、ranker、sync、privacy 和稳定 FFI，平台壳不得复制业务真相源。
 
+### 平台进入与退出
+
+每一端在上一端退出后，先明确目标系统、真实设备、支持范围、交付载体与回退边界，再安排实现。共同出口沿用 [ADR 0009](adr/0009-second-platform-linux-fcitx5.md#平台推进顺序)，覆盖断网输入、候选与提交、个人化、隐私、删除防复活、数据并发和重启、安装维护与共享回归。各端保留一条真实主路径，列明未覆盖设备和限制。
+
+下表是[平台技术方向](technical-plan.md#android)的验收规划。启动前再确认各端具体矩阵，不新增当前实施任务或改变既有退出标准。
+
+| 平台及进入条件 | 平台特有交付 | 需要单列的证据 |
+| --- | --- | --- |
+| Android，M5 退出后 | Kotlin InputMethodService、原生软键盘与 Rust NDK | 真机编辑器、敏感字段、输入连接切换与进程重建、升级保留数据。Keystore 桥和 AVD 结果单列 |
+| Windows，Android 退出后 | TSF 薄壳、系统候选交互和安装维护 | 真实应用的焦点、组合文本与候选生命周期，权限变化、重启、升级及移除后数据 |
+| iOS，Windows 退出后 | UIKit Keyboard Extension、Rust XCFramework 与 App Group 边界 | 无完整访问时的离线使用，受限字段、扩展内存与重建、共享数据访问和真机审核限制 |
+
+### 统一发布评审
+
 当前对外正式发布延期到计划内 macOS、Linux Fcitx5、Android、Windows 与 iOS 均达到各自退出标准之后。届时单独评审平台兼容矩阵、签名/商店/发行身份、跨版本升级、隐私披露和真实用户同步开关；达到平台退出标准不会自动触发公开发布。
+
+评审逐端登记精确候选、已验环境、延期兼容项与回滚依据，复核许可及分发范围、已知问题与反馈渠道。首个正式版本保持真实用户同步关闭。记录允许发布的范围和未通过的原因，发布动作另行授权。
 
 小范围试用或提前用户研究属于可讨论的反馈方案，尚未改变上述统一发布决策。正式采纳前需说明目标用户、支持平台、许可范围、数据边界与反馈方式；讨论本身不授权分发、联系用户或开放同步。审阅建议只由 [current](status/current.md) 激活的专题跟踪。
 

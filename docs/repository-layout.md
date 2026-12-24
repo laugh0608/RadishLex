@@ -1,3 +1,7 @@
+---
+maintenance: living
+---
+
 # RadishLex 仓库结构
 
 本文档说明 RadishLex 当前已提交的目录、模块职责和规划但尚未落地的边界，读者是维护者和实现者。本文不记录逐文件实现进度、测试流水、未来审批过程或平台安装步骤；当前批次见 `docs/status/current.md`，实现事实见源码和 devlog，平台操作见 runbook。
@@ -50,6 +54,7 @@ RadishLex/
       nginx.prod.conf
   apps/
     radishlex-manager/
+      linux/
   platforms/
     linux-fcitx5/
       CMakeLists.txt
@@ -80,6 +85,10 @@ RadishLex/
       privacy-mode.sh
     macos-product/
       README.md
+      InstallerApp/
+      InstallerDriver/
+      InstallerBridge/
+      InstallerExecutor/
       InstallAdapter/
       InstallCoordinatorAdapter/
       UpgradePreflightHost/
@@ -103,6 +112,11 @@ RadishLex/
       product-rime-data.json
   docs/
     README.md
+    topics.md
+    roadmap.md
+    architecture/
+    archive/
+    reference/
     status/
     remediation/
     adr/
@@ -208,27 +222,9 @@ SQLite 用户数据层：
 
 ### ime-product-upgrade
 
-产品数据升级协调 contract：
+[ime-product-upgrade](../crates/ime-product-upgrade/README.md) 在固定布局内协调数据升级。它持久化版本化回执和阶段证据，用 guard 与目录锁串行处理 SQLite 快照、隔离迁移、双端验证、切换和失败回滚。只读 startup gate 按终态与恢复状态决定是否允许启动。完整状态机见[数据升级协调器边界](macos-data-upgrade-coordinator.md)。
 
-- 单向升级、失败保留和 rollback 状态机
-- 严格、版本化且无敏感内容的 receipt
-- 固定逻辑槽位的文件身份与阶段证据
-- 私有状态目录内的原子 receipt 存储、严格加载与逐状态替换
-- 绑定固定数据根身份的跨进程 Unix socket guard，以及 macOS 内层状态目录锁
-- 固定 userdb 源/目标、保守空间预算、SQLite snapshot 编排与阶段故障注入
-- 固定 settings 保留副本与隔离 migration candidate 编排
-- 完全只读的 startup gate 与终态/非终态恢复判断
-- 双端 validation evidence v1 与 `candidate_verified` / `aborted_preserved` 持久化
-- 固定旧库 backup、同文件系统双 rename、目录 `fsync` 与 `switch_prepared` / `switched` 幂等恢复
-- 最终路径双端 evidence、`post_switch_verified` / `completed` 与完成前重复复验
-- 失败新库回迁、旧库原 inode 恢复、source-release evidence 与 `rolled_back`
-- settings/snapshot/candidate evidence-only 崩溃恢复与 guard-bound checkpoint 驱动
-- 稳定失败分类和中断恢复判断
-- 独立 `PreparationReceipt` / `PreparationJournalStore`、源 family 摘要、保护快照、受控 SQLite 准备及受限 journal 恢复
-- 旧终态 inventory 与逐槽保留接续、新 v1 handoff、终态封存/释放索引及已释放前驱的连续准备
-- 独立取消请求、源库维护收尾、材料封存与受控 outer 兼容投影。`source_ready` / `preserved` 保持启动阻断，独立资格与最终释放仍待接入。
-
-该 crate 的既有 v1 路径已闭合固定布局内从 `preflighted` 到终态的核心调度与数据恢复，但仍不停止进程、不定位或启动产品 host，也不提供安装载体；API、副作用与验证入口见 [ime-product-upgrade 组件说明](../crates/ime-product-upgrade/README.md)，macOS 完整状态机见 [数据升级协调器边界](macos-data-upgrade-coordinator.md)。
+进程停用、产品 host 定位与启动、安装载体及程序事务由外层负责。以下按职责列出准备、接续和取消的源码入口。
 
 `preparation_inventory.rs` 与 `preparation_history.rs` 管理旧终态清单与私有槽位置，[preparation_publication.rs](../crates/ime-product-upgrade/src/preparation_publication.rs) 核对已预留的清单并独占发布。`preparation_handoff*` 负责新 v1 回执交接和准备证明封存；`terminal_release*` 负责真实数据终态保留、外层结果确认及绑定祖先核验，`lifecycle_index.rs` 负责唯一释放索引的严格 v1/v2 编码，`lifecycle_release.rs` 区分真实终态与准备取消的生命周期结果，`preparation_released_predecessor.rs` 只读消费已释放前驱。业务 DB/settings/Rime 不移入历史槽，真实 outer/程序授权仍由产品组合层提供。
 
@@ -375,6 +371,9 @@ Linux source-first入口独立于旧pair/refresh：`source_first_contract.py`定
 
 ## 平台目录
 
+- [macOS 包布局](../packaging/macos/README.md) · [输入法对照工具](../platforms/macos-imk/ReferenceProbe/README.md)
+- [Installer App](../platforms/macos-product/InstallerApp/README.md) → [Bridge](../platforms/macos-product/InstallerBridge/README.md) → [Driver](../platforms/macos-product/InstallerDriver/README.md) · [程序适配](../platforms/macos-product/InstallAdapter/README.md) · [升级适配](../platforms/macos-product/UpgradeCoordinatorAdapter/README.md)
+
 M5-P02 已以真实实现和 contract 建立 `platforms/linux-fcitx5/`：
 
 ```text
@@ -442,20 +441,17 @@ Bridge 的 [preparation.rs](../platforms/macos-product/InstallerBridge/src/prepa
 
 R01B 实机与回滚遵循 [专用 runbook](runbooks/macos-r01b-personalization-acceptance.md) 的授权 A/B：授权 A 才允许签名、安装、系统设置、人工交互和保留 userdb 的普通清理；授权 B 只在 receipt 归属、设置恢复和数据库关闭条件满足后删除本轮四个固定 SQLite 文件并把预存空父目录恢复为 `0755`，不得删除父目录。该 runbook 现在作为关闭证据与回归边界保留。副屏和 VoiceOver 仍按平台边界文档的已知限制处理，自动 contract 不能替代对应实机证据。`platforms/android-ime/keystore-bridge/` 只是 Android Keystore 算法与 JNI 能力验证工程，不是完整 Android IME。
 
-平台目录按主线顺序创建：
+[Linux Fcitx5](../platforms/linux-fcitx5/README.md) 提供输入与 C++ 启动检查。[Linux 产品事务](../platforms/linux-product/README.md)处理实际包依赖、维护、恢复和启动决策。[L6 验收工具](../platforms/linux-l6-acceptance/README.md)独立编译，负责中断点、进程组与证据采集。包对、载体和矩阵归 [packaging/linux](../packaging/linux/README.md)，构建和宿主控制脚本归 `scripts/linux-product/`。
 
-1. `platforms/linux-fcitx5/`、`platforms/linux-product/` 与 `platforms/linux-l6-acceptance/`：前者承载输入/Manager与C++ startup binding；中者承载actual `.deb` relationship、恢复事务、system port、受控CLI和startup decision；后者只承载compile-isolated checkpoint/process-group/evidence controller。载体、pair、refresh与matrix归属`packaging/linux/`，验证/构建及host一次性start/clone/launch诊断/foreground transport/network/canonical input/preflight/checkpoint控制归属`scripts/linux-product/`。实机资产、case进度、停止线与下一授权不在目录说明中复制，只读`docs/status/current.md`和L6 runbook。
-2. `platforms/android-ime/`：在现有 keystore bridge 之外补完整 IME。
-3. `platforms/windows-tsf/`。
-4. `platforms/ios-keyboard/`。
-
-只有对应平台设计边界和退出标准明确后才创建目录；M5-P01 的文档完成不自动创建 Linux 目录。空目录、占位文件或安装脚本不构成平台进度证据。第二平台顺序与发布关系见 [ADR 0009](adr/0009-second-platform-linux-fcitx5.md)，Linux 运行职责见 [Linux Fcitx5 平台边界](linux-fcitx5-boundary.md)。
+[后续平台](roadmap.md#平台进入与退出)按设计与退出范围建立实际目录。[Android 现有桥](../platforms/android-ime/README.md)只验证密钥能力。Windows TSF 和 iOS Keyboard Extension 暂无平台壳目录。第二平台选择见 [ADR 0009](adr/0009-second-platform-linux-fcitx5.md)。
 
 ## 文档目录
 
 - `docs/README.md`：文档职责、默认阅读顺序和按任务导航，不保存阶段快照。
 - `docs/status/current.md`：唯一当前阶段短入口。
-- `docs/remediation/`：仅在当前状态明确引用活动临时专题时使用；事项编号、证据、待决策方案与关闭条件归该专题，关闭后退出日常阅读链。
+- [路线图](roadmap.md)定义交付与退出。[能力地图](topics.md)按主责连接子专题。[交互图](architecture/architecture-map.html)显示上下游和证据。
+- `docs/remediation/` 保存整改、依赖设计和推迟验收的条件。只有 [current 点名的入口](status/current.md#当前执行专题)参与当前执行，关闭后保留旧链接。
+- `docs/reference/` 仅供调研参考。
 - `docs/archive/`：已关闭且退出默认阅读链的历史专题与 review-only 材料。
 - `docs/adr/`：已决策且需要长期追溯的架构选择。
 - `docs/runbooks/`：可重复操作步骤、环境前提和停止线。

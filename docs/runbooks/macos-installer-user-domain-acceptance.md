@@ -1,10 +1,32 @@
+---
+maintenance: living
+---
+
 # macOS Installer 真实用户域验收 Runbook
 
-本文指导维护者验收 M4-P03 社区 ad-hoc DMG 内独立 Installer 的真实 current-user bootstrap、人工输入源交互、进程静止、安装事务与回退边界。读者是执行发布前实机验收的开发者和协作者。本文不授权 DMG 上传、自动选择输入源、真实用户同步、数据删除或历史事务材料清理。
+本文供维护者验收独立 Installer 的用户域安装、人工输入源交互、进程静止、升级与回退。开发期间从[本机开发连续升级](#本机开发连续升级)进入，M4-P03 社区发布从[验收分层](#验收分层)进入。两条路径共用固定对象和停止线。本文不授权系统操作、DMG 上传、自动选择输入源、真实用户同步、数据删除或历史事务材料清理。
+
+## 本机开发连续升级
+
+本节定义[三个不同开发成果](../roadmap.md#macos-本机连续升级)在同一受管环境的验收范围。使用本地冻结的社区 ad-hoc 装配，无需已有公开版本或发布页独立下载记录。不能把本机结果计为跨正式发布升级证据。缺少 sealed 身份的普通开发 Installer 只适用 B 节负向测试。
+
+**准入尚未完成。** 先核对[现场停止线](../status/current.md#停止线)及[历史载体跨版本复验](../remediation/macos-restart-identity.md#历史载体跨版本复验的设计任务)，再核对修复与移除的原装配绑定、社区包实际进程与回滚范围。原账号登记冲突和空基线未经单独解决及复核，不能首装。已退役的 39/40、独立恢复工具与冻结的 41 均不得充当 A、B、C。
+
+每版按[原件留存要求](../remediation/macos-restart-identity.md#每版要能找回哪份原件)独立固定源码提交、构建号、原 DMG、证据摘要、Installer、发布身份、内嵌 payload 和最终签名 Product。复核完整性、严格签名和内外一致性。仓库升版后仍须从独立记录验证原件。缺件、换壳、改号重打、混批或无法确认来源时保留并停止。
+
+| 受管阶段 | 本次输入与前提 | 必须单独留存的结果 |
+| --- | --- | --- |
+| 首装 A | 按 A 节核实空基线、固定路径、静止和本地载体。先只执行 D.1–4，由原 Installer 独占建根和安装，暂不启动双端 | 回执与双程序的实际身份、两层启动门禁和实际进程。确认数据根归属后另行建立合成库，按[受管版本输入准入](macos-inputmethodkit-development.md#受管版本输入准入)复验，留存设置、词库、学习与删除状态基线 |
+| A → B | B 显式携带 A 的最终签名 Product，完整身份匹配 A 终态回执 | B 终态、A 历史接续、双端重开与实际来源。逐项核对 A 的设置、词库、学习与删除语义，记录差异 |
+| B → C | B 验收后另行新增合成学习并记录增量。C 显式携带精确 B，匹配 B 终态回执 | C 终态、双端重开与实际来源。复核前轮历史、原有数据和本轮增量，删除项不得复活 |
+
+两轮分别确认中立输入源、双端静止、程序和数据前驱及双锁。按[准备与接续](../macos-installer-app-boundary.md#新准备-executor-任务入口)分别核对动作 11 或 12 的资格、同号交接与动作 10 的独立授权。`prepared` / `preflighted` 只代表准备交接，须复核两层终态、两层启动门禁与实际进程后才能进入下一轮。不同现场的结果、单版本修复及同源码改号均不计入连续链。
+
+重启、中断、取消和回滚分别授权与取证。按[恢复判据](../remediation/macos-restart-identity.md#恢复前逐项判断)保留原目标 Installer、前驱及同一操作的现场。普通升级不得选择动作 13。保存请求与材料后停止，不能继续本次升级、启动旧版或宣告取消完成。[旧程序资格和最终释放](../remediation/macos-preparation-cancellation-compatibility.md#旧程序资格与验证出口)仍需独立证明。
 
 ## 验收分层
 
-验收必须绑定同一冻结产物，并按以下层次推进：
+社区发布验收必须绑定同一冻结产物，并按以下层次推进：
 
 1. 普通开发构建只证明当前用户域解析、嵌入 payload 和 sealed release identity 缺失时失败关闭；
 2. `community-adhoc-v1` 冻结产物必须先通过 ProductManifest、InstallPayload、ReleaseIdentity、DMG 和 SHA-256 evidence 自动门禁；
@@ -48,7 +70,7 @@ Installer 自身只从当前 executable 反推 `Contents/Resources/InstallPayloa
 ## A. 只读基线与产物冻结
 
 1. 确认 `dev` 工作区干净，记录 HEAD。
-2. 运行 `./scripts/check-macos-installer.sh`，确认 App 内同时存在：
+2. 完整 Installer 专项须取得当次授权，经 `./scripts/run-low-impact.sh ./scripts/check-macos-installer.sh` 运行。先排除输出覆盖冻结材料的风险，确认 App 内同时存在：
    - `InstallLayout.json`；
    - 完整 `InstallPayload/InstallPayloadManifest.json`；
    - 完整 `InstallPayload/Product/`。
@@ -92,6 +114,8 @@ Installer 自身只从当前 executable 反推 `Contents/Resources/InstallPayloa
 
 ## D. 首次安装、人工添加与启动
 
+本机连续升级的首装 A 先停在第 4 步。按终态回执核实根与装配归属，另行授权建立新合成库，确认起点后才按第 5–6 步和[受管版本输入准入](macos-inputmethodkit-development.md#受管版本输入准入)核验双端。首组只观察 `lanlvzhou` 分段与取消，保留第 7 步的进程复核与第 8 步的停止检查。第 7 步通用输入 smoke 仅适用于独立的发布验收。
+
 1. 开发者手动切换到中立输入源并关闭 Manager；AI 只读复验。
 2. 仅在空基线核实后显式确认首次安装。Installer 独占创建数据根和外层状态目录，先持久化 `prepared`，再等待人工步骤。若新建根后预检失败或在首份回执发布前中断，保留已创建的目录和任何临时项，停止重试。已有非终态首装只用同一目标按[原号与实际位置](../macos-installation-transaction.md#首装与保留数据重装)复核，不能改用下一版 Installer 接续。
 3. 再次确认后，Installer 重新执行平台 preflight，按 receipt 完成双 bundle staging、逐端 commit、两段终态并到达 `completed`。
@@ -105,7 +129,9 @@ Installer 自身只从当前 executable 反推 `Contents/Resources/InstallPayloa
 
 **常规升级验收不要选择“保存取消请求与材料”。**一旦记录请求，本次升级不能继续，本版安装器也无法完成取消。若已保存或看到“取消请求已归档，结果待核实”，保留全部材料并停止，不启动旧版本。单独的取消验收须先解决[旧程序资格与最终释放](../remediation/macos-preparation-cancellation-compatibility.md#本机连续升级的取消边界)。
 
-升级必须使用真实上一发布产物作为 source，不得用同代码改版本冒充跨发布证据：
+本节按跨正式发布的范围取证。本机 A → B → C 的前驱资格和证据见[本机开发连续升级](#本机开发连续升级)。
+
+跨正式发布升级必须使用真实上一发布产物作为 source，不得用同代码改版本冒充跨发布证据：
 
 1. 按[原件与前驱](../remediation/macos-restart-identity.md#每版要能找回哪份原件)冻结两版原载体、Installer、最终签名的 Product、InstallPayload、双程序签名要求与基线数据身份。
    发布构建必须显式传入真实历史 assembly：
@@ -127,7 +153,7 @@ Installer 自身只从当前 executable 反推 `Contents/Resources/InstallPayloa
 2. 关闭双端后，在 Installer 中确认“只移除程序并保留数据”。
 3. completed remove 后两个 bundle 必须不存在；Application Support、userdb、settings、Rime、backup 和历史 receipt 保留。
 4. 若验收基线原先已有受 receipt 证明的 bundle，只能通过对应 source backup/receipt 恢复；不得从构建目录任意复制冒充回滚。
-5. 如需保留数据重装，另行授权后使用原装配的 Installer。确认移除回执、两份 `source-backup.app`、两个空目标和空暂存位置。产品版本、构建号、清单、双程序树或签名身份不一致时停止，缺原装配或备份时保留全部材料。同版本重打包、跨版本和降级均不能借重装绕过升级。原装配重装成功后，更新走 E 节。输入源操作仍单独授权。
+5. 如需保留数据重装，另行授权后使用原装配的 Installer。确认移除回执、两份 `source-backup.app`、两个空目标和空暂存位置。产品版本、构建号、清单、双程序树或签名身份不一致时停止，缺原装配或备份时保留全部材料。同版本重打包、跨版本和降级均不能借重装绕过升级。原装配重装成功后，按对应的本机或跨正式发布升级条件更新。输入源操作仍单独授权。
 6. 数据删除不属于本 runbook。需要恢复空基线时，另行取得固定白名单与 receipt 绑定的删除授权。
 
 ## 当前实机证据（2026-07-26）

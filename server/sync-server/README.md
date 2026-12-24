@@ -46,9 +46,9 @@ migrations/                 embedded SQLite schema 与兼容迁移
 | `RADISHLEX_SYNC_BLOB_DIR` | `data/objects` | 密文 blob 目录 |
 | `RADISHLEX_SYNC_MAX_OBJECT_BYTES` | `16777216` | 单对象 payload 上限 |
 | `RADISHLEX_SYNC_RECOVERY_READS_PER_HOUR` | `12` | recovery read 限速 |
-| `RADISHLEX_SYNC_ACCESS_TOKEN` | 空 | 可选 bearer token；非空时至少 32 字节且无空白 |
+| `RADISHLEX_SYNC_ACCESS_TOKEN` | 空 | 只允许本地测试、短生命周期 smoke 或受控开发验证留空。生产必填，至少 32 字节且无空白 |
 
-Go 进程本身提供 HTTP upstream。面向真实网络时必须在受控反向代理终止 TLS，并配置 bearer token 或等价的代理 / 网络访问控制；不得把未保护的 upstream 直接暴露到公网。
+Go 进程提供 HTTP upstream。[生产部署](../../docs/runbooks/sync-server-production-deployment.md#认证与访问控制)同时要求 Go bearer token 与外部网络和 TLS 保护。不得将未保护的 upstream 直接暴露到公网。
 
 ## API 与日志
 

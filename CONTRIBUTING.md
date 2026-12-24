@@ -22,7 +22,7 @@
 
 1. 项目所有者或已授权维护者串行推进普通任务时直接在 `dev` 开发和提交；外部贡献、并行写入、确有隔离价值的高风险改动或明确需要评审时，才从主题分支向 `dev` 发起 Pull Request。`master` 只接收阶段性 `dev` 晋级。
 2. 需要主题分支时，可使用 `feature/*`、`fix/*`、`docs/*`、`proposal/*`、`experiment/*`、`test/*` 或 `chore/*`；Agent 不因默认流程自动创建 `codex/*` 分支或额外 worktree。
-3. 不直接向 `master` push，不 force push 共享分支。`dev -> master` 合并后，按[仓库 Ruleset 说明](.github/rulesets/README.md)将 `master` 回流 `dev`。
+3. 不直接向 `master` push，不 force push 共享分支。`dev -> master` 合并后，按[仓库 Ruleset 说明](.github/rulesets/README.md)立即将 `master` 快进回流至 `dev`。分叉时保留两侧历史，按 [ADR 0001](docs/adr/0001-branch-and-pr-governance.md#阶段性-pr-闭环)单独处理。
 4. 提交遵循 Conventional Commits，并使用贡献者自己的 Git 身份，不添加 AI 协作者署名。
 
 示例：
@@ -47,7 +47,7 @@ test(ffi): cover invalid UTF-8 ownership path
 
 ## Pull Request 说明
 
-请使用仓库的 Pull Request 模板，并覆盖所有适用内容：
+请使用仓库的 [Pull Request 模板](.github/PULL_REQUEST_TEMPLATE.md)，并覆盖所有适用内容：
 
 - 目标、范围、原因和明确非目标；
 - 影响的 crate、服务、Manager、平台、数据级别、协议、ABI、安装事务或用户可见行为；

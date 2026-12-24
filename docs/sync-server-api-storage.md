@@ -1,3 +1,7 @@
+---
+maintenance: normative
+---
+
 # RadishLex 同步服务端 API 与存储边界
 
 本文档定义 Go sync server 实现期间必须稳定的 API、存储、错误语义和验证口径。读者是后续实现 `server/sync-server`、`ime-sync` 远端客户端、同步 runbook 和审阅隐私边界的开发者。本文不展开客户端产品状态机、Docker Compose 逐步操作、Flutter 同步页面、生产部署操作流程或生产平台私钥存储 backend；客户端 transaction/cursor/outbox 见 `docs/sync-orchestration.md`，Docker Compose runbook 见 `docs/runbooks/sync-server-compose.md`，生产部署边界见 `docs/runbooks/sync-server-production-deployment.md`，生产恢复流程见 `docs/production-recovery-flow.md`，平台私钥存储 backend 边界见 `docs/adr/0004-platform-private-key-storage-backend.md`。
@@ -99,7 +103,7 @@ Go 代码必须继续受本文件约束 migration、handler 和测试命名。AD
 
 ## 当前 Go storage surface
 
-当前 `server/sync-server/internal/storage.Store` 是 HTTP handler 前的内部边界，已经落地 `CreateDomain`、`Domain`、`Device`、`LifecycleSnapshot`、`LifecycleEventsAfter`、`SaveJoinRequest`、`PendingJoinRequests`、`AuthorizeJoinRequest`、`PutEpochDistribution`、`DeviceWrappedKey`、`RevokeDevice`、`PutRecoveryRecord`、`LatestRecoveryRecord`、`LatestRecoveryWrappedMaterial`、`RecoverDevice`、`RevokeRecoveryRecord`、`PutObjectVersion`、`ObjectVersion` 和 `ObjectPayload`。
+[Go storage.Store](../server/sync-server/internal/storage/store.go) 定义 HTTP handler 使用的内部接口。按同步域读取设备、加入请求和生命周期记录，负责授权、撤销、epoch 分发与恢复材料的事务写入和查询。对象接口包括 `PutObjectVersion` 写入、`ObjectVersionsAfter` 分页发现、`ObjectVersion` 读取版本和 `ObjectPayload` 读取密文。
 
 这组方法当前用于验证 metadata、设备状态、版本冲突、blob 写入和错误语义，不等同于完整产品入口。对象 change cursor、对象 discovery 分页和设备 lifecycle cursor 已落地；审计日志查询和持久限速器仍未落地。产品编排不得用 `updated_after_ms`、客户端时间或逐个猜测 object/version 代替 discovery。
 
@@ -111,7 +115,7 @@ metadata schema 的算法迁移必须区分“历史兼容”与“新写入契�
 
 ## HTTP API 边界
 
-首批 API 使用 `/api/v1` 前缀。metadata 使用 JSON；当前对象上传使用 JSON `payload` byte 字段承载 encrypted bytes，Go JSON 编码下表现为 base64 字符串；对象 payload 下载接口返回 `application/octet-stream` 二进制密文。后续可以调整传输细节，但不能改变“metadata 可验证、payload 仍为密文”的边界。
+[Go handler](../server/sync-server/internal/api/handler.go) 的同步域路由使用 `/api/v1` 前缀。metadata 使用 JSON。对象上传的 JSON `payload` 字段为 base64 编码的密文，下载接口返回 `application/octet-stream` 二进制密文。后续传输方式变化仍须保持 metadata 可验证、payload 为密文。
 
 ### Device wrapped epoch 读取
 
@@ -152,8 +156,8 @@ OIDC / Radish 产品账号体系接入已后置为未来专题，见 `docs/sync-
 `POST /api/v1/domains`
 
 - 用于单用户自部署初始化。
-- 请求包含客户端生成的 `domain_id`、第一台设备公钥、初始 `key_epoch`、可选恢复记录 metadata 和签名 manifest。
-- 服务端创建 domain 与第一台 `active` 设备。
+- [CreateDomainRequest](../server/sync-server/internal/api/requests.go) 仅含 `domain_id`、`current_key_epoch`、`active_key_id`、`first_device`、`created_at_ms`、`updated_at_ms`。首台设备资料内含设备标识、签名算法、两类公钥及其标识和设备状态。未知字段会被拒绝。[恢复记录](#恢复记录)通过独立接口提交。
+- 服务端创建 domain 与第一台 `active` 设备，成功后返回 `201` 与包含 `domain` 的状态响应。
 - 不接收同步主密钥、恢复码明文或任何 userdb payload。
 
 `GET /api/v1/domains/{domain_id}/state`
@@ -179,13 +183,13 @@ OIDC / Radish 产品账号体系接入已后置为未来专题，见 `docs/sync-
 
 `POST /api/v1/domains/{domain_id}/join-requests`
 
-- 待加入设备提交设备 ID、公钥、challenge、创建时间和过期时间。
-- 服务端保存为 `pending`，不把设备标记为可同步。
+- 域标识来自路径。[CreateJoinRequestRequest](../server/sync-server/internal/api/requests.go) 携带 `join_request_id`、`device_id`、签名算法、签名与密钥协商公钥及各自标识、`challenge`、`created_at_ms`、`expires_at_ms`。
+- 服务端保存为 `pending` 并返回 `201` 和单条申请。设备须另行授权后才能同步。
 
 `GET /api/v1/domains/{domain_id}/join-requests`
 
 - 已授权设备读取待处理加入请求。
-- 响应只包含设备公钥、challenge、过期时间和状态。
+- [JoinRequestsResponse](../server/sync-server/internal/api/responses.go) 返回 `join_requests` 数组。每项为一条申请，包含上述申请字段、`domain_id` 和 `status`。
 
 `POST /api/v1/domains/{domain_id}/join-requests/{join_request_id}/authorization`
 
@@ -199,10 +203,10 @@ OIDC / Radish 产品账号体系接入已后置为未来专题，见 `docs/sync-
 - 服务端验证 revoker 是 `active`，`new_key_epoch` 大于当前 epoch，签名有效。
 - 通过后标记目标设备 `revoked` / `lost`，推进 domain `current_key_epoch`。
 
-`POST /api/v1/domains/{domain_id}/devices/{device_id}/heartbeat`
+`GET /api/v1/domains/{domain_id}/devices/{device_id}`
 
-- 更新 `last_seen_at_ms` 和服务端可见健康状态。
-- 不上传输入状态、候选状态、学习事件或本地数据库摘要。
+- 读取指定同步域的[设备公开资料](../server/sync-server/internal/api/responses.go)，含设备标识、公钥及其标识、签名算法、状态和有值的时间戳。
+- 查询不更新 `last_seen_at_ms`。当前没有 heartbeat 路由，客户端不得上传输入状态、候选状态、学习事件或本地数据库摘要。
 
 ### 加密对象
 
@@ -437,7 +441,7 @@ latest_ciphertext_hash
 
 ## 验证口径
 
-后续 Go server 实现至少需要覆盖：
+Go server 持续验证以下合同。实际覆盖范围须结合对应版本测试和运行记录确认。
 
 - API 层没有任何接收 plaintext user term、input code、reading、P1 event 或 ranker 明细的字段。
 - 对象上传拒绝缺失 `ciphertext_hash`、空 `object_id`、非法 `object_type`、非法 `nonce`、0 payload、错误长度和 Rust envelope hash mismatch。
@@ -456,52 +460,21 @@ latest_ciphertext_hash
 - recovery record 已覆盖 latest metadata 与 wrapped material bytes 一起读取；真实恢复 handler 的响应仍不得包含恢复码、KDF 输出或同步主密钥明文。
 - 配置 `RADISHLEX_SYNC_ACCESS_TOKEN` 后，所有 API 请求缺失或错误 bearer token 时返回 `401 unauthenticated`，不得进入业务 storage 读写；响应、audit event 和 runtime log 不得泄漏 token。
 - 审计日志和错误响应不含请求体、payload bytes、wrapped material、恢复码或明文业务字段。
-- `./scripts/check-repo.sh`、`go test ./...` 和后续 server smoke 均通过。
+- 完整验证须另行授权，按[验证分层](runbooks/repository-validation.md)记录 `./scripts/check-repo.sh`、`go test ./...` 和适用的服务端 smoke 结果。
 
-## 实施顺序建议
+<a id="实施顺序建议"></a>
 
-1. 已补 Go module、配置默认值、API request / error DTO、SQLite migration 文本、storage interface、storage conformance tests、内存 metadata store 和 local object storage staged transaction，字段按本文档命名。
-2. 已补 SQLite-backed metadata repository，并把 metadata transaction 与 local object storage transaction 接起来，覆盖 blob 写入、metadata 提交、失败清理、读取 hash 复验和 conformance tests。
-3. 已补 Go storage 签名验证抽象与测试，覆盖 object manifest、device authorization、device revocation 和 recovery record 的验签失败路径。
-4. 已补 device wrapping wrapped key bytes 的承载方式和读取接口，继续走密文 bytes + hash / length 校验。
-5. 已补 recovery wrapped material 的读取接口，继续走密文 bytes + hash / length 校验。
-6. 已补 recovery latest metadata API handler，覆盖统一错误响应、恢复读取限速和内部 `blob_ref` 不外泄。
-7. 已补 domain / device / join request metadata API，覆盖 domain 创建 / 读取、device 读取、pending join request 创建 / 列表和非法 JSON 错误响应。
-8. 已补 API 层 request id、panic recovery 和非持久审计 hook，覆盖 request id header、结构化 panic error、审计事件不包含请求体字段。
-9. 已补 authorization handler，把 signed authorization、wrapping metadata 和 encrypted wrapped key bytes 映射到 storage upload；storage conformance 覆盖授权后 pending join request 不再列出、设备激活和 wrapped key bytes 读取。
-10. 已补 SQLite `audit_events` 写入，handler 会把非敏感审计事件映射到 storage audit model；测试覆盖 SQLite 行写入和 handler 自动调用持久审计 recorder。
-11. 已补 encrypted object 上传下载和版本冲突 HTTP 语义，覆盖 metadata / payload 读取、Rust envelope hash / length mismatch、stale latest metadata、幂等重试、同版本不同 hash 冲突、设备状态门禁、plaintext 字段拒绝和 audit / error 脱敏。
-12. 已补 runtime 装配和启动入口，覆盖 config env override、SQLite migration 嵌入与重复启动、专用非 symlink metadata/blob leaf、`0700/0600` 私有权限、local blob store、HTTP timeout、对象大小门禁和脱敏 audit logger；部署预演使用短生命周期容器，不保留长期运行服务。
-13. 已补 `docs/runbooks/sync-server-local-smoke.md` 和短生命周期 HTTP smoke 测试，覆盖 domain 创建、第二设备 join / authorization、active 状态复验、跨设备 encrypted object 上传、metadata 读取、payload 下载、stale base version 冲突、v2 payload 读取和 runtime 日志脱敏。
-14. 已补 Rust `ime-sync` remote client DTO / transport trait，客户端上传入口以 `AssembledSyncObject` 和 `SignedSyncObjectManifest` 为输入，生成 JSON metadata + base64 encrypted payload 请求，不接受 plaintext payload；测试覆盖 metadata / binary payload 读取、stale conflict latest metadata、server error code 映射、payload length mismatch 和请求 / 错误 debug 脱敏。
-15. 已补 Rust `ime-sync` `http://` / rustls `https://` `HttpSyncRemoteTransport`，复用 `SyncRemoteRequest` / `SyncRemoteResponse` 边界传递 JSON request 与 binary payload response；短生命周期 TCP/TLS 测试覆盖 upload request、metadata 读取、payload 下载、chunked response、stale conflict / unauthenticated 错误映射、base path 拼接、可选 bearer access token header、可信本地 CA、非可信证书、错误主机名和 transport 错误脱敏。生产 HTTPS 使用 Mozilla root 集，附加本地 DER root 只保留在 transport 内存中，不提供 insecure bypass。
-16. 已补 Rust 侧两客户端 userdb 同步边界测试，覆盖设备 A 生成 P2 payload 并加密上传、设备 B 下载密文后解密 / 解码 / 合并写回 SQLite、本机 tombstone 阻断旧远端词条、stale base version 409 latest metadata 映射，以及 B 基于最新 base version 重新组装并上传 v2。
-17. 已补 Rust `HttpSyncRemoteTransport` 直连 Go sync server 的短生命周期跨语言测试，覆盖 domain 初始化、Rust signed encrypted object 通过 Go HTTP API 上传、metadata / binary payload 读取、Go 服务端按 Rust envelope hash 复验，以及 stale conflict latest metadata 映射。
-18. 已补 Docker Compose 本地 / 部署态入口、sync server Dockerfile、Docker build context ignore、本地 Caddy HTTPS 入口、部署态 HTTP 上游、Nginx 生产反代示例和 `docs/runbooks/sync-server-compose.md`；本地默认 `https://localhost:7319`，部署态默认同机 HTTP 上游 `http://127.0.0.1:7319`，两者使用同一个对外端口，并明确生产认证 / 备份 / 平台私钥 backend 未补齐前不得开放给真实用户。
-19. 已补 Docker Compose 容器实际启动 smoke 证据；本地模式现由独立自动化门禁通过 Caddy internal TLS 到达 sync-server，验证 bearer `401` / authorized backend response、loopback-only、容器 hardening、日志脱敏和唯一 project 的 container/volume 清理。部署态 HTTP upstream 预演另覆盖私有权限、冷备份与隔离恢复；两种模式均不保留运行容器或真实数据。
-20. 已补 Rust userdb 两客户端真实 Go HTTP 同步测试，覆盖设备 B join / signed authorization、`dictionary.user_terms` / `ranker.weights` / `dictionary.deleted_terms` 三类 P2 对象真实 HTTP 上传下载、客户端解密 / 解码 / SQLite 写回、stale conflict latest metadata、按 `base_version = 1` 上传 v2 和 runtime 日志脱敏。
-21. 已补 `docs/runbooks/sync-server-production-deployment.md`，固定部署拓扑、外部 TLS、认证 / 访问控制、数据目录权限、冷备份、恢复、升级回滚、验证证据和真实用户开放停止线。
-22. 已补单用户自部署 bearer access token 门禁，覆盖 Go handler 认证失败不进入业务 storage、runtime 配置透传、日志脱敏、Rust transport 可选 `Authorization: Bearer` header 和 `unauthenticated` 错误映射；发布级目标部署运行证据按首版后计划保留，macOS 平台私钥 backend 主路径已通过，但产品入口 gate 仍是用户可用同步停止线。
-23. 已补 runtime 备份恢复 smoke，覆盖短生命周期 Go server 写入 domain、第二设备授权、三类 P2 encrypted object、recovery record 和审计事件，停止后复制 SQLite metadata 与 encrypted blob dir 到备份目录，再恢复到隔离目录并重启验证 domain / device / recovery latest / object payload / stale conflict 与日志脱敏。
-24. 已补 runtime 外部 TLS 反代 smoke，覆盖 HTTPS client、TLS 1.2+、TLS reverse proxy 到 HTTP upstream、`Authorization` header 透传、`X-Forwarded-Proto=https`、Go bearer token 门禁、encrypted object 上传下载、Go 对象大小门禁和日志脱敏。
-25. 已补 runtime 升级回滚 smoke，覆盖升级前数据写入、关闭后冷备份、同一数据目录重启触发 idempotent migration、升级后 v2 写入、恢复升级前备份到隔离目录、确认 v2 不可见、v1 payload / stale conflict 仍按 latest metadata 返回，以及日志不泄漏 payload、signature、wrapped material 或恢复敏感字段。
-26. 已补 ADR 0006 对应的算法分派、设备/join `signing_algorithm` API/SQLite metadata、历史 Ed25519 migration、稳定 `error_detail` 和 Rust/Go 共享正负向 vectors；新请求缺少算法或传入未知算法时失败关闭。
-27. 已按 `docs/sync-orchestration.md` 增加 domain 内 change sequence、opaque cursor discovery storage/API、Rust remote DTO 和分页/幂等/非法 cursor 测试；对象增量同步不能用时间戳过滤替代。
-28. 已补独立 lifecycle sequence、snapshot / events API、设备 revocation API、Rust trust-anchor signed chain verifier、`profile-sha256-v1` 公钥绑定 challenge 和 userdb schema v6 public cache；两个文件 userdb 已在短生命周期 Go HTTP 中完成授权、同步、撤销、缓存和重启恢复。
-29. Rust userdb schema 已升至 v7，结构化缓存签名链绑定的 key-agreement key id/public key，并只保存版本化 wrapped epoch ciphertext；`ProductWrappedEpochMaterialStore` 与 Apple signing/key-agreement adapter 已落地。
-30. Go metadata schema v5 已结构化保存 wrapping record 的 recipient key-agreement key id；精确 wrapped epoch GET handler、transport device identity、active-before-blob storage 门禁、64 KiB 上限、Rust remote source与 userdb 幂等/fork cache 已接入双文件 Go HTTP 授权/轮换/撤销/重启证据。
-31. Go metadata schema v6 已追加 wrapping signature source/profile，独立 signed epoch distribution endpoint 与 storage transaction 已覆盖完整 active cohort、64 条/64 KiB/4 MiB 上限、坏签名无部分可读、精确重放幂等和 locator 分叉冲突；Rust remote client 在上传前验证 trusted lifecycle，在下载后复验 distributor signature。A/B/C Go HTTP 证据覆盖 B 撤销后 A/C 取得 epoch 2、历史 epoch 与 userdb/provider 重启恢复。
-32. Go metadata schema v8 与 userdb schema v8 已落地 recovered-device activation transaction、`recovery_record_rotated` / `device_recovered` 公开 lifecycle、完整 active cohort 当前 epoch 分发和重启恢复。
-33. Go metadata schema v9 与 userdb schema v9 已落地 signed recovery record revocation、`recovery_record_revoked` 公开 lifecycle、exact replay/分叉、activation/rotation 线性化、revoked 历史状态保持和 Rust/Go HTTP/userdb 重启证据。
+## 实现与验收范围
 
-任何阶段都不应把 Flutter manager、平台壳、真实系统输入法服务或输入热路径接入 Go server。
+按[HTTP API](#http-api-边界)和[存储接口](#当前-go-storage-surface)核对当前实现。历次迁移和跨端联调见[实施记录](archive/sync-server-implementation.md)。
+
+Flutter Manager 不直连 Go server。[受控资格流程](manager-sync-entry-boundary.md#已完成批次manager-本地-https-同步资格执行)由 Rust bridge 发起本地 HTTPS 请求。平台输入法和输入热路径始终不依赖服务端。
 
 ## 停止线
 
-- Rust 侧两客户端 harness 已覆盖 encrypted userdb payload 的上传、下载、解密、合并写回和 stale conflict 重新上传；Go runtime smoke 已覆盖第二设备授权、跨设备 object 版本链、备份恢复链路、外部 TLS 反代链路和升级回滚链路；Rust transport 直连短生命周期 Go HTTP 及本地 Caddy HTTPS，已覆盖跨语言 DTO、handler、storage、严格证书/主机名验证、错误语义和日志脱敏边界；Rust userdb 两客户端真实 Go HTTP 测试已覆盖客户端解密合并写回和 v2 重新上传。当前部署子阶段以真实本地 Compose / HTTPS 和部署预演通过退出；macOS 平台私钥 backend 已按单支持设备主路径完成产品资格，目标部署证据按产品决策在首个正式版本发布后补齐。
-- 平台私钥存储 backend 能力模型已落地；普通 DPK 软件 key 因 `exportable=true` 不具备产品资格，独立 Secure Enclave signing/key-agreement 已按受支持 macOS 主路径完成 qualification lifecycle、denied、设备锁屏 locked、cleanup 与产品资格评审。unsupported 延期补测；用户可用同步 UI 仍受独立 M3 产品入口门禁约束。
+- [两客户端与跨语言联调](archive/sync-server-implementation.md#实施期联调记录)覆盖隔离数据、短生命周期 Go 服务和本地 HTTPS。正式域名、证书、生产备份恢复与升级回滚按[目标部署手册](runbooks/sync-server-production-deployment.md)另验。
+- [平台私钥资格](platform-private-key-backend-strategy.md#当前-backend-证据表)与用户同步开放分别评审。普通 DPK 软件 key 因 `exportable=true` 不具备产品资格。独立 Secure Enclave signing/key-agreement 已按受支持 macOS 主路径完成评审，unsupported 延期补测。首版用户同步保持关闭。
 - device authorization handler 对外开放前必须继续复用 wrapped key bytes 的存储 / 读取语义，且不得返回明文同步域材料。
-- recovery latest handler 已复用 wrapped material bytes 读取语义，并补齐限速与内部 `blob_ref` 不外泄测试；object version handler 已复用 encrypted object blob 读写语义，并补齐冲突、设备状态和脱敏测试；API handler 已补 panic recovery、request id、非持久审计 hook、SQLite `audit_events` 写入和 bearer access token 门禁；runtime 已补配置装配、脱敏 audit logger、本机 smoke runbook、双设备 HTTP smoke、备份恢复 smoke、外部 TLS 反代 smoke、升级回滚 smoke、Docker Compose 本地 / 部署态入口、容器实际启动 smoke 证据和生产部署边界 runbook。Rust remote client 已补 DTO、HTTP/TLS transport、错误映射、bearer header、两客户端 userdb harness、直连 Go server 和本地 Caddy HTTPS 测试；macOS 平台私钥 backend 主路径已通过，进入真实用户部署前仍需产品入口退出评审，并按首版后计划补发布级目标部署运行证据。
 - 服务端能保存、打印或索引明文用户词、input code、reading、P1 原始事件或候选偏好时，必须停止并回退该设计。
 - 服务端版本冲突检测未稳定前，不允许客户端把本地合并结果自动上传到真实远端。
 - change cursor discovery、客户端原子 apply + cursor 和 crash-safe outbox 未稳定前，不允许把现有逐对象测试 harness 包装成产品 `sync_once`。

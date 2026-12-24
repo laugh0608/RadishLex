@@ -1,3 +1,7 @@
+---
+maintenance: normative
+---
+
 # RadishLex 个人化学习设计
 
 本文档用于定义本地个人化学习的职责边界、数据模型、隐私分级、排序接口、CLI/FFI 管理入口和验证标准，读者是实现 `ime-userdb`、`ime-ranker`、输入 runtime 和本地管理 UI 的开发者。本文不包含当前批次状态、SQLite migration 完整 SQL、ranker 调参历史、同步加密协议、Flutter 页面设计或平台输入法壳实现；实时进度见 `docs/status/current.md`。
@@ -314,83 +318,18 @@ manual delete
 
 ## CLI 管理入口
 
-当前已落地的 `radishlex-ime-cli` 学习管理入口：
+[CLI 命令与参数](cli.md#定位)按用途分组。复验仅用合成词和临时数据库。访问 userdb 必须显式传入 `--db` 或 Rime 的 `--rank-db`，不得隐式读取真实用户输入法目录。`dict inspect` 只检查文件，不打开数据库。
 
-```text
-radishlex-ime-cli rime --schema <schema> --shared-data <path> --user-data <path> [--key <name> ...] --rank-db <path> [--context <kind>] <input-code> [candidate-index]
-radishlex-ime-cli rime snapshot --schema <schema> --shared-data <path> --user-data <fresh-empty-path> --deploy-on-start <0|1> [--rank-db <path>] [--context <kind>] <input-code>
-radishlex-ime-cli dict list --db <path>
-radishlex-ime-cli dict add --db <path> --input <code> --text <text> [--reading <reading>]
-radishlex-ime-cli dict restore --db <path> --input <code> --text <text> [--reading <reading>]
-radishlex-ime-cli dict delete --db <path> --input <code> --text <text> [--reading <reading>]
-radishlex-ime-cli dict export --db <path> --file <path>
-radishlex-ime-cli dict inspect --file <path>
-radishlex-ime-cli dict import --db <path> --file <path> [--source <name>] [--dry-run]
-radishlex-ime-cli dict import-batches --db <path>
-radishlex-ime-cli learn status --db <path>
-radishlex-ime-cli learn case-status --db <path> --input <code> --text <text> [--reading <reading>] [--context <kind>]
-radishlex-ime-cli learn select --db <path> --input <code> --text <text> [--reading <reading>] [--index <n>] [--count <n>] [--session <id>] [--context <kind>]
-radishlex-ime-cli learn suppress --db <path> --input <code> --text <text> [--reading <reading>] [--reason <reason>] [--context <kind>]
-radishlex-ime-cli rank explain --db <path> --input <code> --candidate <text> [--reading <reading>] [--context <kind>]
-radishlex-ime-cli sync preflight --db <path>
-```
-
-规则：
-
-- CLI 必须显式传入 `--db`，不隐式读取真实用户输入法数据。
-- `rime --rank-db` 必须显式传入隔离 userdb，重排后的候选索引需要映射回原始 engine index 再提交。
-- 测试使用临时 SQLite 数据库和合成词。
-- `rank explain` 输出排序因子，不能只输出最终分数。
-- `dict export` 只导出 P2 用户词条数据，不导出 P1 原始选择事件、负反馈详细事件、上下文统计或 ranker 权重摘要。
-- `dict add` 只新增或更新未删除词条，不清除 tombstone，也不隐式解除 suppress。
-- `dict import` 普通导入不得复活本地 deleted tombstone 命中的词条；恢复删除或 suppressed 词条必须通过独立的 `dict restore` 明确人工动作。
-- `dict import --dry-run` 必须复用实际导入的分类逻辑，报告 `inserted`、`updated`、`skipped_deleted` 和 `skipped_duplicate`，但不得写入词条或导入批次。
-- `dict import-batches` 用于查看导入批次来源、导入数量、插入数量、更新数量、删除跳过数量、重复跳过数量和创建时间。
-- `dict inspect` 用于在不打开 userdb 的情况下检查导入文件格式版本、记录数和 CLI 输入码兼容性。
-- `learn status` 用于查看管理 UI 需要的只读学习状态摘要，只输出词条、ranker weight、deleted tombstone、P1 本地事件和本地审计批次的总量与最新活动时间，不输出 P1 选择事件明细、负反馈明细、上下文分布、用户词文本或同步明文 payload。
-- `learn case-status` 是版本化的合成用例取证读模型：在一个 SQLite 读事务中返回规范化身份、全库计数/时间、精确 term、指定 context 的 ranker weight 和 tombstone，并明确省略 P1 原始行；它不替代 manager 的受限聚合接口。
-- `rime snapshot` 只编排 fresh Rime user data 上的非选择候选证据。带 `--rank-db` 时必须走产品 `PersonalizedInputSession`，输出 display/engine index 和 explain；它不新增 engine trait，也不能用单次 UI 顺序代替操作前后数据库增量。
-- `sync preflight` 只输出 P2 可同步对象计数、P1 本地事件计数和本地审计计数，不生成明文同步 payload。
-
-精确字段、路径安全边界与组合取证顺序见 [学习取证 CLI 参考](cli-learning-evidence.md)。
+| 用途 | 判定依据 |
+| --- | --- |
+| [Rime 重排](cli.md#rime-rank-smoke-输出)与[排序解释](cli.md#rank-explain-命令) | 使用隔离 userdb，重排后的显示索引须映射回原始 engine index 再提交。解释须列出各排序因子 |
+| [词条管理与导入](cli.md#dict-命令) | 新增、选择和普通导入不能代替显式恢复。预览与写入共享分类逻辑，导入批次只在实际导入事务内记录 |
+| [学习状态与候选取证](cli-learning-evidence.md#命令职责) | 区分聚合状态、同一事务读取的合成用例和非选择快照。快照不新增 engine trait，单次 UI 顺序不能证明数据库增量 |
 
 ### FFI 管理入口
 
-`ime-ffi` 当前暴露的 userdb 管理入口只覆盖用户明确管理的 P2 词条与同步状态摘要：
+[调用清单](ffi-dictionary-reference.md#调用清单)统一列出用户明确管理的 P2 词条、删除标记、文件、批次、学习状态、排序解释及同步前置检查。平台端只通过只读列表的 `get` 读取 view，须复制后再释放对应 handle，禁止缓存裸指针。
 
-```text
-radishlex_userdb_add_term(db_path, input_code, text, reading)
-radishlex_userdb_restore_term(db_path, input_code, text, reading)
-radishlex_userdb_delete_term(db_path, input_code, text, reading)
-radishlex_userdb_terms_new(db_path)
-radishlex_userdb_terms_count(terms)
-radishlex_userdb_terms_get(terms, index, term_out)
-radishlex_userdb_terms_free(terms)
-radishlex_userdb_dictionary_inspect(file_path, summary_out)
-radishlex_userdb_dictionary_export(db_path, file_path, summary_out)
-radishlex_userdb_dictionary_import(db_path, file_path, source_name, dry_run, summary_out)
-radishlex_userdb_import_batches_new(db_path)
-radishlex_userdb_import_batches_count(batches)
-radishlex_userdb_import_batches_get(batches, index, batch_out)
-radishlex_userdb_import_batches_free(batches)
-radishlex_userdb_learning_status(db_path, summary_out)
-radishlex_userdb_sync_preflight(db_path, summary_out)
-radishlex_ffi_contract(contract_out)
-```
-
-规则：
-
-- FFI 入口必须显式传入 UTF-8 SQLite 路径，不隐式读取真实用户输入法目录。
-- `add_term` 使用 `manual_add` 来源，只表示用户明确新增或更新未删除词条，不承担恢复语义。
-- `delete_term` 沿用 userdb tombstone 语义，删除后普通导入和旧权重不得立即复活该词。
-- `restore_term` 是独立且可审计的 explicit restore；`add_term`、selection 和导入不能替代它清除 tombstone 或 suppress。
-- `terms_new` 返回只读 list handle，平台端只能通过 `terms_get` 读取 view，并必须调用 `terms_free` 释放。
-- list view 中的字符串只在 list handle 释放前有效，平台端不得缓存裸指针。
-- dictionary inspect 只读取导入文件格式、记录数和 P2 同步分类，不打开 userdb。
-- dictionary export 逐行导出 active 和 suppressed 的六个词条字段，跳过 deleted。P1 选择事件、负反馈明细及排序摘要留在本库。三种状态的同库样本由 userdb 回归覆盖。[三态导出测试](../crates/ime-userdb/src/store/tests.rs)
-- dictionary import 支持 `dry_run`，dry-run 不写词条、不写 import batch；实际导入必须记录 import batch，并继续遵守 deleted tombstone。
-- import batches 通过只读 list handle 暴露来源和统计，不暴露 SQLite handle、statement 或 row 指针。
-- learning status 通过单个 `repr(C)` summary 暴露聚合计数、latest timestamp 和 `plaintext_payload / p1_raw_details / context_stats = false` 标记，不返回 string view、用户词明文、P1 事件行、负反馈 reason 列表或上下文统计。
 - userdb 管理 FFI 不直接接收 selection event、negative feedback 或上下文统计；产品输入 FFI 则通过 personalized session 在 Rust runtime 内部记录允许的 selection，平台不能自行拼写学习事件。
 - `restore_term` 已作为独立 FFI 管理入口开放；调用方必须把它呈现为明确恢复动作，不能在普通新增、导入或输入选择中隐式调用。
 - 当前 FFI contract 明确 session 绑定创建线程，平台端不得跨线程直接操作同一 `RadishLexSession*`。

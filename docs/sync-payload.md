@@ -1,6 +1,10 @@
+---
+maintenance: normative
+---
+
 # RadishLex 同步 Payload 草案
 
-本文档定义当前 Rust 侧同步 payload 草案、数据分级映射和验证口径，读者是后续实现 `ime-sync`、`ime-crypto`、同步 CLI、Go server 和管理 UI 的开发者。本文不包含产品同步状态机、加密算法实现、设备授权流程完整协议、Go server 数据库 migration、生产备份恢复操作细节或用户可用同步设置；产品状态机、transaction/cursor 与 outbox 见 `docs/sync-orchestration.md`，客户端加密边界见 `docs/crypto-boundary.md`，Go server API 与 storage 边界见 `docs/sync-server-api-storage.md`。
+本文档定义当前 Rust 侧同步 payload 草案、数据分级映射和验证口径，读者是后续实现 `ime-sync`、`ime-crypto`、同步 CLI、Go server 和管理 UI 的开发者。本文不包含产品同步状态机、加密算法实现、设备授权流程完整协议、Go server 数据库 migration、生产备份恢复操作细节或用户可用同步设置；产品状态机、transaction/cursor 与 outbox 见 [同步编排](sync-orchestration.md)，客户端加密边界见 `docs/crypto-boundary.md`，Go server API 与 storage 边界见 `docs/sync-server-api-storage.md`。
 
 ## 当前定位
 
@@ -59,7 +63,7 @@ settings.schema
 backup.snapshot
 ```
 
-本阶段只验证类型和边界，当前已定义 `dictionary.user_terms`、`ranker.weights` 与 `dictionary.deleted_terms` 的 plaintext payload 字段序列化，并已证明它们可以进入 `ime-crypto` envelope 后派生成 `EncryptedSyncObjectDraft`。`docs/sync-key-management.md` 已固定设备授权、key management 和冲突语义；`docs/sync-server-api-storage.md` 已固定远端 API、SQLite metadata、对象存储和版本冲突边界；Rust 侧已补同步域、设备状态、加入请求、授权包、撤销记录、key epoch、对象版本冲突草案模型、envelope 组装边界、remote client DTO / transport trait 和 `http://` HTTP transport。服务端只能看到对象类型、设备 ID、key id、key epoch、algorithm、nonce、版本、密文大小、ciphertext hash 和时间戳。
+上述类型中，当前已定义 `dictionary.user_terms`、`ranker.weights` 与 `dictionary.deleted_terms` 的 plaintext payload 字段序列化，并已证明它们可以进入 `ime-crypto` envelope 后派生成 `EncryptedSyncObjectDraft`。`docs/sync-key-management.md` 已固定设备授权、key management 和冲突语义；`docs/sync-server-api-storage.md` 已固定远端 API、SQLite metadata、对象存储和版本冲突边界；Rust 侧已补同步域、设备状态、加入请求、授权包、撤销记录、key epoch、对象版本冲突草案模型、envelope 组装边界、remote client DTO / transport trait 和 HTTP / HTTPS transport。服务端只能看到对象类型、设备 ID、key id、key epoch、algorithm、nonce、版本、密文大小、ciphertext hash 和时间戳。
 
 ## Plaintext Payload
 
@@ -250,7 +254,7 @@ object_payload(domain_id, object_id, version)
 - `dictionary.user_terms`：按 `input_code + text + reading` 合并，更新时间、`key_epoch` 和删除 tombstone 参与冲突判断；普通同步词条不能清除 tombstone。
 - `dictionary.deleted_terms`：删除意图优先，旧设备和旧备份不得复活用户已删除词条；同一 term identity 下以较新的 `key_epoch` / 删除时间作为当前删除意图。
 - `ranker.weights`：按 `input_code + text + reading + context_kind` 合并，active tombstone 会阻断同一 term identity 下的旧权重摘要。
-- 显式恢复：本地只由 `UserDb::restore_term` / CLI `dict restore` 写入新 `restored_at` 版本并清除 tombstone 或 suppress；普通 `add` 不承担恢复语义。跨设备传播必须在 M3 先版本化增加明确的 `ExplicitRestore` 字段，并且 `key_epoch` / 更新时间晚于 tombstone；plaintext schema v1 不能表达远端恢复。恢复前的旧 term、tombstone 和 `ranker.weights` 不随词条恢复一起复活。
+- 显式恢复：本地只由 `UserDb::restore_term` / CLI `dict restore` 写入新 `restored_at` 版本并清除 tombstone 或 suppress；普通 `add` 不承担恢复语义。若支持跨设备传播，须先版本化增加明确的 `ExplicitRestore` 字段，并且 `key_epoch` / 更新时间晚于 tombstone；plaintext schema v1 不能表达远端恢复。恢复前的旧 term、tombstone 和 `ranker.weights` 不随词条恢复一起复活。
 - `settings.*`：可以先使用 last-write-wins，后续管理 UI 再提供显式冲突提示。
 - `backup.snapshot`：作为完整快照，不参与细粒度合并。
 
@@ -274,13 +278,13 @@ object_payload(domain_id, object_id, version)
 - `two_client_sync` integration test：使用合成 userdb、sync master key、test-memory signing key store 和内存 remote harness，复验 P2 payload 加密上传、另一客户端下载密文后解密、解码、合并写回 SQLite、本机 tombstone 阻断旧远端词条、ranker weight 写回、stale base version 409 latest metadata 映射，以及合并后按 `base_version = 1` 重新上传 v2。
 - `two_client_go_http_sync` integration test：使用短生命周期 Go sync server、临时 SQLite metadata、临时 blob dir、真实 `HttpSyncRemoteTransport` 和 test-memory signing key store，复验 domain 创建、设备 B join / signed authorization、`dictionary.user_terms` / `ranker.weights` / `dictionary.deleted_terms` 三类 P2 对象真实 HTTP 上传、另一客户端下载密文后解密 / 解码 / 合并写回 SQLite、stale conflict latest metadata、B 端按 `base_version = 1` 上传 v2、A 端下载 v2 写回，以及 runtime 日志脱敏。
 - 设备签名 profile 边界：Rust/Go 按显式算法分派 Ed25519/P-256 verifier，并读取 `tests/fixtures/device-signature-profiles-v1.txt`；Go API 对外保持顶层 `invalid_signature`，使用稳定 `error_detail` 区分算法、编码、验签和 key lifetime 错误。
+- [同步编排](sync-orchestration.md#当前决策)已实现 change cursor discovery、[本地仓储接口](../crates/ime-sync/src/orchestration.rs)、[同一事务提交合并结果与 cursor、持久化 journal/outbox](../crates/ime-userdb/src/store/sync_repository.rs)及[关闭态 sync_once](../crates/ime-sync/src/service.rs)。
+- [平台私钥资格](platform-private-key-backend-strategy.md#当前-backend-证据表)与 [Manager 本地 HTTPS 合成资格](manager-sync-entry-boundary.md#已完成批次manager-本地-https-同步资格执行)分别验证。M3 的受控双客户端记录不开放用户同步。
 
-未落地：
+尚未交付的范围包括以下两类。
 
-- 稳定 change cursor discovery、local repository port、transaction-scoped apply + cursor、持久化 journal/outbox 与产品 `sync_once` orchestration。
-- `settings.profile`、`settings.schema` 和 `backup.snapshot` plaintext payload 字段序列化。
-- 生产恢复 UI / API、远端密钥轮换执行器、备份快照 payload 字段序列化和用户可用同步设置。
-- 真实平台私钥存储 backend 的资格已按一个受支持 macOS 设备主路径评审完成；普通 DPK P-256 仍因 `exportable=true` 被拒绝。独立 `apple-secure-enclave-p256-v1` 已取得 qualification lifecycle、不可导出、hardware-backed、ad-hoc denied、真实设备锁屏 locked 与 cleanup 证据；真实不支持 Secure Enclave 环境的 unsupported 延期补测。`apple-keychain-v1` 和已测 Android AVD 的 Ed25519 阻塞不影响当前 P-256 profile 结论。
+- `settings.profile`、`settings.schema` 和 `backup.snapshot` 的明文字段序列化。
+- 用户可操作的生产恢复、设备授权、撤销、密钥轮换和远端同步设置。已有[服务端恢复 API](sync-server-api-storage.md#恢复记录)与[用户入口](manager-sync-entry-boundary.md#当前结论)的验收范围分开。
 
 ## 验证口径
 

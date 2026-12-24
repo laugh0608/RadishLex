@@ -9,12 +9,12 @@
 - `src/main/kotlin/org/radishlex/android/keystore/RadishLexAndroidKeystoreJniBridge.kt`
 - `src/androidTest/kotlin/org/radishlex/android/keystore/RadishLexAndroidKeystoreBridgeInstrumentedTest.kt`
 - `src/androidTest/kotlin/org/radishlex/android/keystore/RadishLexAndroidKeystoreDiagnosticsInstrumentedTest.kt`
-- `docs/smoke-record-template.md`
-- `docs/smoke-record-2026-07-02-avd-api35.md`：Pixel 9 Pro API 35 AVD 真实 smoke 记录，结果为 `unsupported_signature_algorithm`。
-- `docs/device-matrix-template.md`
-- `docs/device-matrix-2026-07-02-avd-api35.md`：Pixel 9 Pro API 35 AVD provider / API 诊断记录，确认 factory 表面可用但生成 key 为 `EC`，Ed25519 签名失败。
-- `docs/device-matrix-2026-07-02-avd-api37.md`：Pixel 10 Pro API 37 AVD provider / API 诊断记录，确认 factory 表面可用但仍生成 key 为 `EC`，Ed25519 签名失败。
-- `docs/android-target-build-record-2026-07-02.md`：Android Rust target build 记录，确认 `ime-crypto` Android Keystore bridge wrapper / raw JNI glue 可面向 `aarch64-linux-android` 编译。
+- [smoke-record-template.md](docs/smoke-record-template.md)
+- [smoke-record-2026-07-02-avd-api35.md](docs/smoke-record-2026-07-02-avd-api35.md)：Pixel 9 Pro API 35 AVD 真实 smoke 记录，结果为 `unsupported_signature_algorithm`。
+- [device-matrix-template.md](docs/device-matrix-template.md)
+- [device-matrix-2026-07-02-avd-api35.md](docs/device-matrix-2026-07-02-avd-api35.md)：Pixel 9 Pro API 35 AVD provider / API 诊断记录，确认 factory 表面可用但生成 key 为 `EC`，Ed25519 签名失败。
+- [device-matrix-2026-07-02-avd-api37.md](docs/device-matrix-2026-07-02-avd-api37.md)：Pixel 10 Pro API 37 AVD provider / API 诊断记录，确认 factory 表面可用但仍生成 key 为 `EC`，Ed25519 签名失败。
+- [android-target-build-record-2026-07-02.md](docs/android-target-build-record-2026-07-02.md)：Android Rust target build 记录，确认 `ime-crypto` Android Keystore bridge wrapper / raw JNI glue 可面向 `aarch64-linux-android` 编译。
 - Kotlin contract 常量与 `ime-crypto` 的 `android-keystore` feature 保持一致：
   - `contract_version = 1`
   - `provider = AndroidKeyStore`

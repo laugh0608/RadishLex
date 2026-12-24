@@ -1,6 +1,10 @@
+---
+maintenance: living
+---
+
 # 学习取证 CLI 参考
 
-本文档面向需要复验本地个人化数据和候选排序的开发者，说明 `learn case-status` 与 `rime snapshot` 的输入、输出、数据边界和组合用法。本文不定义阶段进度、人工验收批次、平台安装流程或 SQLite 表结构；完整命令总览见 [CLI 说明](cli.md)，具体平台操作见对应 runbook。
+本文档面向需要复验本地个人化数据和候选排序的开发者，说明 `learn status`、`learn case-status` 与 `rime snapshot` 的输入、输出、数据边界和组合用法。本文不定义阶段进度、人工验收批次、平台安装流程或 SQLite 表结构；完整命令总览见 [CLI 说明](cli.md)，具体平台操作见对应 runbook。
 
 ## 命令职责
 
@@ -10,7 +14,36 @@
 | `learn case-status` | 一个精确学习身份及全库摘要 | 打开数据库时可能迁移或维护权限 | 否 |
 | `rime snapshot` | fresh Rime 状态中的候选顺序，可选接入产品 ranker | 传入 `--rank-db` 时打开数据库可能迁移或维护权限 | 否 |
 
-这里的“取证”表示输出具有稳定字段、明确归属和可重复判定条件，不表示命令是文件系统级只读。两个命令都必须使用明确归属的合成数据与路径，不得指向用户日常使用的 Rime 目录或来源不明的 userdb。
+这里的“取证”表示输出具有稳定字段、明确归属和可重复判定条件，不表示命令是文件系统级只读。上述命令都必须使用明确归属的合成数据与路径，不得指向用户日常使用的 Rime 目录或来源不明的 userdb。
+
+## `learn status`
+
+[用法](cli.md#learn-命令)要求显式传入合成数据库的路径。输出不含 P1 原始选择事件、负反馈 reason 明细、上下文分布、用户词明文或同步明文 payload。以下是合成示例，`schema_version` 取自数据库摘要，时间戳缺失时输出 `<none>`。字段见[CLI 渲染实现](../crates/ime-cli/src/cli.rs)。
+
+```text
+learning_status: ready
+schema_version: 9
+plaintext_payload: false
+p1_raw_details: false
+context_stats: false
+p2_learning:
+  active_user_terms: 1
+  suppressed_user_terms: 1
+  ranker_weights: 1
+  deleted_tombstones: 0
+p1_local_only:
+  selection_events: 1
+  negative_feedback: 1
+local_audit:
+  import_batches: 0
+latest_activity:
+  user_terms_updated_at_ms: <timestamp-or-none>
+  selection_event_at_ms: <timestamp-or-none>
+  negative_feedback_at_ms: <timestamp-or-none>
+  deleted_term_at_ms: <timestamp-or-none>
+  import_batch_at_ms: <timestamp-or-none>
+  overall_at_ms: <timestamp-or-none>
+```
 
 ## `learn case-status`
 
