@@ -40,16 +40,17 @@ maintenance: living
 
 ## 文件体量与资产检查
 
-[提交钩子](../../.githooks/pre-commit)依次对暂存区运行 `bash .radish-assets/check.sh --staged` 和 `bash .radish-size/check.sh --staged`。[推送钩子](../../.githooks/pre-push)把待推送引用交给两项检查的 `--pre-push` 入口。普通 push 不触发 PR 工作流，本地钩子仍生效。
+[提交钩子](../../.githooks/pre-commit)依次对暂存区运行 `bash .radish-assets/check.sh --staged`、`bash .radish-layout/check.sh --staged` 和 `bash .radish-size/check.sh --staged`。[推送钩子](../../.githooks/pre-push)把待推送引用交给三项检查的 `--pre-push` 入口。普通 push 不触发 PR 工作流，本地钩子仍生效。
 
 已有完整历史时，可单独检查一段已提交的变更。将 `BASE` 和 `HEAD_SHA` 设为目标分支和候选提交的完整 SHA。
 
 ```sh
 bash .radish-assets/check.sh --range "$BASE" "$HEAD_SHA"
+bash .radish-layout/check.sh --range "$BASE" "$HEAD_SHA"
 bash .radish-size/check.sh --range "$BASE" "$HEAD_SHA"
 ```
 
-两项检查各用自己的策略基线。[体量检查](../../.radish-size/check.sh)从候选可达历史排除目标分支基点和[采纳基线](../../.radish-size/policy.tsv)各自可达的提交，逐提交核对适用文件的 Git 内容。中间提交也须通过。超限提示若标为 `Notice`，表示既有超限维度没有增长。参见[文档限额](../STANDARDS.md#git-文件体量限制)与[资产规则](../adr/0001-branch-and-pr-governance.md#二进制资产门禁)。
+三项检查各用自己的策略基线。[布局检查](../../.radish-layout/check.sh)核对仓内目录命名与结构边界（含 `--audit` 全量体检），[体量检查](../../.radish-size/check.sh)从候选可达历史排除目标分支基点和[采纳基线](../../.radish-size/policy.tsv)各自可达的提交，逐提交核对适用文件的 Git 内容。中间提交也须通过。超限提示若标为 `Notice`，表示既有超限维度没有增长。参见[文档限额](../STANDARDS.md#git-文件体量限制)与[资产规则](../adr/0001-branch-and-pr-governance.md#二进制资产门禁)。
 
 ## 入口和唯一归属
 

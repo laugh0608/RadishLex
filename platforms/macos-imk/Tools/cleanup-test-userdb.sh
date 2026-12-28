@@ -17,12 +17,12 @@ if [[ $# -ne 1 ]]; then
 fi
 
 script_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
-repo_root="$(CDPATH= cd -- "${script_dir}/../.." && pwd)"
+repo_root="$(CDPATH= cd -- "${script_dir}/../../.." && pwd)"
 tool_dir="${repo_root}/target/macos-imk/tools"
 state_dir="${repo_root}/target/macos-imk/r01b"
-helper_source="${script_dir}/Tools/test_data_cleanup.c"
+helper_source="${script_dir}/test_data_cleanup.c"
 helper="${tool_dir}/r01b-test-userdb-cleanup"
-status_entrypoint="${script_dir}/cleanup-user-install.sh"
+status_entrypoint="${script_dir}/../cleanup-user-install.sh"
 application_support_parent="${HOME}/Library/Application Support/RadishLex"
 userdb="${application_support_parent}/userdb.sqlite3"
 userdb_files=(

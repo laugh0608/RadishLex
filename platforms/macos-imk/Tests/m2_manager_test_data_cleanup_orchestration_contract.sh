@@ -10,7 +10,7 @@ fake_repo="${contract_root}/repo"
 fake_bin="${contract_root}/bin"
 fake_home="${contract_root}/home"
 parent="${fake_home}/Library/Application Support/RadishLex"
-platform_script="${fake_repo}/platforms/macos-imk/cleanup-m2-manager-test-data.sh"
+platform_script="${fake_repo}/platforms/macos-imk/Tools/cleanup-manager-test-data.sh"
 wrapper="${fake_repo}/scripts/cleanup-macos-m2-manager-test-data.sh"
 status_script="${fake_repo}/platforms/macos-imk/cleanup-user-install.sh"
 helper_source="${fake_repo}/platforms/macos-imk/Tools/test_data_cleanup.c"
@@ -24,7 +24,7 @@ call_log="${contract_root}/calls"
 mkdir -p "${fake_repo}/platforms/macos-imk/Tools" \
   "${fake_repo}/scripts" "${fake_bin}" "${parent}"
 chmod 0755 "${parent}"
-cp "${repo_root}/platforms/macos-imk/cleanup-m2-manager-test-data.sh" \
+cp "${repo_root}/platforms/macos-imk/Tools/cleanup-manager-test-data.sh" \
   "${platform_script}"
 cp "${repo_root}/scripts/cleanup-macos-m2-manager-test-data.sh" \
   "${wrapper}"

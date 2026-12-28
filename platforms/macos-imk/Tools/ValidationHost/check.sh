@@ -2,7 +2,7 @@
 set -euo pipefail
 
 script_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
-repo_root="$(CDPATH= cd -- "${script_dir}/../../.." && pwd)"
+repo_root="$(CDPATH= cd -- "${script_dir}/../../../.." && pwd)"
 platform_dir="${repo_root}/platforms/macos-imk"
 build_root="${repo_root}/target/macos-imk/validation-host"
 host_source="${script_dir}/Sources/main.m"

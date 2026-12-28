@@ -24,8 +24,8 @@ maintenance: frozen
 | outer gate 绑定真正运行的程序 | [FFI gate](../../crates/ime-ffi/src/product_install.rs) 的 `running_program_identity` | 从 `current_exe` 和数据根推导同一 home 下的固定双 bundle，再验证程序身份。外置 probe、注入、修改 bundle ID 或重新签名不能代表原 source |
 | 正常程序先过双 gate，再进入业务路径 | [Manager](../../apps/radishlex-manager/macos/Runner/AppDelegate.swift)、[InputMethod](../../platforms/macos-imk/Sources/main.m) | Manager 的正常路径与 smoke 分支不同；InputMethod 随后创建 `IMKServer` 并进入 AppKit 事件循环，启动进程不等于已打开 runtime 或完成输入学习 |
 | 数据目录由 Foundation 用户域解析 | [Manager 路径](../../apps/radishlex-manager/macos/Runner/MainFlutterWindow.swift)、[InputMethod runtime](../../platforms/macos-imk/Sources/RadishLexRuntime.m) | 本次 Q1 中 `CFFIXED_USER_HOME` 未改变观测路径，`HOME` 保持不变。即使其他样本数据路径重定向正确，也不证明偏好、注册、Keychain、输入源与会话连接隔离 |
-| 现有 host 只覆盖指定验证子项 | [host runner](../../platforms/macos-product/UpgradeCoordinatorAdapter/src/runner.rs)、[InputMethod validation host](../../platforms/macos-product/UpgradeValidationHosts/Sources/input_method_main.m) | qualification harness 的固定 home 只用于既有 host；不得扩展解释成正常双程序支持的隔离模式 |
-| 资格对象不是证据本身 | [取消释放组合层](../../platforms/macos-product/InstallCoordinatorAdapter/src/cancellation_release.rs) | `from_verified_source` 仅检查结构；生产 issuer 必须独立核验 source/schema/覆盖范围，并逐检查点绑定本次 proof、复验程序与静止 |
+| 现有 host 只覆盖指定验证子项 | [host runner](../../platforms/macos-product/upgrade-coordinator-adapter/src/runner.rs)、[InputMethod validation host](../../platforms/macos-product/UpgradeValidationHosts/Sources/input_method_main.m) | qualification harness 的固定 home 只用于既有 host；不得扩展解释成正常双程序支持的隔离模式 |
+| 资格对象不是证据本身 | [取消释放组合层](../../platforms/macos-product/install-coordinator-adapter/src/cancellation_release.rs) | `from_verified_source` 仅检查结构；生产 issuer 必须独立核验 source/schema/覆盖范围，并逐检查点绑定本次 proof、复验程序与静止 |
 
 上述源码为当前仓库定位，结合 W41 对旧程序的审计使用；不能用当前 HEAD 重新构建的二进制冒充精确 source 39。本轮没有反汇编、执行或重新散列冻结载体。
 

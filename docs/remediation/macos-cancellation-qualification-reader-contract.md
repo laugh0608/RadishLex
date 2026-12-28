@@ -22,7 +22,7 @@ reader 回答三个问题：证据是否来自明确批准的来源、内容是�
 | 未来 issuer | 在当前有效策略下，将匹配证据与本次完整 proof、源 family/schema 及新鲜观察绑定 | 不能把 reader 的完整报告、人工通过文字或结构构造成功直接当作资格 |
 | 既有协调器与产品观察 | 持续双 guard、任务授权、真实程序/root/静止、源等价与 marker 事务 | reader 不取代任一现场检查，不持久化或修改旧 v1 回执 |
 
-现有 [qualification 类型与 authority](../../platforms/macos-product/InstallCoordinatorAdapter/src/cancellation_release.rs)只校验结构和精确对象相等；`from_verified_source` 不是验证器。[核心 release](../../crates/ime-product-upgrade/src/cancellation_release.rs)和[marker 持久化检查点](../../crates/ime-product-upgrade/src/cancellation_release_persistence.rs)的既有边界保持。
+现有 [qualification 类型与 authority](../../platforms/macos-product/install-coordinator-adapter/src/cancellation_release.rs)只校验结构和精确对象相等；`from_verified_source` 不是验证器。[核心 release](../../crates/ime-product-upgrade/src/cancellation_release.rs)和[marker 持久化检查点](../../crates/ime-product-upgrade/src/cancellation_release_persistence.rs)的既有边界保持。
 
 ## 证据来源与信任起点
 
@@ -57,7 +57,7 @@ reader 在 manifest 内验证结构化事件、预期/实际断言及样本链�
 
 ## 输入、输出与只读边界
 
-以下为协调层 Rust 内部合同，不是新 FFI ABI 或产品命令。实现入口为 [`qualification_reader::review_evidence`](../../platforms/macos-product/InstallCoordinatorAdapter/src/qualification_reader.rs)，请求由 `CancellationEvidenceRequest::new` 从严格核心 proof 派生。
+以下为协调层 Rust 内部合同，不是新 FFI ABI 或产品命令。实现入口为 [`qualification_reader::review_evidence`](../../platforms/macos-product/install-coordinator-adapter/src/qualification_reader.rs)，请求由 `CancellationEvidenceRequest::new` 从严格核心 proof 派生。
 
 输入分为四组：受信策略及产品绑定、明确指定的证据根、待匹配的精确 source/运行环境、从既有严格核心 reader 得到的本次 proof 描述。缺少 proof 时可以只做证据审计，但不能输出“本次场景匹配”。
 
@@ -200,8 +200,8 @@ reader 的内部原因应比现有四类 qualification 错误更具体，供诊�
 | 既有设施与核对入口 | 实际能力 | 不足及裁决 |
 | --- | --- | --- |
 | [社区载体身份](../macos-product-package-boundary.md#社区身份与发布供应链) | strict ad-hoc 签名、完整树与固定 release 身份复验 | 不提供发布者认证或后续撤销信息；不把 cdhash、Team ID 空值或产品自报版本当作新鲜权威 |
-| [生产 reader](../../platforms/macos-product/InstallCoordinatorAdapter/src/qualification_reader.rs) | 私有构造的固定 catalog；生产条目为空，测试目录不进入生产 | 反序列化审批文件或把测试条目放入生产均不能建立信任；没有待接入的真实来源 |
-| [任务授权](../../platforms/macos-product/InstallerExecutor/src/cancellation_authorization.rs) | 内存内完整 proof/source 绑定、单调期限、可撤销任务 | 用户动作意图不包含独立策略判断；期限、按钮和当前聊天授权均不转成资格 |
+| [生产 reader](../../platforms/macos-product/install-coordinator-adapter/src/qualification_reader.rs) | 私有构造的固定 catalog；生产条目为空，测试目录不进入生产 | 反序列化审批文件或把测试条目放入生产均不能建立信任；没有待接入的真实来源 |
+| [任务授权](../../platforms/macos-product/installer-executor/src/cancellation_authorization.rs) | 内存内完整 proof/source 绑定、单调期限、可撤销任务 | 用户动作意图不包含独立策略判断；期限、按钮和当前聊天授权均不转成资格 |
 | [crypto 导出](../../crates/ime-crypto/src/lib.rs)、[同步路由](../../server/sync-server/internal/api/handler.go)及[存储接口](../../server/sync-server/internal/storage/store.go) | 设备、同步对象与恢复记录的签名/撤销和密文存储合同 | 没有 Installer 资格策略 authority 合同；算法可用不代表某设备密钥有资格审批权。不复用设备密钥/恢复码，不增加同步端点或把服务端变为输入/安装权威 |
 
 将来来源候选须一次提交下表的具体答案；任一未定，不实现生产 provider，也不先写“永远允许”的联调入口。此表定义审阅产物，不新增消息格式、ABI、依赖或远端协议。

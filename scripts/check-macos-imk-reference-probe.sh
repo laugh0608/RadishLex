@@ -3,7 +3,7 @@ set -euo pipefail
 
 script_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 repo_root="$(CDPATH= cd -- "${script_dir}/.." && pwd)"
-probe_dir="${repo_root}/platforms/macos-imk/ReferenceProbe"
+probe_dir="${repo_root}/platforms/macos-imk/Tools/ReferenceProbe"
 build_root="${repo_root}/target/macos-imk/reference-probe-mode"
 bundle="${build_root}/RadishLexIMKModeReferenceProbe.app"
 plist="${bundle}/Contents/Info.plist"

@@ -30,9 +30,9 @@ maintenance: living
 
 | 所见状态 | 正确入口与退出条件 |
 | --- | --- |
-| 只有旧开发包，或根已存在却没有安装状态 | [Bridge](../../platforms/macos-product/InstallerBridge/src/lib.rs) 对已有根无状态、首次目标被占用的普通路径要求人工恢复。不得创建空状态目录、补回执或调用普通移除。41 先走一次性退役 |
+| 只有旧开发包，或根已存在却没有安装状态 | [Bridge](../../platforms/macos-product/installer-bridge/src/lib.rs) 对已有根无状态、首次目标被占用的普通路径要求人工恢复。不得创建空状态目录、补回执或调用普通移除。41 先走一次性退役 |
 | 根、双目标及事务位置均缺失 | [首装准入](../remediation/macos-restart-identity.md#本批-v1-首装准入)再次核实父目录和空位，Installer 独占建根。首次确认到 `prepared`，人工复核后再次确认，最终核实 `completed`。首份回执发布前中断留下的目录一律保留待查 |
-| 已装 A 或 B，准备真实新版本 | [完整身份选源](../../platforms/macos-product/InstallAdapter/src/manifest.rs)匹配产品、版本、构建号、清单、双端程序树和签名。新操作用终态已安装产品，升级中断用原操作的来源。普通升级缺匹配来源会报 `driver_unavailable`，[新准备检查](../../platforms/macos-product/InstallerBridge/src/preparation.rs)还要能加载前驱和目标的验证程序 |
+| 已装 A 或 B，准备真实新版本 | [完整身份选源](../../platforms/macos-product/install-adapter/src/manifest.rs)匹配产品、版本、构建号、清单、双端程序树和签名。新操作用终态已安装产品，升级中断用原操作的来源。普通升级缺匹配来源会报 `driver_unavailable`，[新准备检查](../../platforms/macos-product/installer-bridge/src/preparation.rs)还要能加载前驱和目标的验证程序 |
 | 程序已安装，源主库缺失或留有孤立附属文件 | [数据准备](../../crates/ime-product-upgrade/src/preparation_files.rs)区分有记录的主库缺失与无法证明从未建库，两者均停止。不能从刚完成 D.4 的空数据状态直接跳到下一轮，也不补建空库绕过检查 |
 | 同版维护、移除后重装 | [修复与移除](macos-release-carrier.md#普通修复与移除的原安装器)须核实原 Installer 摘要和实际槽位。移除默认保留数据，重装还需精确原装配和双备份。不得借此跨版更新或消除未完事务 |
 

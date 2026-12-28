@@ -3,7 +3,7 @@ set -euo pipefail
 
 script_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 repo_root="$(CDPATH= cd -- "${script_dir}/.." && pwd)"
-adapter_dir="${repo_root}/platforms/macos-product/UpgradeCoordinatorAdapter"
+adapter_dir="${repo_root}/platforms/macos-product/upgrade-coordinator-adapter"
 product_tool="${repo_root}/scripts/macos-product/product_manifest.py"
 install_layout_tool="${repo_root}/scripts/macos-product/install_layout.py"
 rime_data_tool="${repo_root}/scripts/rime-product/product_data.py"

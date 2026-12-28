@@ -118,7 +118,7 @@ R01B 固定使用授权 A（平台、合成数据操作与普通清理）和授�
 
 **区分安装前归零、安装后可发现和实际选择。** 复制前及完整回滚后仍要求 TIS 三项归零。安装后查看“添加 → 简体中文”时，可能出现[父项未启用、拼音模式已可选](../devlogs/2026-W50.md#2026-12-13-build-41-用户级安装与输入源发现)的组合。分别核对两条精确 ID、类型、语言、`enabled`、`selected` 和 `select_capable`。可选模式单独报 `enabled=1` 不能证明已添加，需对照现有列表与可添加目录。父项已启用、任何项已选择、意外进程、来源不明或列表有冲突时停止。LaunchServices 未返回路径也不能否定可添加目录中的观察，实际输入仍按[来源核验](#核对实际启动的输入法)判定。
 
-候选事件或 metadata 的 reference probe 使用独立说明与精确清理入口，见 `platforms/macos-imk/ReferenceProbe/README.md`；probe 证据不能替代正式 native bundle smoke。
+候选事件与 metadata 的 reference probe 见 `platforms/macos-imk/Tools/ReferenceProbe/README.md`；probe 证据不能替代正式 native bundle smoke。
 
 ### 单路径登记与回退判断
 
@@ -202,7 +202,7 @@ community=(./scripts/verify-macos-imk-origin.sh --signature-mode community-adhoc
 "${community[@]}" --product-manifest-sha256 "$product_manifest_sha256" --after "$session"
 ```
 
-[驱动](../../scripts/macos-imk/verify_origin.py)通过低影响脚本离线构建[受管装配检查工具](../../platforms/macos-product/InstallAdapter/examples/community_origin.rs)，只接受本次 Cargo 构建明确报告的唯一原生程序路径。从控制台账号取得主目录与 UID。检查外层安装状态、已完成的首装、升级或同装配修复、双程序目录与安装证据、严格社区签名、完整程序树和独立清单摘要。移除、回滚、无回执或安装中均不准入。数据升级门禁仍须单独通过。
+[驱动](../../scripts/macos-imk/verify_origin.py)通过低影响脚本离线构建[受管装配检查工具](../../platforms/macos-product/install-adapter/examples/community_origin.rs)，只接受本次 Cargo 构建明确报告的唯一原生程序路径。从控制台账号取得主目录与 UID。检查外层安装状态、已完成的首装、升级或同装配修复、双程序目录与安装证据、严格社区签名、完整程序树和独立清单摘要。移除、回滚、无回执或安装中均不准入。数据升级门禁仍须单独通过。
 
 每次采样重复读取受管装配和实际进程。会话摘要另含签名模式、产品清单、回执与文件身份，不能跨安装代次或签名模式使用。原生工具核对无开发者证书链的 ad-hoc 身份、固定标识、CDHash、动态代码、精确主程序、唯一进程、TIS 与前台 TextEdit。采样失败立即停，保留脱敏分类。工具不检查 Manager 的运行进程，也不读取用户业务数据。
 

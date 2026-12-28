@@ -13,14 +13,14 @@ members = [
     "crates/ime-sync",
     "crates/ime-sync-runtime",
     "crates/ime-userdb",
-    "platforms/macos-product/InstallAdapter",
-    "platforms/macos-product/InstallCoordinatorAdapter",
-    "platforms/macos-product/InstallerDriver",
-    "platforms/macos-product/InstallerExecutor",
-    "platforms/macos-product/InstallerBridge",
-    "platforms/macos-product/UpgradeCoordinatorAdapter",
+    "platforms/macos-product/install-adapter",
+    "platforms/macos-product/install-coordinator-adapter",
+    "platforms/macos-product/installer-driver",
+    "platforms/macos-product/installer-executor",
+    "platforms/macos-product/installer-bridge",
+    "platforms/macos-product/upgrade-coordinator-adapter",
     "platforms/linux-product",
-    "platforms/linux-l6-acceptance",
+    "tools/linux-acceptance",
 ]
 resolver = "2"
 

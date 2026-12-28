@@ -59,9 +59,9 @@ operation 必须显式声明，不通过目标存在性推断：
 
 ## 普通维护的写入与接续
 
-v1 保留同版兼容的历史回执解码。[执行器](../platforms/macos-product/InstallerExecutor/src/ordinary_maintenance.rs)对新建、重试、确认和接续要求更严格。修复的来源、目标和当前载荷完整身份须一致。移除只记录来源，当前载荷仍须与来源一致。旧同版不同装配的未终结修复可读，禁止推进。原 Installer 外壳按[独立摘要](runbooks/macos-release-carrier.md#普通修复与移除的原安装器)另行确认。
+v1 保留同版兼容的历史回执解码。[执行器](../platforms/macos-product/installer-executor/src/ordinary_maintenance.rs)对新建、重试、确认和接续要求更严格。修复的来源、目标和当前载荷完整身份须一致。移除只记录来源，当前载荷仍须与来源一致。旧同版不同装配的未终结修复可读，禁止推进。原 Installer 外壳按[独立摘要](runbooks/macos-release-carrier.md#普通修复与移除的原安装器)另行确认。
 
-展示授权绑定回执文件、根、操作、阶段及当次字节变化标记。持锁重读，预检及取操作号等回调返回后复核完整回执值、原安装器、产品及双端位置。新操作写 `prepared` 前检查拟用事务目录未占用。再次确认后才能写 `quiesced` 并打开程序事务目录。[位置核验](../platforms/macos-product/InstallAdapter/src/maintenance.rs)同时检查证据和两件实物。
+展示授权绑定回执文件、根、操作、阶段及当次字节变化标记。持锁重读，预检及取操作号等回调返回后复核完整回执值、原安装器、产品及双端位置。新操作写 `prepared` 前检查拟用事务目录未占用。再次确认后才能写 `quiesced` 并打开程序事务目录。[位置核验](../platforms/macos-product/install-adapter/src/maintenance.rs)同时检查证据和两件实物。
 
 | 可接续阶段 | 位置与判据 |
 | --- | --- |
@@ -186,7 +186,7 @@ authoritative home 必须是 canonical、非 symlink、目标 uid 所有且不�
 
 adapter 对 payload target、已安装 source、staged、installed 和 restored bundle 使用同一 bundle tree v1 算法：按 UTF-8 相对路径排序，对每个单 link 普通文件绑定 path、size、SHA-256，对每个内部相对 symlink 绑定 path 与 target，并拒绝其他对象、绝对/逃逸/broken symlink 和路径重复。目录本身不进入 tree hash；其内容和路径链安全性仍须复验。target tree 必须与 `ProductManifest.json` 的完整 component file records 一致。
 
-[社区装配的签名核验](../platforms/macos-product/InstallAdapter/src/codesign.rs)分四步。
+[社区装配的签名核验](../platforms/macos-product/install-adapter/src/codesign.rs)分四步。
 
 1. 执行 `/usr/bin/codesign --verify --deep --strict <bundle>`。
 2. 独立读取 Identifier、TeamIdentifier、CDHash、Signature、CodeDirectory 与 designated requirement。

@@ -96,7 +96,7 @@ maintenance: frozen
 - `CARGO_NET_OFFLINE=true ./scripts/check-repo.sh` 最终为 `Repository baseline passed`。沙盒 Unix guard IO 限制先被记录，匹配验证获准在沙盒外执行；没有下载或安装依赖。
 - 日志：`/private/tmp/radishlex-wal-residue-full-coordinator-20260909.log`、`/private/tmp/radishlex-installer-error-gate-escalated-20260909.log`、`/private/tmp/radishlex-installer-wal-review-check-repo-20260909.log`。初始失败和正常关闭对照的新发现日志均保留。
 
-测试源码见 [WAL 协调场景](../../platforms/macos-product/InstallCoordinatorAdapter/src/wal_residue_tests.rs)和 [bridge 合同](../../platforms/macos-product/InstallerBridge/src/tests.rs)。以上不构成真实恢复、正常 39→40 升级完成或新的输入/隐私验收。
+测试源码见 [WAL 协调场景](../../platforms/macos-product/install-coordinator-adapter/src/wal_residue_tests.rs)和 [bridge 合同](../../platforms/macos-product/installer-bridge/src/tests.rs)。以上不构成真实恢复、正常 39→40 升级完成或新的输入/隐私验收。
 
 ## 恢复入口实施批验证与证据
 

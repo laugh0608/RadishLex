@@ -229,7 +229,7 @@ Rust bridge 在每次执行请求内重新查询并授权。已有首装、重�
 
 ### 普通维护的单次确认
 
-[Bridge](../platforms/macos-product/InstallerBridge/src/maintenance.rs)在 AppKit 同一线程保存本次展示的动作、回执绑定与独立 Installer 摘要。确认时消费一次，重新发现环境并再次授权。刷新、失败、重复确认、回执或装配变化均不得沿用旧授权。缺少原件依据时阻断普通维护或隐藏次要移除动作，保留独立的升级路径。提示仅针对当前可用动作，先前安装结果以回执为准。摘要不进入 v1 回执、ABI 或诊断。后续写入见[普通维护的写入与接续](macos-installation-transaction.md#普通维护的写入与接续)。
+[Bridge](../platforms/macos-product/installer-bridge/src/maintenance.rs)在 AppKit 同一线程保存本次展示的动作、回执绑定与独立 Installer 摘要。确认时消费一次，重新发现环境并再次授权。刷新、失败、重复确认、回执或装配变化均不得沿用旧授权。缺少原件依据时阻断普通维护或隐藏次要移除动作，保留独立的升级路径。提示仅针对当前可用动作，先前安装结果以回执为准。摘要不进入 v1 回执、ABI 或诊断。后续写入见[普通维护的写入与接续](macos-installation-transaction.md#普通维护的写入与接续)。
 
 ## 隔离执行器
 

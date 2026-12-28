@@ -9,7 +9,7 @@ native_library="${app_bundle}/Contents/Frameworks/libradishlex_ime_ffi.dylib"
 validation_host="${app_bundle}/Contents/Helpers/RadishLexUpgradeValidationHost"
 preflight_host="${app_bundle}/Contents/Helpers/RadishLexUpgradePreflightHost"
 smoke_dir="$(mktemp -d "${TMPDIR:-/tmp}/radishlex-manager-product-smoke.XXXXXX")"
-m2_cleanup="${repo_root}/platforms/macos-imk/cleanup-m2-manager-test-data.sh"
+m2_cleanup="${repo_root}/platforms/macos-imk/Tools/cleanup-manager-test-data.sh"
 m2_cleanup_wrapper="${repo_root}/scripts/cleanup-macos-m2-manager-test-data.sh"
 m2_cleanup_source="${repo_root}/platforms/macos-imk/Tools/test_data_cleanup.c"
 m2_cleanup_helper_contract="${repo_root}/platforms/macos-imk/Tests/m2_manager_test_data_cleanup_helper_contract.sh"
@@ -130,7 +130,7 @@ if rg -n 'security[[:space:]]+(lock|unlock)-keychain|security[[:space:]]+list-ke
 fi
 rg -Fq '"${1}" != "--authorized-delete-m2-manager-test-data"' \
   "${m2_cleanup_wrapper}"
-rg -Fxq 'exec "${repo_root}/platforms/macos-imk/cleanup-m2-manager-test-data.sh" "$1"' \
+rg -Fxq 'exec "${repo_root}/platforms/macos-imk/Tools/cleanup-manager-test-data.sh" "$1"' \
   "${m2_cleanup_wrapper}"
 rg -Fq '"manager-settings.json"' "${m2_cleanup_source}"
 rg -Fq '"manager-settings.json.tmp"' "${m2_cleanup_source}"

@@ -20,7 +20,7 @@ statusNote: 仅覆盖维护前的受限观察，不能替代实际前驱独立�
 | [取消 release 实物核验](../../crates/ime-product-upgrade/src/cancellation_release_evidence.rs) | 当前 family、原件、旧 outer、索引与历史祖先关系 | 不等于 schema 观察；维护前不会以维护后 snapshot 等价检查代替它 |
 | [`UserDb::inspect_file`](../../crates/ime-userdb/src/store/connection.rs) | 通过 SQLite 读取 `user_version`、完整性检查及当前 schema 检查；旧版本主要报告迁移分类 | 不能直接对原库调用并宣称绝无 sidecar 写入，也不能把旧版本分类当作精确历史 layout 已验证 |
 | [`estimate_snapshot` / `create_consistent_snapshot`](../../crates/ime-userdb/src/store/snapshot.rs) | 建立源 SQLite 连接，估算或创建一致快照 | 不符合本设计的原库不建立 SQLite 连接条件 |
-| [reader 请求绑定](../../platforms/macos-product/InstallCoordinatorAdapter/src/qualification_reader_binding.rs) | 从完整 proof 派生场景，读取 snapshot schema 或消费当次内部观察能力 | 新编排入口仅在受信包通过初审后观察；没有观察仍为 `SchemaObservationUnavailable` |
+| [reader 请求绑定](../../platforms/macos-product/install-coordinator-adapter/src/qualification_reader_binding.rs) | 从完整 proof 派生场景，读取 snapshot schema 或消费当次内部观察能力 | 新编排入口仅在受信包初审后观察；无观察仍为 `SchemaObservationUnavailable` |
 
 SQLite 的 `user_version` 是应用设置的版本整数，本身不验证表结构；WAL 可以持有尚未 checkpoint 的已提交内容，读取主 DB 文件头不能代表完整视图。SQLite 的 WAL 只读连接也有 sidecar 条件，而 `immutable=1` 会跳过锁和变化检测，不能把它当作原库不变的证明。依据：[文件格式](https://sqlite.org/fileformat.html#user_version_number)、[WAL 读取](https://sqlite.org/wal.html#how_wal_works)、[只读 WAL](https://sqlite.org/wal.html#read_only_databases)、[immutable 参数](https://sqlite.org/uri.html#uriimmutable)。
 

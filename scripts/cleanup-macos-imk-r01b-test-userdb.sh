@@ -12,4 +12,4 @@ fi
 script_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 repo_root="$(CDPATH= cd -- "${script_dir}/.." && pwd)"
 
-exec "${repo_root}/platforms/macos-imk/cleanup-r01b-test-userdb.sh" "$1"
+exec "${repo_root}/platforms/macos-imk/Tools/cleanup-test-userdb.sh" "$1"

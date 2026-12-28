@@ -140,7 +140,7 @@ def run_suite(name: str, phase: str = "all") -> None:
     if name.startswith("macos-") and sys.platform != "darwin":
         raise SystemExit("macOS is required for this gate")
     if name == "macos-upgrade-coordinator" and phase in ("all", "native"):
-        marker = ROOT / "platforms/macos-product/UpgradeCoordinatorAdapter/fixtures/qualification.marker"
+        marker = ROOT / "platforms/macos-product/upgrade-coordinator-adapter/fixtures/qualification.marker"
         if marker.read_text().strip() != "radishlex-upgrade-qualification-v1":
             raise SystemExit("invalid qualification marker")
     for selected in PHASES if phase == "all" else (phase,):

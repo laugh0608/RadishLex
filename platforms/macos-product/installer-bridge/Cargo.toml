@@ -15,9 +15,9 @@ crate-type = ["rlib", "staticlib"]
 [dependencies]
 radishlex-ime-product-install = { path = "../../../crates/ime-product-install" }
 radishlex-ime-product-upgrade = { path = "../../../crates/ime-product-upgrade" }
-radishlex-macos-installer-driver = { path = "../InstallerDriver" }
-radishlex-macos-installer-executor = { path = "../InstallerExecutor" }
-radishlex-macos-product-install = { path = "../InstallAdapter" }
-radishlex-macos-upgrade-coordinator = { path = "../UpgradeCoordinatorAdapter" }
+radishlex-macos-installer-driver = { path = "../installer-driver" }
+radishlex-macos-installer-executor = { path = "../installer-executor" }
+radishlex-macos-product-install = { path = "../install-adapter" }
+radishlex-macos-upgrade-coordinator = { path = "../upgrade-coordinator-adapter" }
 serde = { version = "1.0.217", features = ["derive"] }
 serde_json = "1.0.138"

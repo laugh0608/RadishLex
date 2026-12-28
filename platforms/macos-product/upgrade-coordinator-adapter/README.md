@@ -33,7 +33,7 @@ adapter 实现 `UpgradeCoordinatorPort`，把平台无关协调核心绑定到�
 
 `tests/source_preparation/cancellation.rs` 与源库收尾子模块验证独立取消请求、维护前的 family 保持、维护后的完整等价、受控 journal 恢复和持久进度重载。历史套件同时验证取消源库收尾不搬动或重写旧材料；原准备/v1 与 startup 入口仍阻断。这些测试使用合成取消/源库授权 port；本 adapter 尚未实现对应真实 outer 接线、旧程序取消资格或 UI 入口，`source_ready` 不能解释为取消完成。
 
-`tests/preparation_history/cancellation_archive*.rs` 与已释放前驱回归验证取消材料封存、精确位置重载、outer 原件保留及兼容副本发布，覆盖维护前后、三类旧终态、部分归档、无 data 前驱、已释放 v1/v2 真实终态历史、身份漂移/冲突及授权失效/真实子进程退出。结果为 `preserved`，活动请求与封存记录仍阻断启动，产品 authority 为合成。双 guard 与严格外层回执的组合测试位于 `InstallCoordinatorAdapter/tests/cancellation_archive.rs`；它也不代表真实程序/Installer 资格。
+`tests/preparation_history/cancellation_archive*.rs` 与已释放前驱回归验证取消材料封存、精确位置重载、outer 原件保留及兼容副本发布，覆盖维护前后、三类旧终态、部分归档、无 data 前驱、已释放 v1/v2 真实终态历史、身份漂移/冲突及授权失效/真实子进程退出。结果为 `preserved`，活动请求与封存记录仍阻断启动，产品 authority 为合成。双 guard 与严格外层回执的组合测试位于 `install-coordinator-adapter/tests/cancellation_archive.rs`；它也不代表真实程序/Installer 资格。
 
 `tests/preparation_history/cancellation_lifecycle*.rs` 验证独立完整取消证明、v2 索引、无 data/旧 inventory/已释放 v1/v2 前驱、连续取消及取消后新准备/真实数据终态释放；覆盖严格解析、历史漂移、回调冲突和记录/索引/归档/最后 marker 的真实子进程退出。`prepare_cancellation_release` 始终保留活动请求，只有独立 `QualifiedSource` 步骤才能最后封存请求。测试明确使用合成旧程序资格；产品组合与取消 Executor 已另行接入，Bridge 动作 `13` 只接取消保存，独立旧程序资格及最终释放动作仍缺。测试不运行冻结程序。`maintenance_inspection.rs` 及生命周期故障矩阵同时核验六类只读状态、零创建/零改写、最终 marker 和后续学习边界。
 

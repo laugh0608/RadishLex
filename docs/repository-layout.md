@@ -20,6 +20,7 @@ RadishLex/
     config.toml
   .githooks/
   .radish-assets/
+  .radish-layout/
   .radish-size/
   .github/
     workflows/
@@ -70,34 +71,30 @@ RadishLex/
       Cargo.toml
       README.md
       src/
-    linux-l6-acceptance/
-      Cargo.toml
-      README.md
-      src/
     macos-imk/
       Sources/
       Resources/
       Tests/
       Tools/
-      ReferenceProbe/
-      ValidationHost/
+        ReferenceProbe/
+        ValidationHost/
+        cleanup-test-userdb.sh
+        cleanup-manager-test-data.sh
       build-bundle.sh
       cleanup-user-install.sh
-      cleanup-r01b-test-userdb.sh
-      cleanup-m2-manager-test-data.sh
       privacy-mode.sh
     macos-product/
       README.md
       InstallerApp/
-      InstallerDriver/
-      InstallerBridge/
-      InstallerExecutor/
-      InstallAdapter/
-      InstallCoordinatorAdapter/
+      installer-driver/
+      installer-bridge/
+      installer-executor/
+      install-adapter/
+      install-coordinator-adapter/
       UpgradePreflightHost/
       UpgradeValidationHosts/
         Sources/
-      UpgradeCoordinatorAdapter/
+      upgrade-coordinator-adapter/
     android-ime/
       keystore-bridge/
   packaging/
@@ -130,6 +127,11 @@ RadishLex/
     linux-product/
     macos-product/
     rime-product/
+  tools/
+    linux-acceptance/
+      Cargo.toml
+      README.md
+      src/
   tests/
     fixtures/
 ```
@@ -148,8 +150,9 @@ RadishLex/
 | `packaging/` | 产品版本、兼容性和装配元数据 | 不保存签名凭据或构建产物 |
 | `docs/` | 正式文档、临时整改、ADR、runbook 和周志 | 按文档职责分离当前状态与稳定边界 |
 | `scripts/` | 仓库检查、构建和 smoke 入口 | 根目录只保留稳定高频入口 |
+| `tools/` | 独立编译的验收与诊断工具 crate | 不进入产品运行热路径或平台输入壳 |
 | `tests/` | 跨模块共享 fixture | 不存真实用户或敏感数据 |
-| `.githooks/`、`.radish-assets/`、`.radish-size/` | 提交与推送钩子、资产及单文件体量策略 | 本地与 PR 复用[检查脚本](runbooks/repository-validation.md#文件体量与资产检查) |
+| `.githooks/`、`.radish-assets/`、`.radish-layout/`、`.radish-size/` | 提交与推送钩子、资产、目录结构及单文件体量策略 | 本地与 PR 复用[检查脚本](runbooks/repository-validation.md#文件体量与资产检查) |
 | `.github/` | PR、Release 和仓库治理 workflow | 门禁应覆盖真实交付链 |
 
 ## 能力状态路由
@@ -378,8 +381,10 @@ Linux source-first入口独立于旧pair/refresh：`source_first_contract.py`定
 
 ## 平台目录
 
-- [macOS 包布局](../packaging/macos/README.md) · [输入法对照工具](../platforms/macos-imk/ReferenceProbe/README.md)
-- [Installer App](../platforms/macos-product/InstallerApp/README.md) → [Bridge](../platforms/macos-product/InstallerBridge/README.md) → [Driver](../platforms/macos-product/InstallerDriver/README.md) · [程序适配](../platforms/macos-product/InstallAdapter/README.md) · [升级适配](../platforms/macos-product/UpgradeCoordinatorAdapter/README.md)
+- [macOS 包布局](../packaging/macos/README.md) · [输入法对照工具](../platforms/macos-imk/Tools/ReferenceProbe/README.md)
+- [Installer App](../platforms/macos-product/InstallerApp/README.md) → [Bridge](../platforms/macos-product/installer-bridge/README.md) → [Driver](../platforms/macos-product/installer-driver/README.md) · [程序适配](../platforms/macos-product/install-adapter/README.md) · [升级适配](../platforms/macos-product/upgrade-coordinator-adapter/README.md)
+
+`platforms/macos-product/` 下的 6 个 Rust crate 目录统一使用 kebab-case；3 个 Objective-C / AppKit 原生宿主目录（`InstallerApp/`、`UpgradePreflightHost/`、`UpgradeValidationHosts/`）保留 Apple PascalCase 命名约定。
 
 M5-P02 已以真实实现和 contract 建立 `platforms/linux-fcitx5/`：
 
@@ -390,8 +395,7 @@ platforms/linux-fcitx5/
   include/             Linux addon/Manager 共用 XDG 与投影 header；公共 ABI 仍来自 ime-ffi
   config/              addon/inputmethod metadata 的 committed source
   dev/                 固定 digest 的 Debian 13 ARM64 开发镜像
-  evidence/            默认不加载的离线桌面取证夹具
-  tests/               key、candidate、lifecycle、privacy、classifier 与 XDG contract
+  tests/               key、candidate、lifecycle、privacy、classifier、XDG contract 与离线夹具 `fixtures/`
   tools/               staged addon runtime layout 与 native loader 诊断
   README.md            开发构建、非安装 smoke 和边界索引
 ```
@@ -404,7 +408,7 @@ production-only `VerifiedArtifactRelationship::verify_package` 从 actual `.deb`
 
 startup observer 只读 `/var/lib/dpkg/status`、guard/tmp/receipt、terminal actual package/dependency relationship 与 component identity；Manager/Fcitx 在业务初始化前通过 additive request/result v1 取得 decision，C++ binding 以 `dladdr`/canonical path 拒绝错误 sibling symbol。production system 已在彼此隔离的 L6 guest 形成source/target terminal、自动source restore、repair/rollback/remove/reinstall、`/proc`静止、startup与XDG零漂移证据；这些分散证据不冒充同一连续session。fake command/crash matrix仍只使用actual合成artifact、fake executor/observer与临时目录，不写`/usr`、`/var`、XDG或既有guest。
 
-`platforms/linux-l6-acceptance/` 是独立 workspace crate 和二进制 compile identity。它只通过 production crate 默认关闭的 `l6-acceptance-checkpoints` feature 取得八个 hook；production maintenance main 不链接调用入口、不识别参数，也没有环境/路径开关。worker 通过继承 pipe 在确定位置暂停，controller 杀独立完整 process group、等待 `SIGKILL` 并复验 `/proc/*/stat` 中 group member 为零且无 `dpkg` child，之后才形成 canonical `radishlex-linux-l6-checkpoint-evidence-v1`。envelope 只保存 operation ID hash 与稳定分类，不保存 PID、原始路径、proc/dpkg 原文或用户数据。
+`tools/linux-acceptance/` 是独立 workspace crate 和二进制 compile identity。它只通过 production crate 默认关闭的 `l6-acceptance-checkpoints` feature 取得八个 hook；production maintenance main 不链接调用入口、不识别参数，也没有环境/路径开关。worker 通过继承 pipe 在确定位置暂停，controller 杀独立完整 process group、等待 `SIGKILL` 并复验 `/proc/*/stat` 中 group member 为零且无 `dpkg` child，之后才形成 canonical `radishlex-linux-l6-checkpoint-evidence-v1`。envelope 只保存 operation ID hash 与稳定分类，不保存 PID、原始路径、proc/dpkg 原文或用户数据。
 
 `packaging/linux/l6-matrix.json` 与 `scripts/linux-product/l6_contract.py` 固定独立 Debian 13 ARM64 guest、相邻 revision、六步主序列和八个 crash checkpoint；`l6_guest_case_contract.py`固定guest input/readback与状态预期，`l6_utm_start_once.py`把host start限制为绑定clean head/失败manifest/全停VM的单次调用，逐次持久化有界诊断、status和terminal list。对称的`l6_utm_clone_once.py`绑定clean head/前序manifest/canonical全停清单/registered source与目标package absent，只调用一次clone并联合命令、terminal注册清单和精确package判定结果；两者都不自动补救或进入guest。第三个`upgrade_quiesced` case先由`l6_upgrade_quiesced_registration_shell.py`及bindings/committed AppleScript绑定clean HEAD、不可变S2、UTM create API、`Network=[]`与单成员壳体证据，再由`l6_upgrade_quiesced_clone_front_door.py`及bindings递归绑定第五批delete manifest、5台managed inventory、零clone前驱与全停foreign overlay；clone后只允许新增唯一target并要求overlay不变，再以EFI/qcow2的APFS clonefile物化，任何部分结果均不自动删除、重试、回滚或启动。若UTM把partial clone放入默认Documents，`l6_upgrade_quiesced_clone_partial_recovery.py`及bindings只允许固定的只读move-prepare、外部原生UI Move、只读move-adopt和独立授权的双文件物化，逐阶段递归绑定且不继承授权。`l6_utm_launch_diagnostics.py`只允许list/status、紧凑host process和有界UTM/utmctl/QEMU unified log读取，`l6_utm_launch_transport_v2.py`及bindings把新transport限定为committed AppleScript的单次`activate`+UUID start，并绑定前序manifest、authoritative package路径、两次descriptor磁盘身份与进程零门。canonical input由`l6_v4_canonical_input_bundle.py`从冻结证据确定性生成host USTAR，`l6_utm_canonical_input_transfer.py`与guest installer负责精确source三元组、双重回读、私有staging和no-replace switch；`l6_utm_canonical_input_resolution.py`在未知态下只读消歧，`l6_utm_canonical_input_preflight.py`固定不生成operation ID的负向现场，`l6_utm_install_artifacts_staged_checkpoint.py`与guest driver才允许一次checkpoint并只向host导出operation ID hash。所有host控制均以独立bindings/evidence模块固定identity、create-new输出和失败关闭，repository-only builder/测试不调用真实UTM或进入guest。当前实机进度、manifest与停止线只读`docs/status/current.md`和L6 runbook。
 
@@ -430,25 +434,25 @@ IMK 构建与验收工具按职责分开，均在产品按键路径之外。
 
 `platforms/macos-product/UpgradeValidationHosts/` 保存双端共用的数据库字节/sidecar 复验与两个受控 main。Manager helper 链接 Manager bundle 自带 native library；InputMethod helper 链接 native Rime 产品库并从自身 bundle 固定读取 `RimeData`。生产入口只接受无参数 candidate 模式或 `--post-switch` 最终路径模式，路径均由 Application Support v1 布局推导，不接受调用方路径或其他 validation input；共享参数与路径 contract 由独立 Objective-C 门禁覆盖。
 
-`platforms/macos-product/UpgradeCoordinatorAdapter/` 是实现 `UpgradeCoordinatorPort` 的 Rust 平台组合层。它只从 source/target 产品根的严格 `ProductManifest.json` 解析固定双 bundle 与 helper，逐次复验 helper 长度和 SHA-256；所有 checkpoint 使用 target Manager preflight，candidate/final 使用 target 双端 validation，回滚恢复使用 source 双端 validation。仅测试 feature 可把这些真实 helper 重定向到 canonical temp 根下的私有合成 user home，并覆盖成功、端点失败、静止丢失、回滚和重启恢复；生产 runner 清除该覆盖。该 crate 不解释 SQLite 内容、不接收数据路径、不进入输入热路径，也不替代 M4-P03 的 code signature 与安装来源验证。
+`platforms/macos-product/upgrade-coordinator-adapter/` 是实现 `UpgradeCoordinatorPort` 的 Rust 平台组合层。它只从 source/target 产品根的严格 `ProductManifest.json` 解析固定双 bundle 与 helper，逐次复验 helper 长度和 SHA-256；所有 checkpoint 使用 target Manager preflight，candidate/final 使用 target 双端 validation，回滚恢复使用 source 双端 validation。仅测试 feature 可把这些真实 helper 重定向到 canonical temp 根下的私有合成 user home，并覆盖成功、端点失败、静止丢失、回滚和重启恢复；生产 runner 清除该覆盖。该 crate 不解释 SQLite 内容、不接收数据路径、不进入输入热路径，也不替代 M4-P03 的 code signature 与安装来源验证。
 
-`platforms/macos-product/InstallAdapter/` 内嵌安装布局，校验 payload v2、目标与各历史 ProductManifest。逐件核对程序树、内部链接、签名和所属组件的密封要求，按[外层回执的完整产品身份](macos-installation-transaction.md#macos-manifest-bound-adapter)查找升级前驱。适配器从系统确认的用户主目录定位双目标，用 `ditto` 保留元数据填充暂存目录，递归同步后记录证据，并在来源、安装和恢复阶段重验。普通门禁使用合成验证与复制端口，不访问真实用户目录或签名凭据。
+`platforms/macos-product/install-adapter/` 内嵌安装布局，校验 payload v2、目标与各历史 ProductManifest。逐件核对程序树、内部链接、签名和所属组件的密封要求，按[外层回执的完整产品身份](macos-installation-transaction.md#macos-manifest-bound-adapter)查找升级前驱。适配器从系统确认的用户主目录定位双目标，用 `ditto` 保留元数据填充暂存目录，递归同步后记录证据，并在来源、安装和恢复阶段重验。普通门禁使用合成验证与复制端口，不访问真实用户目录或签名凭据。
 
-`platforms/macos-product/InstallCoordinatorAdapter/` 是 M4-P03 的跨核心组合层。它不接管两个 receipt 的字段或文件操作，只在同时持有 install/upgrade guard 时验证同一 operation ID、data-root identity、source/target release 和双 `ProgramSwitchStore` binding。M4-P02 每个 quiescence checkpoint 同时消费 `InstallAdapter` 提供的 target 双 bundle 身份结果；数据失败只有在 data terminal、source 双程序精确恢复并重复复验后才把外层推进到 `rolled_back`。9 项合成测试覆盖成功、两类数据失败、静止/身份暂不可得、重启续跑、未持久化双 receipt 状态和绑定拒绝。
+`platforms/macos-product/install-coordinator-adapter/` 是 M4-P03 的跨核心组合层。它不接管两个 receipt 的字段或文件操作，只在同时持有 install/upgrade guard 时验证同一 operation ID、data-root identity、source/target release 和双 `ProgramSwitchStore` binding。M4-P02 每个 quiescence checkpoint 同时消费 `InstallAdapter` 提供的 target 双 bundle 身份结果；数据失败只有在 data terminal、source 双程序精确恢复并重复复验后才把外层推进到 `rolled_back`。9 项合成测试覆盖成功、两类数据失败、静止/身份暂不可得、重启续跑、未持久化双 receipt 状态和绑定拒绝。
 
-`InstallCoordinatorAdapter/src/cancellation_release.rs` 在持有外层锁时核对旧终态、两代产品和独立资格。`InstallerExecutor/src/cancellation_observation.rs` 与 `cancellation_authorization.rs` 复核同一根、程序、静止条件和授权。`cancellation_execution.rs` 在双锁内保存请求、收尾源库、封存材料并发布证明。最终释放需要独立旧程序资格和对应授权，产品尚未开放。
+`install-coordinator-adapter/src/cancellation_release.rs` 在持有外层锁时核对旧终态、两代产品和独立资格。`installer-executor/src/cancellation_observation.rs` 与 `cancellation_authorization.rs` 复核同一根、程序、静止条件和授权。`cancellation_execution.rs` 在双锁内保存请求、收尾源库、封存材料并发布证明。最终释放需要独立旧程序资格和对应授权，产品尚未开放。
 
-`InstallerExecutor/src/preparation_execution.rs` 编排新准备和原号恢复，`preparation_outer.rs` 区分旧安装回执的暂存与正式发布。首次准备记录发布后，先发布本次新建的数据清单，再发布旧安装回执目录。`preparation_authority.rs` 复核授权、程序与静止条件。`preparation_rebinding.rs`、`preparation_continuation.rs` 复验交接与双锁准入，`prepared_execution.rs`、`prepared_authority.rs` 负责交接后程序、数据和终态执行。
+`installer-executor/src/preparation_execution.rs` 编排新准备和原号恢复，`preparation_outer.rs` 区分旧安装回执的暂存与正式发布。首次准备记录发布后，先发布本次新建的数据清单，再发布旧安装回执目录。`preparation_authority.rs` 复核授权、程序与静止条件。`preparation_rebinding.rs`、`preparation_continuation.rs` 复验交接与双锁准入，`prepared_execution.rs`、`prepared_authority.rs` 负责交接后程序、数据和终态执行。
 
-Bridge 的 [preparation.rs](../platforms/macos-product/InstallerBridge/src/preparation.rs) 已接入开始准备、继续准备和保存取消请求（动作 11、12、13）。准备交接后须另行确认，才由 [prepared.rs](../platforms/macos-product/InstallerBridge/src/prepared.rs) 接续升级（动作 10）。[动作 13](macos-installer-app-boundary.md#取消-executor-任务入口)只保存请求与材料，归档位置不能证明取消已完成。
+Bridge 的 [preparation.rs](../platforms/macos-product/installer-bridge/src/preparation.rs) 已接入开始准备、继续准备和保存取消请求（动作 11、12、13）。准备交接后须另行确认，才由 [prepared.rs](../platforms/macos-product/installer-bridge/src/prepared.rs) 接续升级（动作 10）。[动作 13](macos-installer-app-boundary.md#取消-executor-任务入口)只保存请求与材料，归档位置不能证明取消已完成。
 
-`platforms/macos-product/InstallerDriver/` 只读投影安装状态、动作和错误，按当前快照检查确认。`InstallerExecutor/` 持锁后再核对程序和回执。[首装执行器](../platforms/macos-product/InstallerExecutor/src/first_install.rs)区分本次新根、保留数据重装和已有事务。普通 v1 升级恢复从同一外层锁接续到数据锁，不能替代源库准备。
+`platforms/macos-product/installer-driver/` 只读投影安装状态、动作和错误，按当前快照检查确认。`installer-executor/` 持锁后再核对程序和回执。[首装执行器](../platforms/macos-product/installer-executor/src/first_install.rs)区分本次新根、保留数据重装和已有事务。普通 v1 升级恢复从同一外层锁接续到数据锁，不能替代源库准备。
 
-`InstallerBridge/` 固定 AppKit 使用的整数 enum、POD snapshot 和版本化 native ABI。从系统用户数据库、当前 executable、密封的社区签名要求和内嵌 InstallPayload 确定运行环境。普通开发构建缺少发布身份时返回 `product_identity_unavailable`。`InstallerApp/` 只展示快照、固定目标与脱敏摘要，不在 UI 中实现文件操作或控制输入源。
+`installer-bridge/` 固定 AppKit 使用的整数 enum、POD snapshot 和版本化 native ABI。从系统用户数据库、当前 executable、密封的社区签名要求和内嵌 InstallPayload 确定运行环境。普通开发构建缺少发布身份时返回 `product_identity_unavailable`。`InstallerApp/` 只展示快照、固定目标与脱敏摘要，不在 UI 中实现文件操作或控制输入源。
 
 R01B 实机与回滚遵循 [专用 runbook](runbooks/macos-r01b-personalization-acceptance.md) 的授权 A/B：授权 A 才允许签名、安装、系统设置、人工交互和保留 userdb 的普通清理；授权 B 只在 receipt 归属、设置恢复和数据库关闭条件满足后删除本轮四个固定 SQLite 文件并把预存空父目录恢复为 `0755`，不得删除父目录。该 runbook 现在作为关闭证据与回归边界保留。副屏和 VoiceOver 仍按平台边界文档的已知限制处理，自动 contract 不能替代对应实机证据。`platforms/android-ime/keystore-bridge/` 只是 Android Keystore 算法与 JNI 能力验证工程，不是完整 Android IME。
 
-[Linux Fcitx5](../platforms/linux-fcitx5/README.md) 提供输入与 C++ 启动检查。[Linux 产品事务](../platforms/linux-product/README.md)处理实际包依赖、维护、恢复和启动决策。[L6 验收工具](../platforms/linux-l6-acceptance/README.md)独立编译，负责中断点、进程组与证据采集。包对、载体和矩阵归 [packaging/linux](../packaging/linux/README.md)，构建和宿主控制脚本归 `scripts/linux-product/`。
+[Linux Fcitx5](../platforms/linux-fcitx5/README.md) 提供输入与 C++ 启动检查。[Linux 产品事务](../platforms/linux-product/README.md)处理实际包依赖、维护、恢复和启动决策。[L6 验收工具](../tools/linux-acceptance/README.md)独立编译，负责中断点、进程组与证据采集。包对、载体和矩阵归 [packaging/linux](../packaging/linux/README.md)，构建和宿主控制脚本归 `scripts/linux-product/`。
 
 [后续平台](roadmap.md#平台进入与退出)按设计与退出范围建立实际目录。[Android 现有桥](../platforms/android-ime/README.md)只验证密钥能力。Windows TSF 和 iOS Keyboard Extension 暂无平台壳目录。第二平台选择见 [ADR 0009](adr/0009-second-platform-linux-fcitx5.md)。
 

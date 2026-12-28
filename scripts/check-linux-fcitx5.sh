@@ -9,7 +9,7 @@ script_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
 repo_root="$(CDPATH= cd -- "${script_dir}/.." && pwd)"
 platform_dir="${repo_root}/platforms/linux-fcitx5"
 manager_linux_dir="${repo_root}/apps/radishlex-manager/linux"
-firefox_evidence_fixture="${platform_dir}/evidence/firefox-context.html"
+firefox_evidence_fixture="${platform_dir}/tests/fixtures/firefox-context.html"
 evidence_log_pattern='browser_candidate_[0-9]'
 evidence_log_pattern+='|radishlex_application_evidence'
 evidence_log_pattern+='|radishlex_capability_evidence'

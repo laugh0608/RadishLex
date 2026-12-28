@@ -284,10 +284,10 @@ def validate_source_contract(
         )
 
     codesign_adapter = read_text(
-        repo_root / "platforms/macos-product/InstallAdapter/src/codesign.rs"
+        repo_root / "platforms/macos-product/install-adapter/src/codesign.rs"
     )
     upgrade_adapter = read_text(
-        repo_root / "platforms/macos-product/UpgradeCoordinatorAdapter/src/manifest.rs"
+        repo_root / "platforms/macos-product/upgrade-coordinator-adapter/src/manifest.rs"
     )
     expected_identity = f'"{metadata.distribution_identity}"'
     if expected_identity not in codesign_adapter or expected_identity not in upgrade_adapter:

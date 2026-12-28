@@ -39,17 +39,17 @@ class ControllerSources:
             "product_host": "platforms/linux-product/src/system/host.rs",
             "product_main": "platforms/linux-product/src/bin/radishlex-linux-maintenance.rs",
             "checkpoint": "platforms/linux-product/src/checkpoint.rs",
-            "acceptance_cargo": "platforms/linux-l6-acceptance/Cargo.toml",
-            "acceptance_lib": "platforms/linux-l6-acceptance/src/lib.rs",
+            "acceptance_cargo": "tools/linux-acceptance/Cargo.toml",
+            "acceptance_lib": "tools/linux-acceptance/src/lib.rs",
             "acceptance_main": (
-                "platforms/linux-l6-acceptance/src/bin/"
+                "tools/linux-acceptance/src/bin/"
                 "radishlex-linux-l6-acceptance.rs"
             ),
-            "acceptance_command": "platforms/linux-l6-acceptance/src/command.rs",
-            "acceptance_controller": "platforms/linux-l6-acceptance/src/controller.rs",
-            "acceptance_evidence": "platforms/linux-l6-acceptance/src/evidence.rs",
-            "acceptance_process": "platforms/linux-l6-acceptance/src/process.rs",
-            "acceptance_scenario": "platforms/linux-l6-acceptance/src/scenario.rs",
+            "acceptance_command": "tools/linux-acceptance/src/command.rs",
+            "acceptance_controller": "tools/linux-acceptance/src/controller.rs",
+            "acceptance_evidence": "tools/linux-acceptance/src/evidence.rs",
+            "acceptance_process": "tools/linux-acceptance/src/process.rs",
+            "acceptance_scenario": "tools/linux-acceptance/src/scenario.rs",
         }
         values: dict[str, str] = {}
         for name, relative in paths.items():
@@ -69,7 +69,7 @@ def validate_controller_contract(
     sources = sources or ControllerSources.load()
     require(
         sources.workspace,
-        '"platforms/linux-l6-acceptance"',
+        '"tools/linux-acceptance"',
         "acceptance crate must be a workspace member",
     )
     for token in (

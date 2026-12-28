@@ -192,7 +192,7 @@ package version 固定由 `<product-version>+<build>-<debian-revision>` 形成�
 | `packaging/linux/` | product mirror、install layout、Debian metadata、依赖与字体 profile | 执行 dpkg、读取用户数据、保存构建物或签名凭据 |
 | Debian `dpkg`/trigger | package database、dependency、文件 unpack/remove、desktop/icon/system cache 标准生命周期 | RadishLex 业务 receipt、用户 XDG、Fcitx profile 或产品兼容判断 |
 | `platforms/linux-product/` | actual `.deb`/manifest/dependency/version/status 关系校验、artifact staging、receipt/advisory guard、恢复、production observer/executor/mutable port、`/proc` quiescence、authorized CLI 与共用只读 startup decision | input key、Rime 候选、userdb/ranker、Flutter 页面、远端同步或用户 XDG mutation |
-| `platforms/linux-l6-acceptance/` | compile-isolated 八点 checkpoint、完整测试 process group 终止证明与 canonical 脱敏 evidence | production 维护入口、dpkg/path override、VM 生命周期、probe 原文、用户数据或完成事实 |
+| `tools/linux-acceptance/` | compile-isolated 八点 checkpoint、完整测试 process group 终止证明与 canonical 脱敏 evidence | production 维护入口、dpkg/path override、VM 生命周期、probe 原文、用户数据或完成事实 |
 | Fcitx addon / Linux Manager host | 在业务初始化前读取同一 startup decision，并验证自身 component identity | 安装、repair、remove、rollback 或改写 root receipt |
 | XDG resolver / Rust userdb | 每个有效用户的固定数据路径、权限、schema 与本地业务语义 | 枚举系统用户、解释 dpkg 状态或修改系统程序 |
 | 用户/管理员 | 授权 package/system mutation，关闭程序，手动配置/切换输入法 | 通过手工复制或删除 receipt 绕过产品门禁 |
@@ -378,7 +378,7 @@ L6 输入合同由 `packaging/linux/l6-matrix.json`、`scripts/linux-product/l6_
 
 后续所有L6只读probe必须把guest-agent传入文件视为不可信mode：先创建私有`0700`传输根，目录只验证root owner/group、精确mode、真实directory且非symlink，不套用普通文件single-link条件；再以受控复制/安装把输入归一化为root-owned `0600` single-link regular file，并复验size/hash后使用。正式检查开始前须以`O_EXCL`创建attempt marker；在pair、artifact、package、dependency/font、receipt、startup、XDG、process与postflight前更新固定phase，并在成功或任一失败退出时原子写root-owned `0600` terminal result。宿主必须回拉并逐字节验真attempt/result；结果缺失归类为transport-inconclusive并失败关闭，不得自动修复或复用同一clone。
 
-checkpoint/evidence controller 归属独立 `platforms/linux-l6-acceptance/` crate 和 executable identity。production crate 的 `l6-acceptance-checkpoints` feature 默认关闭，production maintenance main 只绑定 disabled sink；它不识别 acceptance 参数，也不读取环境变量或路径覆盖。acceptance worker 只通过该 compile feature 接入：`prepared` 在全部必需 artifact 已复制、取证且 receipt 仍为 prepared 时发出，随后七点分别绑定 `artifacts_staged`、`quiesced`、persisted package mutation、target dpkg 返回、`rollback_required`、source dpkg 前与 source dpkg 返回后。controller 从继承 pipe 得到 typed notification并暂停 worker，不读取 receipt 抢时机。
+checkpoint/evidence controller 归属独立 `tools/linux-acceptance/` crate 和 executable identity。production crate 的 `l6-acceptance-checkpoints` feature 默认关闭，production maintenance main 只绑定 disabled sink；它不识别 acceptance 参数，也不读取环境变量或路径覆盖。acceptance worker 只通过该 compile feature 接入：`prepared` 在全部必需 artifact 已复制、取证且 receipt 仍为 prepared 时发出，随后七点分别绑定 `artifacts_staged`、`quiesced`、persisted package mutation、target dpkg 返回、`rollback_required`、source dpkg 前与 source dpkg 返回后。controller 从继承 pipe 得到 typed notification并暂停 worker，不读取 receipt 抢时机。
 
 controller 为 worker 创建独立 process group，命中 checkpoint 后以固定 `/usr/bin/kill` 对完整 group 发送 `SIGKILL`，等待 worker signal 终止，再连续扫描 `/proc/*/stat`，只有 group member 为零且无 `dpkg` child 才生成 `radishlex-linux-l6-checkpoint-evidence-v1`。envelope 使用 canonical JSON、deny-unknown fields，只保存 matrix/build/scenario/checkpoint、repository/guest/snapshot identity、operation ID SHA-256、授权/fault/termination 分类与 expected terminal；不保存 operation ID 原值、PID、artifact/staging 路径、proc maps/dpkg stdout/stderr 或用户数据。controller 仍不替换 `/usr/bin/dpkg`、不使用 shell/`PATH`/`--force-*`，实际运行继续需要 crash 与 system mutation 两层明确授权。
 

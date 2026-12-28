@@ -9,7 +9,7 @@ if [[ "${1:-}" != "--authorized-after-settings-removal" ]]; then
 fi
 
 script_dir="$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)"
-repo_root="$(CDPATH= cd -- "${script_dir}/../../.." && pwd)"
+repo_root="$(CDPATH= cd -- "${script_dir}/../../../.." && pwd)"
 tool_dir="${repo_root}/target/macos-imk/reference-probe-mode/tools"
 status_tool="${tool_dir}/tis-source-status"
 export CLANG_MODULE_CACHE_PATH="${tool_dir}/clang-module-cache"

@@ -25,12 +25,12 @@ statusNote: 准备和接续已有合成证据，WAL 内部故障及真实连续�
 
 | 现有路径 | 已核对的事实 | 对设计的约束 |
 | --- | --- | --- |
-| [bootstrap](../../platforms/macos-product/InstallerExecutor/src/bootstrap.rs) | 在 `inspect_file` 前记录 source identity；只接受同一 operation，且要求 `previous_operation_id` 为空 | 不能先创建原 v1 receipt，再原地准备源库；新 operation 接续必须显式实现 |
+| [bootstrap](../../platforms/macos-product/installer-executor/src/bootstrap.rs) | 在 `inspect_file` 前记录 source identity；只接受同一 operation，且要求 `previous_operation_id` 为空 | 不可先建原 v1 receipt 再原地准备源库；新 operation 接续须显式实现 |
 | [receipt](../../crates/ime-product-upgrade/src/lib.rs) | `can_replace` 固定 operation、schema 和已有 artifact；终态不能重开 | 不放宽同一 operation 的 source identity，也不覆盖旧终态 |
 | [store](../../crates/ime-product-upgrade/src/filesystem.rs) | 状态目录对象白名单严格；guard 绑定 data root、状态目录 inode 和 socket | 不整体 rename 状态目录后沿用旧 store/guard；未知准备格式必须阻断旧 reader |
 | [switch](../../crates/ime-product-upgrade/src/switch.rs) | active/candidate/backup 均无 sidecar 后才记录 backup identity | 保留该门禁；准备成功不能仅凭 WAL 长度为零 |
 | [终态加载](../../crates/ime-product-upgrade/src/switch.rs) / [rollback](../../crates/ime-product-upgrade/src/rollback.rs) | `Completed` 和 `RolledBack` 仍验证零 sidecar 与活动库历史长度 | 源码显示正常 WAL 写入后可能阻止再次启动；须覆盖终态释放，不能仅修好首次升级；尚未运行该缺口的复现测试 |
-| [Executor 普通 v1 路径](../../platforms/macos-product/InstallerExecutor/src/lib.rs) | 旧实现曾在 bootstrap 两侧释放锁，现已按[互斥设计](macos-restart-identity.md#生产身份与互斥设计)在同次调用连续持有双锁 | 专用新准备与接续仍独立绑定操作、实物和历史，不能复用普通 bootstrap |
+| [Executor 普通 v1 路径](../../platforms/macos-product/installer-executor/src/lib.rs) | 旧实现曾在 bootstrap 两侧释放锁，现已按[互斥设计](macos-restart-identity.md#生产身份与互斥设计)在同次调用连续持有双锁 | 专用新准备与接续仍独立绑定操作、实物和历史，不能复用普通 bootstrap |
 | [snapshot](../../crates/ime-userdb/src/store/snapshot.rs) | backup 读取 WAL 一致视图；A 段已将 estimate/backup 成功路径改为显式检查连接关闭 | 继续保留显式关闭条件；snapshot 成功不等于原库可切换 |
 
 后续升级还必须接受正常使用后发生的合法学习。旧终态中的源 identity/hash 是历史事实，不得用它要求今天的 active DB 仍与上次升级时逐字节一致；本次源身份由 fresh 静止观察建立，历史 snapshot/candidate/backup 则继续按原记录保护。
@@ -259,7 +259,7 @@ handoff 的新目录和回执先独占创建、同步并回读，在 `previous_a
 
 Executor 已接 `authorize_source_preparation` / `authorize_preparation_resume` / `prepare_upgrade_source`：先封存旧 outer canonical 字节，绑定不可改认的 `previous_install_evidence` 后持久化 reservation，再创建新 outer；连续双锁连接源库准备、旧槽保留与新 v1 handoff。新证据只扩展外围准备记录，无字段的旧编码以及原 v1 安装/数据回执和 FFI ABI 保持。严格 reader 对未知字段继续拒绝。
 
-已释放取消前驱只可通过完整 lifecycle 证明复用精确旧 outer 原件，不能凭相同字节或残留目录认领。新任务/重开任务需要 fresh 确认、可撤销期限与实际程序/静止观察；未知临时材料保持阻断。成功仅交接非终态数据回执，不复用普通 bootstrap 的首次 data 假设。实现边界见 [Executor](../../platforms/macos-product/InstallerExecutor/README.md#新源库准备任务)，验证见 [W41](../devlogs/2026-W41.md)。独立旧程序资格、WAL/pager 内部断电与 B 段退出仍开放，冻结现场不变。
+已释放取消前驱只可通过完整 lifecycle 证明复用精确旧 outer 原件，不能凭相同字节或残留目录认领。新任务/重开任务需要 fresh 确认、可撤销期限与实际程序/静止观察；未知临时材料保持阻断。成功仅交接非终态数据回执，不复用普通 bootstrap 的首次 data 假设。实现边界见 [Executor](../../platforms/macos-product/installer-executor/README.md#新源库准备任务)，验证见 [W41](../devlogs/2026-W41.md)。独立旧程序资格、WAL/pager 内部断电与 B 段退出仍开放，冻结现场不变。
 
 同日后续接入 handoff 中间位置和完成位置的只读查询，以及 `rebind_prepared_upgrade` 严格数据重绑。固定旧历史/保护快照与可推进的 v1 receipt 分别核验，保留两个前驱 ID、产品、schema、原 artifact 和目录/文件身份；v1 switch 中断沿真实槽位解释。查询和重绑不打开 SQLite 或补同步，不能确认最后一次 rename 的持久化，也不授予执行权限。UI 仍为只读维护投影；下一步固定专用 continuation、fresh 授权和首个 v1 mutation 前的 handoff 持久化重验，再接 Driver/Bridge/action，详细合同见 [Installer 边界](../macos-installer-app-boundary.md#handoff-后的只读检查与严格重绑)。
 

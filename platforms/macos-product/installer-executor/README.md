@@ -73,7 +73,7 @@ first install、repair 和 remove 在 `programs_committed` 后共用核心终态
 
 `MacOsCancellationQuiescenceAuthority` 在每次调用中运行专用 native cancellation preflight，核对实际 root 与绑定 target manifest，并在 helper 返回后复查授权未撤销/到期。程序实物观察仍由上层在其前后执行。普通 v1 preflight 响应不被专用路径接受；没有默认放行或环境开关。
 
-macOS 的 `SourceSchemaAuthority` 桥接复用 `MacOsCancellationQuiescenceAuthority` 当前 grant 的截止时间和共享撤销状态，完整 proof/source 不匹配、control 被撤销或释放即失效，不生成新授权或续期。该桥只支撑协调层观察库，未接生产 issuer；副本生命周期与 reader 绑定见[协调层说明](../InstallCoordinatorAdapter/README.md#源-schema-观察与证据-reader)。
+macOS 的 `SourceSchemaAuthority` 桥接复用 `MacOsCancellationQuiescenceAuthority` 当前 grant 的截止时间和共享撤销状态，完整 proof/source 不匹配、control 被撤销或释放即失效，不生成新授权或续期。该桥只支撑协调层观察库，未接生产 issuer；副本生命周期与 reader 绑定见[协调层说明](../install-coordinator-adapter/README.md#源-schema-观察与证据-reader)。
 
 准备/取消的只读维护查询已接入 driver/bridge/UI；基础维护投影只提供刷新，经专用准入后可提供 action `10–13`；等待资格与请求已归档仍只刷新，普通 v1 执行器在 outer guard 内复核维护记录以拒绝旧 intent。查询不创建目录、取得 guard 或打开 SQLite，损坏/缺失证据继续阻断；完整规则见 [Installer 边界](../../../docs/macos-installer-app-boundary.md#准备与取消的只读维护投影)。取消任务执行入口已接入本 crate，保存 action `13` 已接，独立旧程序资格提供者仍缺失。现有 source validation host 不能证明无新 data receipt 的正常打开/再学习/重启资格；必须通过专用副本验证取得对应证据，缺少时仍阻断最后 marker。产品入口完整接线按[取消设计](../../../docs/remediation/macos-preparation-cancellation-compatibility.md)推进。
 

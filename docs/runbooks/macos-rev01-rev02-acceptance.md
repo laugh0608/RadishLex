@@ -210,7 +210,7 @@ python3 scripts/macos-imk/check_bundled_privacy.py \
 - 静止确认后外层为 `data_coordinating/resume_operation/error=none`；执行一次继续后读到数据 `candidate_verified`。随后一次继续仍保持相同的外层和数据 receipt，UI 仍为 `error=none`，因此停止后续点击。不能把此前看到的普通进度投影当作协调调用成功，也不能把这几次操作表述为正常分段全部通过。
 - 当前固定路径双程序完整文件记录、strict code identity、receipt filesystem identity 均为 build 40；Manager 53 个节点、InputMethod 48 个节点无 quarantine。两个 `.radishlex-install-aad9cf8ac2dae71b2b659e96a91ea706/source-backup.app` 分别位于用户 Applications 与 Library/Input Methods，其 inode 仍为 32912800 / 32912854，完整树及签名与原 build 39 一致。
 - data root inode 32912651、原 `userdb.sqlite3` inode 32913103 未变。原 WAL 为 177192 bytes、SHM 为 32768 bytes；数据 receipt 的 snapshot inode 33021377、candidate inode 33021470 均存在，`source-backup.sqlite3` 尚不存在，原库尚未切换。settings/Rime 根保持原身份，settings backup 已存在。外层和数据 receipt 均未记录 failure code，但都没有 completed。
-- 只读源码检查确认：[switch.rs](../../crates/ime-product-upgrade/src/switch.rs) 在 `prepare_switch` 中要求 active/candidate/backup 均无 sidecar，存在任一 WAL/SHM/journal 即返回 `InterruptedSwitch`，且尚未记录 backup 或进入 `switch_prepared`；现场满足该拒绝条件。[InstallerBridge](../../platforms/macos-product/InstallerBridge/src/lib.rs) 的 `production_perform` 在 dispatch 失败后，只要刷新得到非零 receipt state 就返回旧投影，可把错误显示为无错误的进行中。这里确定了一个足以阻断的现场条件和错误投影缺陷；未拿到生产调用的原始错误枚举，不能宣称其为唯一失败点或推断 WAL 全生命周期根因已证实。
+- 只读源码检查确认：[switch.rs](../../crates/ime-product-upgrade/src/switch.rs) 在 `prepare_switch` 中要求 active/candidate/backup 均无 sidecar，存在任一 WAL/SHM/journal 即返回 `InterruptedSwitch`，且尚未记录 backup 或进入 `switch_prepared`；现场满足该拒绝条件。[InstallerBridge](../../platforms/macos-product/installer-bridge/src/lib.rs) 的 `production_perform` 在 dispatch 失败后，只要刷新得到非零 receipt state 就返回旧投影，可把错误显示为无错误的进行中。这里确定了一个足以阻断的现场条件和错误投影缺陷；未拿到生产调用的原始错误枚举，不能宣称其为唯一失败点或推断 WAL 全生命周期根因已证实。
 - 运行既有 `sidecars_and_unproven_backup_fail_before_any_path_change` 合同，1 项通过：有 sidecar 时保持 `candidate_verified`、原路径和候选，backup 不产生。该用例只写合成 sidecar，不代表真实合法 WAL 在停止、快照、切换、恢复全路径已回归。暂停后不再打开真实 SQLite connection 或执行产品 helper，只记录已知文件 metadata、receipt 及程序身份。
 - 最后状态：RadishLex 未选中，InputMethod 停止，privacy false；Manager 未启动，Installer 保持非终态页面。TextEdit 普通对照与三组隐私切换一项也未执行。没有追加 retry、repair、rollback、手动 checkpoint、sidecar 删除、清理或复写候选。
 
@@ -254,7 +254,7 @@ python3 scripts/macos-imk/check_bundled_privacy.py \
 ### 归档前的差异
 
 - operation `aad9cf8ac2dae71b2b659e96a91ea706` 的两份 receipt 仍为 `rolled_back` 和 `aborted_preserved`，与 `.radishlex-pre-switch-recovery-v1` 下保留的恢复前记录相比，只有状态及两个失败字段变化。实际设备号与 receipt 不同，原数据根 inode 相同。
-- 逐项对照[恢复时固定的 18 个文件槽](../../platforms/macos-product/InstallAdapter/src/recovery_evidence.rs)。主库仍在原 inode，长度不变，SHA-256 已变化。WAL、SHM 以及下节 09-09 升级、中止恢复的两个临时证据目录在本轮盘点时已不在原路径。快照、迁移候选、设置及设置备份的文件摘要仍匹配。原因未定，未用 SQLite 打开原库、执行 checkpoint、补建 sidecar 或改写 receipt。
+- 逐项对照[恢复固定 18 个文件槽](../../platforms/macos-product/install-adapter/src/recovery_evidence.rs)。主库仍在原 inode，长度不变，SHA-256 已变化。WAL、SHM 以及下节 09-09 升级、中止恢复的两个临时证据目录在本轮盘点时已不在原路径。快照、迁移候选、设置及设置备份的文件摘要仍匹配。原因未定，未用 SQLite 打开原库、执行 checkpoint、补建 sidecar 或改写 receipt。
 - 两个已装 39 程序和两个暂存 40 程序的 inode、完整文件树及签名身份分别与原制品清单和 receipt 匹配。恢复 Installer 的主程序摘要与严格签名通过。观察时三个产品进程均未运行。
 - 系统设置摘要和现有列表在完整退出重开前后均只有简体拼音和美国，没有执行添加、移除或切换。TIS 父项禁用，拼音模式可发现，两者均未选中。按[现有移除规则](macos-inputmethodkit-development.md#回滚)和本轮补充确认执行归档。
 

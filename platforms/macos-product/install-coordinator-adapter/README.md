@@ -54,7 +54,7 @@
 
 资格回调后再次观察产品/静止，并在两类外部回调前后复验 outer guard 和活动回执；数据核心继续复验源 family、证明及全部材料。`failure()` 保留最近一次 authority 回调的具体失败类别，调用方仍须优先处理核心错误。marker 已移动后的失败不报告成功；重载必须重新取得 guard 和资格，不能凭 marker 缺失认定完成。
 
-`tests/cancellation_release/` 纳入既有 `cancellation_archive` 测试目标，覆盖维护前后、outer 创建前后、错 root/双 guard/产品/证明/schema、各 marker 检查点资格失效、回调期间 outer/源库漂移、产品复验失败与移动后恢复。这些测试中的资格与静止观察仍为合成。Executor 已组合安装适配器的程序实物观察、专用 native 静止/容量预检和可撤销任务授权，并提供分别保留材料与最终释放的双锁任务入口；独立旧程序资格提供者尚缺，不能开放最终取消按钮；保存动作 `13` 不释放 marker。具体调用边界见 [Executor 说明](../InstallerExecutor/README.md#准备取消任务)。
+`tests/cancellation_release/` 纳入既有 `cancellation_archive` 测试目标，覆盖维护前后、outer 创建前后、错 root/双 guard/产品/证明/schema、各 marker 检查点资格失效、回调期间 outer/源库漂移、产品复验失败与移动后恢复。这些测试中的资格与静止观察仍为合成。Executor 已组合安装适配器的程序实物观察、专用 native 静止/容量预检和可撤销任务授权，并提供分别保留材料与最终释放的双锁任务入口；独立旧程序资格提供者尚缺，不能开放最终取消按钮；保存动作 `13` 不释放 marker。具体调用边界见 [Executor 说明](../installer-executor/README.md#准备取消任务)。
 
 ## 源 schema 观察与证据 reader
 

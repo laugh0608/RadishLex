@@ -210,7 +210,7 @@ TIS input source/mode id 与 bundle 文件名属于平台稳定身份，不等�
 
 两条入口都不查找用户已有 Rime 目录，不安装、主动注册、启动输入法包或重启服务。系统仍可能自动发现构建目录中的应用。[开发手册](runbooks/macos-inputmethodkit-development.md)规定登记冲突处理与实机授权。历史 [R01B](runbooks/macos-r01b-personalization-acceptance.md) 的 `build 33` 因生产分类与工具变化仅保留历史意义，`build 34` 完成 clean-HEAD 冻结、Apple Development 实机退出与零残留。
 
-`platforms/macos-imk/ReferenceProbe/` 是 R01A 的隔离诊断资产，不是第二套产品输入法。它只使用合成候选和独立身份，证明静态事件路由、metadata 与清理停止线；probe 的 TIS 枚举、安装或失败不能单独修改正式输入源身份、Rust/Rime 边界或 M1 退出结论。
+`platforms/macos-imk/Tools/ReferenceProbe/` 是 R01A 的隔离诊断资产，不是第二套产品输入法。它只使用合成候选和独立身份，证明静态事件路由、metadata 与清理停止线；probe 的 TIS 枚举、安装或失败不能单独修改正式输入源身份、Rust/Rime 边界或 M1 退出结论。
 
 ## M1 验收证据
 

@@ -20,10 +20,10 @@
 - `Tests/privacy_mode_contract.sh`、`Tests/r01b_test_userdb_cleanup_*_contract.sh` 与 `Tests/m2_manager_test_data_cleanup_*_contract.sh`：复验 privacy absent/false 精确恢复，以及 R01B/M2 两个固定数据 profile 的 receipt、文件白名单、关闭证明和失败恢复边界。
 - `Tools/tis_source_status.m`：使用公开 TIS API 按精确 Bundle ID 查询 parent/mode 状态，或以通知和 CFRunLoop 实时输出精确 current source；不启用、停用或选择输入源。
 - `Tools/imk_origin.m` 与 `Tools/imk_origin_main.m` 在独立进程核对签名、运行路径、进程实例、前台 TextEdit 和精确拼音模式，不链接进输入法。[来源工具](../../docs/runbooks/macos-inputmethodkit-development.md#核对实际启动的输入法)默认核对 Apple Development，受管验收显式选择[社区签名模式](../../docs/runbooks/macos-inputmethodkit-development.md#社区装配的实际进程核验)。两种模式失败后均不可自动切换。
-- `ValidationHost/`：构建固定 unknown/P0 两个普通/secure 文本宿主；默认门禁只构建和检查，不启动 GUI。
+- `Tools/ValidationHost/`：构建固定 unknown/P0 两个普通/secure 文本宿主；默认门禁只构建和检查，不启动 GUI。
 - `cleanup-user-install.sh`：在系统设置已人工移除且取得授权后，清理正式开发 bundle、`Rime` 运行目录和精确进程，并要求 TIS 零残留；默认保留 `userdb.sqlite3`。
-- `privacy-mode.sh`、`cleanup-r01b-test-userdb.sh` 与 `cleanup-m2-manager-test-data.sh`：前者精确保存/恢复产品布尔键；后两者按独立 receipt 删除各验收批次的固定白名单数据，不提供通用数据删除。
-- `ReferenceProbe/`：隔离验证原生候选事件路由与单 mode 输入源 metadata，不链接 Rime 或正式 FFI，也不替代产品薄壳。
+- `privacy-mode.sh`、`Tools/cleanup-test-userdb.sh` 与 `Tools/cleanup-manager-test-data.sh`：前者保存/恢复产品布尔键；后两者按 receipt 清理批次白名单数据（兼容入口见 `scripts/`），禁通用删除。
+- `Tools/ReferenceProbe/`：隔离验证候选事件路由与单 mode metadata，不链接 Rime/FFI，不替代产品薄壳。
 
 ## 产品启动与升级验证
 
@@ -59,8 +59,8 @@ native 产品 session 通过当前 ABI v9 中兼容保留的 personalized Rime �
 ./platforms/macos-imk/privacy-mode.sh --authorized-enable
 ./platforms/macos-imk/privacy-mode.sh --authorized-restore
 
-./platforms/macos-imk/cleanup-r01b-test-userdb.sh --capture-baseline
-./platforms/macos-imk/cleanup-r01b-test-userdb.sh --authorized-delete-r01b-test-userdb
+./platforms/macos-imk/Tools/cleanup-test-userdb.sh --capture-baseline
+./platforms/macos-imk/Tools/cleanup-test-userdb.sh --authorized-delete-r01b-test-userdb
 ```
 
 隐私工具固定操作输入法 domain `org.radishlex.inputmethod.macos` 的 CurrentUser/AnyHost `RadishLexPrivacyMode` 布尔键：
@@ -117,7 +117,7 @@ M2 入口同样不接受调用方路径或额外参数：
 ./scripts/check-macos-imk-reference-probe.sh
 ```
 
-该入口只构建并静态验证 `target/macos-imk/reference-probe-mode/RadishLexIMKModeReferenceProbe.app`，不会安装、注册、选择或启动输入法；完整停止线与清理顺序见 `ReferenceProbe/README.md`。
+该入口只构建并静态验证 `target/macos-imk/reference-probe-mode/RadishLexIMKModeReferenceProbe.app`，不会安装、注册、选择或启动输入法；完整停止线与清理顺序见 `Tools/ReferenceProbe/README.md`。
 
 ## native-rime 开发 bundle
 

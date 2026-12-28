@@ -21,7 +21,7 @@ RadishLexProductInstallStartupGateResult {
 
 request/result version 均为 v1。接口不接受 component、bundle path、release、manifest/tree/code hash 或其他运行身份。占锁、非终态回执和完成移除均在读取运行身份前阻断。缺根与无安装状态的兼容结果不调用身份检查。
 
-存在可运行终态时，[macOS FFI](../crates/ime-ffi/src/product_install.rs) 将当前可执行文件路径限定在固定用户域 bundle 的 `Contents/MacOS/` 直属层。[平台适配器](../platforms/macos-product/InstallAdapter/src/lib.rs)读取 Info.plist、复核程序树和磁盘签名，形成 `RunningProgramIdentity`。安装核心核对回执中的发布版本及当前组件身份。安装时另由 Installer 核对密封的签名要求集合。终态身份漂移、损坏回执、中断写、未知对象或未知结果均阻断。实际进程与另一程序仍须[单独验证](remediation/macos-restart-identity.md#正常启动与实际进程)。
+存在可运行终态时，[macOS FFI](../crates/ime-ffi/src/product_install.rs) 将当前可执行文件路径限定在固定用户域 bundle 的 `Contents/MacOS/` 直属层。[平台适配器](../platforms/macos-product/install-adapter/src/lib.rs)读取 Info.plist、复核程序树和磁盘签名，形成 `RunningProgramIdentity`。安装核心核对回执中的发布版本及当前组件身份。安装时另由 Installer 核对密封的签名要求集合。终态身份漂移、损坏回执、中断写、未知对象或未知结果均阻断。实际进程与另一程序仍须[单独验证](remediation/macos-restart-identity.md#正常启动与实际进程)。
 
 允许常量仅为 `RADISHLEX_INSTALL_GATE_ALLOWED_FIRST_LAUNCH`、`RADISHLEX_INSTALL_GATE_ALLOWED_NO_INSTALL_STATE` 和 `RADISHLEX_INSTALL_GATE_ALLOWED_TERMINAL_RECEIPT`。前两者还必须同时满足 `error_code = RADISHLEX_STARTUP_GATE_ERROR_NONE`、`receipt_state = 0`；终态允许只接受具名的 `COMPLETED`、`ABORTED_PRESERVED` 或 `ROLLED_BACK` state。Manager/InputMethod 必须先消费该结果，再调用数据 gate；任何未知 status/version/decision/error/state 或不一致组合都不得继续初始化。
 

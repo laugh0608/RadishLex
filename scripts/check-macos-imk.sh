@@ -16,7 +16,7 @@ privacy_script="${platform_dir}/privacy-mode.sh"
 privacy_wrapper="${repo_root}/scripts/manage-macos-imk-privacy-mode.sh"
 privacy_tool_source="${platform_dir}/Tools/privacy_mode_control.m"
 privacy_contract="${platform_dir}/Tests/privacy_mode_contract.sh"
-r01b_userdb_cleanup="${platform_dir}/cleanup-r01b-test-userdb.sh"
+r01b_userdb_cleanup="${platform_dir}/Tools/cleanup-test-userdb.sh"
 r01b_userdb_cleanup_wrapper="${repo_root}/scripts/cleanup-macos-imk-r01b-test-userdb.sh"
 r01b_userdb_cleanup_helper="${platform_dir}/Tools/test_data_cleanup.c"
 r01b_userdb_helper_contract="${platform_dir}/Tests/r01b_test_userdb_cleanup_helper_contract.sh"
@@ -58,8 +58,8 @@ bash -n "${cleanup_script}" \
   "${r01b_userdb_cleanup_wrapper}" \
   "${r01b_userdb_helper_contract}" \
   "${r01b_userdb_orchestration_contract}" \
-  "${platform_dir}/ValidationHost/build-bundle.sh" \
-  "${platform_dir}/ValidationHost/check.sh"
+  "${platform_dir}/Tools/ValidationHost/build-bundle.sh" \
+  "${platform_dir}/Tools/ValidationHost/check.sh"
 if rg -n '/((usr/)?bin|usr/sbin|sbin)/' "${cleanup_sources[@]}" | \
   rg -v ':1:#!/usr/bin/env bash$'; then
   echo "macOS cleanup must not bypass the isolated contract with absolute executables." >&2
@@ -188,7 +188,7 @@ rg -Fq 'if [[ $# -ne 1 || \' "${r01b_userdb_cleanup_wrapper}"
 rg -Fq '"${1}" != "--capture-baseline"' "${r01b_userdb_cleanup_wrapper}"
 rg -Fq '"${1}" != "--authorized-delete-r01b-test-userdb"' \
   "${r01b_userdb_cleanup_wrapper}"
-rg -Fxq 'exec "${repo_root}/platforms/macos-imk/cleanup-r01b-test-userdb.sh" "$1"' \
+rg -Fxq 'exec "${repo_root}/platforms/macos-imk/Tools/cleanup-test-userdb.sh" "$1"' \
   "${r01b_userdb_cleanup_wrapper}"
 rg -Fq 'userdb_files=(' "${r01b_userdb_cleanup}"
 rg -Fq 'lsof_output="$(lsof -n -P -- "${path}" 2>&1)"' \
@@ -346,7 +346,7 @@ clang -fobjc-arc -fmodules -Wall -Wextra -Werror \
   -framework AppKit -framework Carbon -framework InputMethodKit \
   -o "${smoke_dir}/input-context-contract"
 "${smoke_dir}/input-context-contract"
-"${platform_dir}/ValidationHost/check.sh"
+"${platform_dir}/Tools/ValidationHost/check.sh"
 "${repo_root}/platforms/macos-product/UpgradeValidationHosts/check.sh"
 
 bundle="${repo_root}/target/macos-imk/contract/RadishLexIMKContract.app"

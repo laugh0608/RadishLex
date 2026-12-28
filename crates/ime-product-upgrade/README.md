@@ -233,7 +233,7 @@ cargo clippy -p radishlex-ime-product-upgrade --all-targets -- -D warnings
 
 数据核心处理受证明约束的字节和文件关系，不解析外层 v1 状态或接管程序 staging/backup；`ime-product-install` 校验旧终态与无 artifact 的新 `prepared` 合同，组合层持有 outer guard 并绑定 root/产品/授权。每次动作重新核验物理身份；源库等价在接续入口复验；未知或未绑定临时对象失败关闭。固定外层历史槽、文件顺序和产品前置条件见[取消兼容设计](../../docs/remediation/macos-preparation-cancellation-compatibility.md#2026-09-29取消材料封存与-outer-兼容恢复)。
 
-返回 `preserved` 仍保留活动请求与封存进度，旧 reader/startup gate 继续阻断；不发布取消生命周期索引、不解除 marker、不表示完整取消或旧程序资格。独立取消释放协调器承接完整证明、v2 取消分支及接续；本封存入口不承担这些步骤。macOS Executor 已组合真实程序观察、专用静止/容量预检、可撤销任务授权与连续双 guard；Bridge 动作 `13` 只负责保存，独立旧程序资格与最终释放动作未开放。测试只证明仓库与隔离合成范围，详见 [Executor 说明](../../platforms/macos-product/InstallerExecutor/README.md#准备取消任务)。
+返回 `preserved` 仍保留活动请求与封存进度，旧 reader/startup gate 继续阻断；不发布取消生命周期索引、不解除 marker、不表示完整取消或旧程序资格。独立取消释放协调器承接完整证明、v2 取消分支及接续；本封存入口不承担这些步骤。macOS Executor 已组合真实程序观察、专用静止/容量预检、可撤销任务授权与连续双 guard；Bridge 动作 `13` 只负责保存，独立旧程序资格与最终释放动作未开放。测试只证明仓库与隔离合成范围，见 [Executor 说明](../../platforms/macos-product/installer-executor/README.md#准备取消任务)。
 
 
 ### 取消完整证明与类型化生命周期

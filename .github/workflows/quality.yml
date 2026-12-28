@@ -32,6 +32,8 @@ jobs:
           python-version: '3.12'
       - name: Check hygiene and governance
         run: ./scripts/check-repo.sh --component hygiene
+      - name: Check repository layout policy
+        run: bash .radish-layout/check.sh --audit
       - name: Check PR diff whitespace
         if: github.event_name == 'pull_request'
         env:
