@@ -1,5 +1,6 @@
 ---
 maintenance: living
+projectLifecycle: active
 ---
 
 # RadishLex 当前状态

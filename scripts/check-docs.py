@@ -31,6 +31,7 @@ ARCHITECTURE_MAP = "docs/architecture/architecture-map.html"
 STANDARDS_DOC = "docs/STANDARDS.md"
 VALID_FRONTMATTER_MAINTENANCE = {"frozen", "living", "normative"}
 VALID_FRONTMATTER_STATUS = {"open", "partial", "done", "blocked", "closed"}
+VALID_FRONTMATTER_PROJECT_LIFECYCLE = {"active", "maintenance", "paused", "frozen"}
 
 
 def line_count(content: str) -> int:
@@ -218,6 +219,28 @@ def check_doc_frontmatter(repo_root: Path) -> list[str]:
             errors.append(
                 f"invalid frontmatter authority in {relative_path}: {fields['authority']!r}"
             )
+
+        lifecycle = fields.get("projectLifecycle")
+        if lifecycle is not None and lifecycle not in VALID_FRONTMATTER_PROJECT_LIFECYCLE:
+            errors.append(
+                f"invalid frontmatter projectLifecycle in {relative_path}: {lifecycle!r}"
+            )
+
+        needs_lifecycle_note = lifecycle in {"paused", "frozen"}
+        if needs_lifecycle_note and not fields.get("lifecycleNote"):
+            errors.append(
+                f"frontmatter projectLifecycle={lifecycle} in {relative_path} requires non-empty lifecycleNote"
+            )
+
+        if "lifecycleNote" in fields:
+            if "projectLifecycle" not in fields:
+                errors.append(
+                    f"frontmatter lifecycleNote in {relative_path} requires projectLifecycle"
+                )
+            if not fields["lifecycleNote"] and not needs_lifecycle_note:
+                errors.append(
+                    f"frontmatter lifecycleNote in {relative_path} must be non-empty"
+                )
 
     return errors
 
